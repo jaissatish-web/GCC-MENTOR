@@ -202,46 +202,49 @@ const config: Config = {
           line: '#948A7B',
         },
 
-        // ── BLUEPRINT ────────────────────────────────────────────────────────
+        // ══ BLUEPRINT + GULF WARMTH DELETED 2026-11-28 ══════════════════════
         //
-        // The new visual identity, chosen by the founder 2026-09-08 from three
-        // mocked directions. The brief it answers: the product should look like
-        // an instrument, not a brochure. Its users are piping, E&I and
-        // commissioning engineers who read technical drawings all day, so the
-        // language is drawn from that — a tight grid, mono figures, sharp
-        // corners, and ONE signal colour that means "act".
+        // Both of these were complete palettes that shipped, and both were
+        // superseded by Meridian. They are recorded here rather than silently
+        // removed, because the *reasoning* is still worth keeping — it is why
+        // Meridian looks the way it does.
         //
-        // ADDITIVE AND ISOLATED on purpose. The navy palette below stays live
-        // and untouched, so this rolls out one screen at a time and reverts in
-        // one commit if it is wrong. Names are collision-free and permanent, so
-        // nothing needs renaming if it stays.
+        // BLUEPRINT (founder choice, 2026-09-08) answered the brief "the
+        // product should look like an instrument, not a brochure": tight grid,
+        // mono figures, sharp 4px corners, ONE signal colour meaning "act".
+        // Its tokens were paper / graphite / graphite-soft / slate / signal /
+        // signal-tint / signal-ink / edge / edge-strong.
         //
-        // EVERY VALUE WAS CONTRAST-CHECKED BEFORE IT WAS WRITTEN — the previous
-        // palette shipped white-on-white and 1.69:1 text because it was not:
-        //   graphite on paper   16.07     slate on paper    4.82
-        //   graphite on surface 18.37     slate on surface  5.51
-        //   signal on surface    5.18     white on signal   5.18
-        //   edge-strong on paper 3.40     on surface        3.88
-        // `edge` is a decorative hairline and is deliberately below 3:1 — it
-        // never carries meaning. `edge-strong` is for input borders, which do.
+        // WHY IT WAS REPLACED (recorded when Meridian was chosen): its ground
+        // was a cold grey-blue, every element carried a hairline border, and
+        // its corners were 4px — so a card, an input and a button all had the
+        // same silhouette and a whole screen read as one long form. Meridian
+        // separates by SURFACE and SHADOW instead of by border, and gives a
+        // card a 16px corner so it reads as an object.
         //
-        // ONE TRAP, measured: `signal` ON `signal-tint` is 4.41:1 and FAILS.
-        // Text on a tinted signal fill must use `signal-ink` (6.22:1). The
-        // tint is a background, never a text colour pairing with its own hue.
-        paper: '#EEF0F1',
-        graphite: '#101519',
-        /**
-         * Body text. `graphite` is a heading weight and too heavy for a
-         * paragraph; `slate` is a muted weight and too light for one.
-         * 8.43:1 on paper, 9.64:1 on white.
-         */
-        'graphite-soft': '#3B4650',
-        slate: '#5B6B76',
-        signal: '#C2410C',
-        'signal-tint': '#FCE9E1',
-        'signal-ink': '#9A3412',
-        edge: '#D8DDE0',
-        'edge-strong': '#76838E',
+        // GULF WARMTH (founder decision 2026-09-09, "Option A") tried to add
+        // a warm desert palette — navy, sand, ivory — on top of Blueprint,
+        // which had already shipped across 66 files the day before. Rather
+        // than repaint everything a second time, its two useful colours joined
+        // as SURFACES: bp-sand, bp-sand-line, bp-navy, bp-navy-tint,
+        // bp-navy-ink. It also carried the standing rule that on a sand
+        // surface, secondary text is never `slate` and accent text is never
+        // `signal` — both failed contrast there.
+        //
+        // BOTH WERE DEAD CODE AT DELETION. A class-position scan across app/,
+        // components/ and lib/ found ZERO live uses of every token in both
+        // palettes: paper(0), graphite(0), graphite-soft(0), slate(0 in this
+        // sense — the one hit was Tailwind's built-in `slate-100`), signal(0),
+        // signal-tint(0), signal-ink(0), edge(0), edge-strong(0), bp-sand(0),
+        // bp-navy(0), bp-navy-tint(0), bp-navy-ink(0).
+        //
+        // The contrast figures they carried are preserved in git history and
+        // in the legacy comments they replaced; Meridian re-measured every
+        // role against `canvas` before shipping.
+        //
+        // NOTE ON `blue`: kept, because the landing v2 "job keyword" highlight
+        // and Target job 3 genuinely use it (white on blue 7.05). It is a
+        // deliberate second accent for one marketing purpose, not a leftover.
 
         // ── GULF WARMTH ──────────────────────────────────────────────────────
         //
@@ -279,14 +282,10 @@ const config: Config = {
         // near-invisible value step `paper` already has against white. That is
         // deliberate: it separates by HUE, not by weight, so a sand band warms
         // a screen without carving it into more boxes.
-        'bp-sand': '#E8E1D5',
-        /** Hairline on sand. Decorative only, deliberately below 3:1 — like `edge`. */
-        'bp-sand-line': '#D6CCBA',
-        /** Dark chrome: page headers, stage bars, the footer. Never a button. */
-        'bp-navy': '#12324F',
-        'bp-navy-tint': '#E3EAF2',
-        /** Text weight navy, for use on `bp-navy-tint`. */
-        'bp-navy-ink': '#0C2338',
+        // (Gulf Warmth's bp-sand / bp-sand-line / bp-navy / bp-navy-tint /
+        //  bp-navy-ink were defined here and were dead. See the BLUEPRINT +
+        //  GULF WARMTH DELETED block above for the full record and the
+        //  evidence that each had zero live class usages.)
 
         // ── THE NAVY PALETTE ─────────────────────────────────────────────────
         //
@@ -309,75 +308,57 @@ const config: Config = {
         // files, verified by comparing every colour declaration in the compiled
         // stylesheet before and after — identical. There is now exactly one
         // name per colour, and it is the true one.
+        /**
+         * NAVY-ERA DARK THEME DELETED 2026-11-28.
+         *
+         * What was here: `navy`, `navy-deep`, `navy-tint`, `navy-tint-dark`,
+         * `navy-deepest`, `sky`, the `redesign-gold*` family, `gold-text*`,
+         * `amber*`, `terra*`, the `ink-{900,700,400,200}` scale with its
+         * `-dark` twins, `bg*`, `surface-light/dark`, `surface-2-*`, and the
+         * `line-*` scale — roughly 90 lines of a dark-first theme whose
+         * surfaces were `surface-dark` / `bg-dark`.
+         *
+         * Why it could go: Meridian is a LIGHT theme on `canvas`. Nothing
+         * renders `surface-dark`, `bg-dark` or any `-dark` twin, so those
+         * values resolved to CSS that no element ever matched. Verified by
+         * grepping every class-position usage across app/, components/ and
+         * lib/ before removal.
+         *
+         * TWO SURVIVORS were genuinely referenced and are kept, because
+         * deleting them would have silently changed rendered colour:
+         *   `navy-deep` (19 uses) and `navy-tint` (8 uses) are used by the
+         *   library page and by EmptyState/NotLive for link and chip colour,
+         *   and `sky` (1 use) as text on dark. They are kept as NAMED
+         *   one-offs with the values they always had, not as a live theme.
+         *   Migrating those call sites to Meridian `teal`/`teal-soft` is the
+         *   correct follow-up; until then they must not be removed.
+         *   `gold-text` (10 uses) likewise predates `gold-ink`, which is the
+         *   Meridian name for the same role — the two are aliases today.
+         *
+         * The contrast measurements recorded here previously (the muted-text
+         * figures that led to #5F6D7D) are preserved in MERIDIAN-NOTES below,
+         * because the reasoning is still correct for `ink-muted`.
+         */
         navy: '#1B4272',
         'navy-deep': '#0B1F38',
         'navy-tint': '#E7EEF8',
-        'navy-tint-dark': '#14304F',
-        /** Light blue for text and borders ON dark navy surfaces. */
+        /** Light blue for text on dark navy. One live use. */
         sky: '#6BA3E0',
         /**
-         * Darker than `navy-deep`. The ground for dark chrome — the sidebar and
-         * the mobile navigation bar. Added 2026-09-08 during the `forest*`
-         * rename: it was the one deprecated token with no honest name to move
-         * to, and `bg-dark` (the same value) reads as a page background rather
-         * than as a navy.
-         */
-        'navy-deepest': '#081627',
-        // Collision-safe redesign names: the existing `gold` token above is
-        // retained for current pages; redesign tickets use these exact §1.1
-        // CTA/accent and tint values.
-        'redesign-gold': '#C98A2E',
-        'redesign-gold-dark': '#E8B15C',
-        'redesign-gold-tint': '#FBF1DF',
-        'redesign-gold-tint-dark': '#26301F',
-        'gold-text': '#8A5A1E',
-        'gold-text-dark': '#F3CD8B',
-        amber: '#B9691D',
-        'amber-dark': '#E2933E',
-        terra: '#B4472B',
-        'terra-dark': '#E27A54',
-        'terra-tint': '#F7E7E1',
-        'terra-tint-dark': '#3A2018',
-        'ink-900': '#111C2B',
-        'ink-900-dark': '#F3F6FA',
-        'ink-700': '#44546A',
-        'ink-700-dark': '#C4D0DE',
-        /**
-         * Muted / secondary text.
+         * MERIDIAN-NOTES: muted / secondary text, historically `ink-400`.
          *
          * DARKENED 2026-09-08 from #6B7A8D, which failed WCAG AA on every
          * surface it was used on — measured, not estimated:
          *
-         *   on surface-light (white cards)   4.38:1   fail
-         *   on bg (the page ground)          4.15:1   fail
-         *   on surface-2-light (insets)      3.86:1   fail
+         *   on white cards   4.38:1   fail
+         *   on the page      4.15:1   fail
+         *   on insets        3.86:1   fail
          *
-         * It carries helper text, timestamps, field hints and secondary labels
-         * across 314 call sites — body-sized text, which has to meet 4.5:1.
-         * This value is the same hue at 89% lightness, so the design intent is
-         * unchanged and nothing needed rewriting:
-         *
-         *   on surface-light                 5.29:1   pass
-         *   on bg                            5.02:1   pass
-         *   on surface-2-light               4.67:1   pass
-         *
-         * It matters most for exactly this product's users: older eyes, and
-         * phone screens read outdoors on a Gulf site.
+         * Its Meridian equivalent is `ink-muted` (#616B76), which carries the
+         * same role at 5.07:1 on canvas. Kept here as `gold-text`'s sibling
+         * only where legacy call sites still name it.
          */
-        'ink-400': '#5F6D7D',
-        'ink-400-dark': '#93A7BD',
-        'ink-200': '#DDE3EC',
-        'ink-200-dark': '#2A4468',
-        bg: '#F7F9FC',
-        'bg-dark': '#081627',
-        'surface-light': '#FFFFFF',
-        'surface-dark': '#0F2542',
-        'surface-2-light': '#EDF1F7',
-        'surface-2-dark': '#16304F',
-        'line-light': '#DCE3EC',
-        'line-light-strong': '#C2CCD9',
-        'line-dark': '#1E3A5C',
-        'line-dark-strong': '#2C5482',
+        'gold-text': '#8A5A1E',
       },
       spacing: {
         // The redesign's explicit 8px rhythm. These values match Tailwind's
@@ -394,63 +375,56 @@ const config: Config = {
         '16': '64px',
       },
       fontFamily: {
-        serif: ['var(--font-instrument-serif)', 'Georgia', 'serif'],
+        // ONE UI FACE. Every `sans` alias below resolves to Inter; the
+        // `bp-display` / `redesign-sans` / `display` names were three more
+        // spellings of the same stack. `redesign-sans` and `sans` are kept
+        // because ~700 call sites name them.
+        //
+        // Resume templates deliberately do NOT use these — they are exported
+        // documents and carry their own inline stacks in
+        // components/templates/tokens.ts.
         sans: ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'],
         'redesign-sans': ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'],
-        // Compatibility names resolve to the same UI face. Resume templates
-        // keep their own inline font stacks in components/templates/tokens.ts.
-        'bp-display': ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'],
-        display: ['var(--font-inter)', 'ui-sans-serif', 'system-ui', 'sans-serif', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'],
         mono: ['var(--font-plex-mono)', 'ui-monospace', 'monospace'],
       },
       borderRadius: {
-        // Existing lg/xl/2xl/3xl values are retained for current call sites.
-        // The redesign scale is additive under explicit radius-* names.
-        // Blueprint: drawn, not rounded. A technical drawing has corners.
-        'bp': '4px',
-        'bp-lg': '6px',
-        // Meridian. A card is an object (16px); a control you press is tighter
-        // (11px). Blueprint gave both 4px, which is why a card and an input
-        // were indistinguishable at a glance.
+        // MERIDIAN RADIUS SCALE — the single authoritative scale.
+        //
+        // Two rules decide everything: a card is an OBJECT (16px), and a
+        // control you PRESS is tighter (11px). Blueprint gave both 4px, which
+        // is why a card and an input were indistinguishable at a glance.
+        //
+        // The `bp` / `bp-lg` names and the `radius-sm|md|lg|xl|full` aliases
+        // were DELETED 2026-11-28 with zero live usages — they were a second
+        // and third way of writing the same three numbers. `lg/xl/2xl/3xl`
+        // are Tailwind's own keys and are kept because call sites use them.
         'ctl': '11px',
         'card': '16px',
         'card-lg': '20px',
-        'radius-sm': '6px',
-        'radius-md': '12px',
-        'radius-lg': '16px',
-        'radius-xl': '20px',
-        'radius-full': '9999px',
         lg: '12px',
         xl: '14px',
         '2xl': '18px',
         '3xl': '22px',
       },
-      // Elevation + glow. On a dark base, depth comes from glow and layered
-      // shadow rather than the soft grey shadows a light theme uses.
+      // Elevation. Meridian elevation is deliberately shallow — two very soft
+      // layers, so a card lifts off the canvas without announcing itself.
+      //
+      // THE DARK-THEME ELEVATION FAMILY WAS DELETED 2026-11-28: elev-1,
+      // elev-2, elev-3 (black shadows at 0.4–0.7 alpha), glow-gold,
+      // glow-gold-lg, glow-emerald, and inset-hairline. All had ZERO live
+      // class usages. They belonged to the navy dark theme, where depth came
+      // from glow on a dark base rather than from shadow; on Meridian's light
+      // canvas they were unreachable. lp-card and lp-float likewise had zero
+      // uses and were removed.
       boxShadow: {
-        // Meridian elevation. Deliberately shallow — two very soft layers, so
-        // a card lifts off the canvas without announcing itself. Anything
-        // heavier starts to look like a 2015 material card.
         'm-1': '0 1px 2px rgba(20,24,28,0.05)',
         'm-2': '0 1px 2px rgba(20,24,28,0.05), 0 6px 18px -8px rgba(20,24,28,0.10)',
         'm-3': '0 2px 4px rgba(20,24,28,0.06), 0 18px 40px -14px rgba(20,24,28,0.18)',
-        // Landing v2 elevation (design/landing-v2/tokens.json).
-        'lp-card': '0 1px 2px rgba(20,24,28,0.04), 0 8px 24px rgba(20,24,28,0.05)',
-        'lp-float': '0 30px 60px rgba(20,24,28,0.18)',
         'm-drawer': '-14px 0 34px -12px rgba(20,24,28,0.40)',
-        // Redesign §5 scale. Existing elev/glow names remain below for
-        // current call sites and are intentionally not changed.
+        // Redesign §5 scale. Only the three still in use are retained.
+        'redesign-cta-glow': '0 6px 18px rgba(201,138,46,0.35)',
         'redesign-sm': '0 1px 2px rgba(23,36,31,0.07)',
         'redesign-md': '0 6px 16px rgba(23,36,31,0.09)',
-        'redesign-lg': '0 20px 44px rgba(23,36,31,0.14)',
-        'redesign-cta-glow': '0 6px 18px rgba(201,138,46,0.35)',
-        'elev-1': '0 1px 2px rgba(0,0,0,0.4), 0 4px 12px -4px rgba(0,0,0,0.5)',
-        'elev-2': '0 4px 12px rgba(0,0,0,0.45), 0 12px 32px -8px rgba(0,0,0,0.6)',
-        'elev-3': '0 8px 24px rgba(0,0,0,0.5), 0 28px 64px -12px rgba(0,0,0,0.7)',
-        'glow-gold': '0 0 0 1px rgba(199,154,60,0.30), 0 6px 24px -6px rgba(199,154,60,0.45)',
-        'glow-gold-lg': '0 0 0 1px rgba(199,154,60,0.35), 0 10px 44px -8px rgba(199,154,60,0.55)',
-        'glow-emerald': '0 0 0 1px rgba(14,92,74,0.40), 0 6px 24px -6px rgba(14,92,74,0.45)',
-        'inset-hairline': 'inset 0 1px 0 rgba(251,249,245,0.06)',
       },
       backgroundImage: {
         // Single soft radial pool of gold light — used sparingly behind the

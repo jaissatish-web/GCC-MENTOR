@@ -62,3 +62,6 @@ tmp-*.mjs
 # These are 250KB HTML dumps, not project source.
 z*.html
 dh.md
+
+# Local audit scratch (screenshots + build logs) - never commit
+.audit-shots/
