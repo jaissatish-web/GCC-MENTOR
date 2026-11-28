@@ -1,4 +1,4 @@
-﻿/** Real React screens with isolated, synthetic API replies and production CSS.
+/** Real React screens with isolated, synthetic API replies and production CSS.
  * Run after build: CHROME_PATH=/path/to/chromium node scripts/verify-interview-ui.mjs
  * No production account, AI, storage or microphone calls.
  */
@@ -26,8 +26,12 @@ writeFileSync(dir + '/image.js', `import React from 'react';export default funct
 writeFileSync(dir + '/loader.cjs', `module.exports=s=>require(${JSON.stringify(require.resolve('sucrase'))}).transform(s,{transforms:['typescript','jsx'],jsxRuntime:'automatic',production:true}).code`)
 // Exercise current CSS-module screens in the isolated fixture as well.
 writeFileSync(dir + '/css-loader.cjs', `module.exports=source=>{const classes=Object.fromEntries([...source.matchAll(new RegExp('[.]([A-Za-z_][A-Za-z0-9_-]*)','g'))].map(m=>[m[1],m[1]]));return 'const style=document.createElement("style");style.textContent='+JSON.stringify(source)+';document.head.appendChild(style);export default '+JSON.stringify(classes)}`)
+/* Plain stylesheets (no .module suffix) are side-effect imports in AppShell and
+   AuthShell. Handle them with the same loader so the fixture still renders the
+   real CSS. */
+writeFileSync(dir + '/plain-css-loader.cjs', `module.exports=source=>{return 'const style=document.createElement("style");style.textContent='+JSON.stringify(source)+';document.head.appendChild(style);'}`)
 const webpack = require('next/dist/compiled/webpack/webpack'); webpack.init()
-await new Promise((yes, no) => webpack.webpack({ mode: 'development', devtool: false, entry: dir + '/entry.mjs', output: { path: dir, filename: 'fixture.js' }, resolve: { extensions: ['.tsx', '.ts', '.js', '.mjs'], alias: { '@/components/layout/AppFooter':dir+'/footer.js', '@/app/auth/actions': dir+'/auth.js', '@': root, 'next/navigation': dir + '/navigation.js', 'next/link': dir + '/link.js', 'next/image': dir + '/image.js' }, modules: [root + '/node_modules', 'node_modules'] }, module: { rules: [{test:/\.module\.css$/,use:dir+'/css-loader.cjs'}, { test: /\.tsx?$/, exclude: /node_modules/, use: dir + '/loader.cjs' }] } }, (e, s) => e || s.hasErrors() ? no(e || Error(s.toString({ errors: true }))) : yes()))
+await new Promise((yes, no) => webpack.webpack({ mode: 'development', devtool: false, entry: dir + '/entry.mjs', output: { path: dir, filename: 'fixture.js' }, resolve: { extensions: ['.tsx', '.ts', '.js', '.mjs'], alias: { '@/components/layout/AppFooter':dir+'/footer.js', '@/app/auth/actions': dir+'/auth.js', '@': root, 'next/navigation': dir + '/navigation.js', 'next/link': dir + '/link.js', 'next/image': dir + '/image.js' }, modules: [root + '/node_modules', 'node_modules'] }, module: { rules: [{test:/\.module\.css$/,use:dir+'/css-loader.cjs'}, {test:/\.css$/,exclude:/\.module\.css$/,use:dir+'/plain-css-loader.cjs'}, { test: /\.tsx?$/, exclude: /node_modules/, use: dir + '/loader.cjs' }] } }, (e, s) => e || s.hasErrors() ? no(e || Error(s.toString({ errors: true }))) : yes()))
 const landing = readFileSync('.next/server/app/index.html', 'utf8')
 const bodyClass = landing.match(/<body class="([^"]+)"/)[1]
 const css = [...new Set([...landing.matchAll(/href="(\/_next\/static\/css\/[^"]+\.css)"/g)].map(m => m[1]))].map(p => readFileSync(p.replace('/_next/', '.next/'), 'utf8')).join('\n')

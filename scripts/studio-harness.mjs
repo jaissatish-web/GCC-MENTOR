@@ -11,8 +11,13 @@ export async function buildStudioBundle(root, dir) {
   writeFileSync(dir+'/footer.js',`export function AppFooter(){return null}`)
   writeFileSync(dir+'/auth.js',`export async function signOut(){throw new Error('Sign out disabled in the fictional review.')}`)
   writeFileSync(dir+'/loader.cjs',`module.exports=function(source){return require(${JSON.stringify(require.resolve('sucrase'))}).transform(source,{transforms:['typescript','jsx'],jsxRuntime:'automatic',production:true,filePath:this.resourcePath}).code}`)
+  /* Stylesheets are loaded as real <link> tags from the production build
+     (see the css block below), so webpack only needs to ignore the import
+     statements. Without this rule the bare `import './x.css'` lines added to
+     AppShell and AuthShell fail to parse. */
+  writeFileSync(dir+'/css-stub.cjs',`module.exports=''`)
   const webpack=require('next/dist/compiled/webpack/webpack');webpack.init()
-  await new Promise((yes,no)=>webpack.webpack({mode:'development',devtool:false,entry:dir+'/entry.mjs',output:{path:dir,filename:'fixture.js'},resolve:{extensions:['.tsx','.ts','.js','.mjs'],alias:{'@/components/layout/AppFooter':dir+'/footer.js','@/app/auth/actions':dir+'/auth.js','@':root,'next/navigation':dir+'/navigation.js','next/link':dir+'/link.js'},modules:[root+'/node_modules','node_modules']},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:dir+'/loader.cjs'}]}},(err,stats)=>err||stats.hasErrors()?no(err||new Error(stats.toString({errors:true}))):yes()))
+  await new Promise((yes,no)=>webpack.webpack({mode:'development',devtool:false,entry:dir+'/entry.mjs',output:{path:dir,filename:'fixture.js'},resolve:{extensions:['.tsx','.ts','.js','.mjs'],alias:{'@/components/layout/AppFooter':dir+'/footer.js','@/app/auth/actions':dir+'/auth.js','@':root,'next/navigation':dir+'/navigation.js','next/link':dir+'/link.js'},modules:[root+'/node_modules','node_modules']},module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:dir+'/loader.cjs'},{test:/\.css$/,use:dir+'/css-stub.cjs'}]}},(err,stats)=>err||stats.hasErrors()?no(err||new Error(stats.toString({errors:true}))):yes()))
 }
 import {createServer} from 'node:http'
 import {readFileSync,existsSync} from 'node:fs'
