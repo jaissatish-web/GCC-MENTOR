@@ -65,3 +65,5 @@ dh.md
 
 # Local audit scratch (screenshots + build logs) - never commit
 .audit-shots/
+.cleanup-evidence/
+*.bak
