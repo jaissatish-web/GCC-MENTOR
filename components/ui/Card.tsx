@@ -5,17 +5,19 @@ import { cn } from '@/lib/utils'
 /**
  * Card — a quiet boundary for a distinct form or result.
  *
- * Exported props and tone behavior remain unchanged. The redesign uses the
- * shared surface, line, radius, and shadow tokens from DESIGN_SYSTEM.md §8.
+ * ONE TONE. The `dark` and `dark-interactive` variants were removed
+ * 2026-11-28: they belonged to the navy dark theme (`border-hairline
+ * bg-surface`) and every one of the ~50 `<Card>` call sites in the app uses
+ * `light` or the default. Keeping them meant shipping a border and background
+ * value for a theme that no longer exists.
+ *
+ * `tone` is retained as an explicit prop so the existing call sites that pass
+ * `tone="light"` keep compiling unchanged.
  */
 const cardVariants = cva('ui-surface rounded-card border font-redesign-sans', {
   variants: {
     tone: {
       light: 'border-line bg-white',
-      // Design B: the dark card is a navy surface for navy-shelled screens.
-      dark: 'border-hairline bg-surface text-white',
-      'dark-interactive':
-        'border-line bg-white transition-colors duration-200 hover:border-navy-deep motion-reduce:transition-none',
     },
   },
   defaultVariants: {
