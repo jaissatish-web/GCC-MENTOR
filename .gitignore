@@ -67,3 +67,4 @@ dh.md
 .audit-shots/
 .cleanup-evidence/
 *.bak
+.guarded-classes.txt

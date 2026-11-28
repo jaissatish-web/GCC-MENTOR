@@ -1,6 +1,10 @@
 import Link from 'next/link'
 import { FileCheck2, Globe2, ShieldCheck } from 'lucide-react'
 
+/* Auth-only stylesheet. It is scoped to .auth-shell.app-type, which only this
+   component renders, so it moved out of the root globals.css. */
+import '@/app/auth-presentation.css'
+
 const POINTS = [
   { icon: FileCheck2, title: 'Job-specific preparation' },
   { icon: ShieldCheck, title: 'Only your real experience' },
