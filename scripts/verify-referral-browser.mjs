@@ -22,6 +22,7 @@ let linkRequests = 0
 let qualificationRequests = 0
 let program = 'active'
 let hasProfile = true
+let walletUnavailable = false
 let incoming = 'incomplete_profile'
 const recordedAt = '2026-11-25T12:00:00Z'
 const profile = { id: accountId, full_name: 'Synthetic Candidate', updated_at: recordedAt,
@@ -39,8 +40,8 @@ const supabase = createServer(async (req, res) => {
   const { pathname: path, searchParams } = new URL(req.url, 'http://localhost')
   databasePaths.push(path)
   const single = req.headers.accept?.includes('vnd.pgrst.object')
-  const reply = (value, status = 200) => {
-    res.writeHead(status, { 'content-type': 'application/json' })
+  const reply = (value, status = 200, headers = {}) => {
+    res.writeHead(status, { 'content-type': 'application/json', ...headers })
     res.end(JSON.stringify(value))
   }
   if (path === '/auth/v1/user') {
@@ -67,7 +68,7 @@ const supabase = createServer(async (req, res) => {
     return reply('qualified')
   }
   if (path.endsWith('/referral_summary')) return reply({ visits: 20, unique_browsers_90d: 17, registrations: 16, qualified: 1, under_review: 15 })
-  if (path.endsWith('/wallet_source_summary')) return reply([
+  if (path.endsWith('/wallet_source_summary')) return walletUnavailable ? reply({ message: 'Fixture unavailable' }, 500) : reply([
     { source: 'referral', available: 9, reserved: 2, earned: 15, used: 4 },
     { source: 'admin_grant', available: 3, reserved: 0, earned: 3, used: 0 },
   ])
@@ -82,6 +83,9 @@ const supabase = createServer(async (req, res) => {
     const offset = Number(searchParams.get('offset'))
     return reply(ledger.slice(offset, offset + Number(searchParams.get('limit'))))
   }
+  if (path.endsWith('/packages') && searchParams.has('is_paid')) return reply([
+    { id: accountId, target_job_title: 'Fixture Engineer', created_at: recordedAt },
+  ], 200, { 'content-range': '0-0/1' })
   if (path.endsWith('/site_content')) return reply(single ? null : [])
   if (path.endsWith('/career_profiles')) return reply(single ? hasProfile ? profile : null : hasProfile ? [profile] : [])
   return reply([])
@@ -159,14 +163,16 @@ try {
     assert.match(await page.$eval('#ledger', node => node.textContent), /Credits addedReferral\+3 credits.*Credits usedReferral−3 credits/)
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'horizontal overflow at ' + width)
     if (!generated) {
-      const button = await page.waitForSelector('button::-p-text(Generate referral link)')
-      await button.click()
+      await page.locator('::-p-aria([name="Generate referral link"][role="button"])').click()
     }
     await page.waitForSelector('input[type="url"]')
     assert.match(await page.$eval('input[type="url"]', node => node.value), new RegExp(code + '$'))
     assert.equal(await page.$$('ul[aria-label="Share invite via"] a svg').then(icons => icons.length), 6)
     assert.equal(await page.$eval('#invite textarea', node => node.closest('details').open), false, 'Editor starts closed')
-    assert.ok(await page.$eval('#invite button[aria-label="Copy referral link"]', node => node.getBoundingClientRect().height >= 44))
+    await page.waitForFunction(() => {
+      const copy = document.querySelector('#invite button[aria-label="Copy referral link"]')
+      return copy && copy.getBoundingClientRect().height >= 44
+    })
     if (screenshots && [390, 1440].includes(width)) await page.screenshot({ path: join(screenshots, `referrals-${width}.png`), fullPage: true })
     if (width === 390 || width === 1440) {
       assert.equal(await page.$('.studio-sidebar a[href="/settings/referrals"]'), null)
@@ -194,22 +200,145 @@ try {
   await page.click('button::-p-text(Copy message)')
   await page.waitForFunction(() => document.body.textContent.includes('Sharing message copied.'))
 
-  await page.click('nav[aria-label="Referral activity pages"] a')
+  // Keyboard activation keeps sticky chrome from intercepting actions as the
+  // browser scrolls to controls below the current viewport.
+  const activate = async selector => {
+    const control = await page.waitForSelector(selector, { visible: true })
+    await control.focus()
+    await page.keyboard.press('Enter')
+  }
+  await activate('nav[aria-label="Referral activity pages"] a')
   await page.waitForSelector('#activity time')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('activity') === '2' && document.querySelectorAll('#activity li').length === 1)
-  await page.click('nav[aria-label="Credit transaction pages"] a')
+  await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('ledger') === '2' && document.querySelectorAll('#ledger li').length === 1)
   assert.equal(new URL(page.url()).searchParams.get('activity'), '2')
 
-  for (const [path, saved] of [['/settings', true], ['/profile', true], ['/profile', false]]) {
+  for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
+    await page.setViewport({ width, height: 900, isMobile: width < 768, hasTouch: width < 768 })
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
+    const response = await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+    /* Every section is open on arrival. There is no accordion state to wait
+       for, so the check is that all five section headings render.
+    
+       Count only the headings of the five top-level panels. The panels contain
+       their own nested sections with their own h2s (wallet, invite, joining,
+       activity, ledger), so `section[id^="settings-"] h2` matches 11 nodes, not
+       5. Match on the heading id prefix instead, which is unique to the outer
+       panels. */
+    const panelHeadings = () => document.querySelectorAll('h2[id^="settings-heading-"]').length
+    try {
+      await page.waitForFunction(() => document.querySelectorAll('h2[id^="settings-heading-"]').length === 5)
+    } catch (error) {
+      /* A bare timeout says nothing about why. Report what the page actually
+         contains before rethrowing, so a future failure is diagnosable from
+         the CI log alone. */
+      const seen = await page.evaluate(() => ({
+        url: location.href,
+        status: document.readyState,
+        mainCount: document.querySelectorAll('main').length,
+        sectionIds: Array.from(document.querySelectorAll('section')).map(node => node.id).filter(Boolean),
+        h2Count: document.querySelectorAll('h2').length,
+        headingIds: Array.from(document.querySelectorAll('h2')).map(node => node.id).filter(Boolean),
+        hasSettingsText: document.body.textContent.includes('Settings'),
+        title: document.title,
+      }))
+      console.error('DIAGNOSTIC at ' + width + 'px:', JSON.stringify({
+        httpStatus: response?.status(), ...seen,
+      }, null, 2))
+      throw error
+    }
+    assert.equal(await page.$$eval('h2[id^="settings-heading-"]', nodes => nodes.length), 5, 'all five panel headings render')
+    assert.equal(await page.$$eval('h2 button[aria-expanded]', nodes => nodes.length), 0, 'no section is a collapsed toggle')
+    await page.evaluate(() => document.fonts.ready)
+    if (screenshots && [390, 1440].includes(width)) {
+      await page.screenshot({ path: join(screenshots, `settings-${width}.png`) })
+    }
+    const assertFits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
+    assert.ok(await assertFits(), 'Settings overflow at ' + width)
+    const summaries = await page.$$('button[aria-controls^="settings-"]:not([aria-expanded])')
+    assert.equal(summaries.length, 4)
+    assert.deepEqual(await Promise.all(summaries.map(button => button.$eval('strong', node => node.textContent))), [
+      '25 Nov 2026', '12 credits', '15 credits', '1 package',
+    ])
+    await page.waitForFunction(() => {
+      const controls = Array.from(document.querySelectorAll('button[aria-controls^="settings-"]'))
+      return controls.length === 4 && controls.every(node => node.getBoundingClientRect().height >= 44)
+    })
+    /* The summary tiles are jump links: activating one moves the viewport to
+       its section, and every section's content is already in the document. */
+    await summaries[0].focus()
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#settings-account a[href="/profile?view=details"]', { visible: true })
+    await summaries[1].focus()
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#ledger', { visible: true })
+    assert.equal(await page.$eval('#invite', node => node.getClientRects().length), 0)
+    await summaries[2].focus()
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#invite', { visible: true })
+    assert.match(await page.$eval('#activity', node => node.textContent), /Pending referrals15/)
+    await activate('#invite button[aria-label="Copy referral link"]')
+    await page.waitForFunction(expected => window.lastCopiedInvite?.endsWith(expected), {}, code)
+    assert.ok(await assertFits(), 'Expanded wallet overflow at ' + width)
+    if (screenshots && [390, 1440].includes(width)) {
+      await page.screenshot({ path: join(screenshots, `settings-wallet-${width}.png`), fullPage: true })
+    }
+    await summaries[3].focus()
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#settings-payments a[href^="/package/"]', { visible: true })
+    await page.focus('#settings-security')
+    await page.waitForSelector('#settings-security a[href="/forgot-password"]', { visible: true })
+    assert.match(await page.$eval('#settings-security', node => node.textContent), /referral-e2e@example.test.*Confirmed/)
+    /* The privacy panel is already open; activate its button, not the section. */
+    await activate('#settings-privacy button::-p-text(Delete my data)')
+    await page.waitForSelector('#settings-privacy input')
+    assert.equal(await page.$eval('#settings-privacy button[disabled]', node => node.disabled), true)
+    assert.ok(await assertFits(), 'Deletion confirmation overflow at ' + width)
+    console.log(`PASS unified Settings at ${width}px`)
+  }
+
+  /* Every panel is open, so #settings-credits is a <section>, not a toggle
+     button: there is nothing to activate. Go straight to the Credit History
+     control inside it.
+     
+     Paging: REFERRAL_PAGE_SIZE is 15 and the fixture holds 16 ledger rows, so
+     page 1 shows 15 and page 2 shows 1. The first view is page 1. */
+  await activate('#settings-credits button::-p-text(Credit History)')
+  await page.waitForFunction(() => document.querySelectorAll('#ledger li').length === 15)
+  await activate('nav[aria-label="Credit transaction pages"] a')
+  await page.waitForFunction(() => location.pathname === '/settings' && new URLSearchParams(location.search).get('ledger') === '2' &&
+    document.querySelectorAll('#ledger li').length === 1 && document.querySelector('#ledger').getClientRects().length > 0)
+  await page.goto(origin + '/payments', { waitUntil: 'domcontentloaded' })
+  /* /payments redirects into Settings. Every section is open, so the credits
+     panel is present without any expansion step. */
+  await page.waitForFunction(() => document.querySelector('#settings-credits')?.getClientRects().length > 0)
+  walletUnavailable = true
+  await page.goto(origin + '/settings?tab=package', { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(() => document.querySelector('#settings-credits [role="alert"]')?.textContent.includes('temporarily unavailable'))
+  walletUnavailable = false
+
+  /* Settings is one page with every section open, so the wallet is reached by
+     scrolling to it, not by following a separate /settings/referrals link.
+     /settings/referrals still exists and must keep working for saved links. */
+  for (const saved of [true, false]) {
     hasProfile = saved
-    await page.goto(origin + path, { waitUntil: 'domcontentloaded' })
-    const entry = await page.waitForSelector('main a[href="/settings/referrals"]')
-    await entry.click()
+    await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('#settings-credits', { visible: true })
+    /* Five outer panels. Counting section[id^="settings-"] would also catch the
+       nested sections inside the panels, so match the panel heading ids. */
+    assert.equal(await page.$$eval('h2[id^="settings-heading-"]', nodes => nodes.length), 5, 'every panel is present on one page')
+    for (const id of ['account', 'security', 'credits', 'payments', 'privacy'])
+      assert.ok(await page.$('#settings-' + id), id + ' panel is present')
+    /* The standalone route must keep working for saved links. */
+    await page.goto(origin + '/settings/referrals', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#wallet-heading')
-    assert.equal(new URL(page.url()).pathname, '/settings/referrals')
   }
   hasProfile = true
+  /* The joining form lives in the Credits panel of /settings, so return there.
+     The loop above finishes on /settings/referrals, which does not contain it. */
+  await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#joining input[name="confirmed"]', { visible: true })
   await page.click('#joining input[name="confirmed"]')
   await page.click('#joining button[type="submit"]')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('qualification') === 'qualified')
@@ -225,7 +354,7 @@ try {
   }
   assert.equal(linkRequests, 1)
   assert.deepEqual(browserErrors, [])
-  console.log('Referral browser checks passed: access and visit capture, Settings and Profile entry points, link reuse, copy and sharing, qualification, paused links, wallet history and pagination at 320, 390, 768 and 1440px.')
+  console.log('Referral browser checks passed: access and visit capture, Settings and Profile entry points, link reuse, copy and sharing, qualification, paused links, wallet history and pagination, and unified Settings at all seven viewport widths.')
 } catch (error) {
   console.error(logs.slice(-1400))
   throw error
