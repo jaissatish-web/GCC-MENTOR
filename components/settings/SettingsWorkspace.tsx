@@ -1,9 +1,25 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Coins, CreditCard, Gift, Settings, ShieldCheck, Trash2, UserRound, UserRoundCog } from 'lucide-react'
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react'
+import { Coins, CreditCard, Gift, Settings, ShieldCheck, Trash2, UserRound, UserRoundCog } from 'lucide-react'
 import styles from './settings.module.css'
 
+/* ONE PAGE, EVERYTHING VISIBLE (founder decision 2026-11-29).
+ *
+ * Every section used to be a collapsed panel: the page showed five headings and
+ * the user had to open each one to discover what was inside. The founder's
+ * instruction was that settings should show all options directly, so nothing is
+ * hidden behind a click any more.
+ *
+ * What replaced the accordion:
+ *  - Sections are always open. There is no expanded/collapsed state.
+ *  - The heading is a plain h2 instead of a toggle button, so screen readers
+ *    announce a real heading rather than a control that does nothing.
+ *  - The summary tiles above stay as at-a-glance figures AND act as jump links,
+ *    preserving the one useful part of the old interaction.
+ *
+ * The ?tab= query parameter is still read so existing links keep working, but it
+ * now only decides where to scroll, never what is visible. */
 const sections = [
   { id: 'account', title: 'Personal Account', description: 'Your profile information and career details.', icon: UserRoundCog, tone: 'account' },
   { id: 'security', title: 'Account Security', description: 'Manage your email and account security.', icon: ShieldCheck, tone: 'account' },
@@ -28,7 +44,7 @@ export function SettingsWalletControls() {
   </div>
 }
 
-export function SettingsWorkspace({ initialSection, initialView, memberSince, balance, earned, purchases, children } : {
+export function SettingsWorkspace({ initialSection, initialView, memberSince, balance, earned, purchases, children }: {
   initialSection?: SectionId
   initialView: WalletView
   memberSince: string
@@ -37,9 +53,8 @@ export function SettingsWorkspace({ initialSection, initialView, memberSince, ba
   purchases: string
   children: Record<SectionId, ReactNode>
 }) {
-  const [expanded, setExpanded] = useState<SectionId | undefined>(initialSection)
   const [view, select] = useState(initialView)
-  const jumpTo = useRef<SectionId | undefined>(undefined)
+  const didJump = useRef(false)
   const summaries = [
     { id: 'account', title: 'Account', label: 'Member since', value: memberSince, icon: UserRound, tone: 'account' },
     { id: 'credits', title: 'Credits', label: 'Available balance', value: balance, icon: Coins, tone: 'credits' },
@@ -47,34 +62,28 @@ export function SettingsWorkspace({ initialSection, initialView, memberSince, ba
     { id: 'payments', title: 'Payments', label: 'Unlocked', value: purchases, icon: CreditCard, tone: 'payments' },
   ] as const
 
-  useEffect(() => {
-    if (!initialSection && window.matchMedia('(min-width: 768px)').matches) setExpanded('account')
-  }, [initialSection])
-
-  function scrollToSection(id: SectionId) {
+  /* A jump link must move the reader, not the content. scrollIntoView is used
+     with block:'start' against the section's own scroll-margin, and the target
+     heading is focused so keyboard users continue from the right place. */
+  function jumpToSection(id: SectionId) {
     const section = document.getElementById('settings-' + id)
-    section?.querySelector('button')?.focus({ preventScroll: true })
-    section?.scrollIntoView({
+    if (!section) return
+    section.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      block: 'nearest',
+      block: 'start',
     })
+    section.querySelector('h2')?.focus({ preventScroll: true })
   }
-
-  useEffect(() => {
-    if (jumpTo.current && jumpTo.current === expanded) {
-      scrollToSection(jumpTo.current)
-      jumpTo.current = undefined
-    }
-  }, [expanded])
 
   function openSummary(id: SectionId, tone: string) {
     if (id === 'credits') select(tone === 'referral' ? 'referrals' : 'history')
-    if (id === expanded) {
-      scrollToSection(id)
-      return
-    }
-    jumpTo.current = id
-    setExpanded(id)
+    jumpToSection(id)
+  }
+
+  /* Honour ?tab= once on arrival, after layout has settled. */
+  if (!didJump.current && typeof window !== 'undefined' && initialSection) {
+    didJump.current = true
+    window.requestAnimationFrame(() => jumpToSection(initialSection))
   }
 
   return <main className={styles.workspace}>
@@ -85,7 +94,7 @@ export function SettingsWorkspace({ initialSection, initialView, memberSince, ba
     <div className={styles.summaries} data-website-ui>
       {summaries.map(({ id, title, label, value, icon: Icon, tone, ...item }) => (
         <button key={title} type="button" data-tone={tone} className={styles.summary}
-          aria-controls={'settings-panel-' + id} onClick={() => openSummary(id, tone)}>
+          aria-controls={'settings-' + id} onClick={() => openSummary(id, tone)}>
           <span className={styles.icon}><Icon size={23} aria-hidden="true" /></span>
           <span className={styles.summaryText}>
             <span className={styles.title}>{'short' in item ? <><span className={styles.desktop}>{title}</span><span className={styles.mobile}>{item.short}</span></> : title}</span>
@@ -98,26 +107,19 @@ export function SettingsWorkspace({ initialSection, initialView, memberSince, ba
 
     <WalletNavigation.Provider value={{ view, select }}>
       <div className={styles.sections} data-wallet-view={view}>
-        {sections.map(({ id, title, description, icon: Icon, tone, ...section }) => {
-          const open = expanded === id
-          return <section key={id} id={'settings-' + id} data-tone={tone}
-            data-open={open} className={styles.section}>
-            <h2 data-website-ui><button type="button" id={'settings-trigger-' + id} aria-expanded={open}
-              aria-controls={'settings-panel-' + id} className={styles.trigger}
-              onClick={() => setExpanded(open ? undefined : id)}>
+        {sections.map(({ id, title, description, icon: Icon, tone, ...section }) =>
+          <section key={id} id={'settings-' + id} data-tone={tone} className={styles.section}
+            aria-labelledby={'settings-heading-' + id}>
+            <h2 tabIndex={-1} id={'settings-heading-' + id} className={styles.sectionHeading} data-website-ui>
               <span className={styles.icon}><Icon size={24} aria-hidden="true" /></span>
               <span className={styles.sectionText}>
                 <span className={styles.title}>{title}</span>
                 <span className={styles.description}>{'short' in section ? <><span className={styles.desktop}>{description}</span><span className={styles.mobile}>{section.short}</span></> : description}</span>
               </span>
-              <ChevronDown className={styles.chevron} size={19} aria-hidden="true" />
-            </button></h2>
-            <div id={'settings-panel-' + id} role="region" aria-labelledby={'settings-trigger-' + id}
-              inert={!open} className={styles.collapse}>
-              <div className={styles.clip}><div className={styles.body}>{children[id]}</div></div>
-            </div>
+            </h2>
+            <div className={styles.body}>{children[id]}</div>
           </section>
-        })}
+        )}
       </div>
     </WalletNavigation.Provider>
   </main>

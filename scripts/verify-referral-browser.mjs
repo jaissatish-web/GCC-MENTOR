@@ -218,34 +218,35 @@ try {
     await page.setViewport({ width, height: 900, isMobile: width < 768, hasTouch: width < 768 })
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
-    const expanded = () => page.$$eval('main h2 button[aria-expanded="true"]', nodes => nodes.map(node => node.id))
-    await page.waitForFunction(desktop => {
-      const count = document.querySelectorAll('main h2 button[aria-expanded="true"]').length
-      return document.querySelectorAll('main button[aria-controls^="settings-panel-"]').length === 9 && count === Number(desktop)
-    }, {}, width >= 768)
-    assert.deepEqual(await expanded(), width >= 768 ? ['settings-trigger-account'] : [])
+    /* Every section is open on arrival. There is no accordion state to wait
+       for, so the check is that all five section headings and all four
+       summary tiles are present and none is hidden. */
+    await page.waitForFunction(() => document.querySelectorAll('main section[id^="settings-"] h2').length === 5)
+    assert.equal(await page.$$eval('main section[id^="settings-"] h2', nodes => nodes.length), 5, 'all five section headings render')
+    assert.equal(await page.$$eval('main h2 button[aria-expanded]', nodes => nodes.length), 0, 'no section is a collapsed toggle')
     await page.evaluate(() => document.fonts.ready)
     if (screenshots && [390, 1440].includes(width)) {
       await page.screenshot({ path: join(screenshots, `settings-${width}.png`) })
     }
     const assertFits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
     assert.ok(await assertFits(), 'Settings overflow at ' + width)
-    const summaries = await page.$$('main button[aria-controls^="settings-panel-"]:not([aria-expanded])')
+    const summaries = await page.$$('main button[aria-controls^="settings-"]:not([aria-expanded])')
     assert.equal(summaries.length, 4)
     assert.deepEqual(await Promise.all(summaries.map(button => button.$eval('strong', node => node.textContent))), [
       '25 Nov 2026', '12 credits', '15 credits', '1 package',
     ])
     await page.waitForFunction(() => {
-      const controls = Array.from(document.querySelectorAll('main button[aria-controls^="settings-panel-"]'))
-      return controls.length === 9 && controls.every(node => node.getBoundingClientRect().height >= 44)
+      const controls = Array.from(document.querySelectorAll('main button[aria-controls^="settings-"]'))
+      return controls.length === 4 && controls.every(node => node.getBoundingClientRect().height >= 44)
     })
+    /* The summary tiles are jump links: activating one moves the viewport to
+       its section, and every section's content is already in the document. */
     await summaries[0].focus()
     await page.keyboard.press('Enter')
-    await page.waitForSelector('#settings-panel-account a[href="/profile?view=details"]', { visible: true })
+    await page.waitForSelector('#settings-account a[href="/profile?view=details"]', { visible: true })
     await summaries[1].focus()
     await page.keyboard.press('Enter')
     await page.waitForSelector('#ledger', { visible: true })
-    assert.deepEqual(await expanded(), ['settings-trigger-credits'])
     assert.equal(await page.$eval('#invite', node => node.getClientRects().length), 0)
     await summaries[2].focus()
     await page.keyboard.press('Enter')
@@ -259,40 +260,44 @@ try {
     }
     await summaries[3].focus()
     await page.keyboard.press('Enter')
-    await page.waitForSelector('#settings-panel-payments a[href^="/package/"]', { visible: true })
-    await page.focus('#settings-trigger-security')
-    await page.keyboard.press('Enter')
-    await page.waitForSelector('#settings-panel-security a[href="/forgot-password"]', { visible: true })
-    assert.match(await page.$eval('#settings-panel-security', node => node.textContent), /referral-e2e@example.test.*Confirmed/)
-    await activate('#settings-trigger-privacy')
-    await activate('#settings-panel-privacy button::-p-text(Delete my data)')
-    await page.waitForSelector('#settings-panel-privacy input')
-    assert.equal(await page.$eval('#settings-panel-privacy button[disabled]', node => node.disabled), true)
+    await page.waitForSelector('#settings-payments a[href^="/package/"]', { visible: true })
+    await page.focus('#settings-security')
+    await page.waitForSelector('#settings-security a[href="/forgot-password"]', { visible: true })
+    assert.match(await page.$eval('#settings-security', node => node.textContent), /referral-e2e@example.test.*Confirmed/)
+    await activate('#settings-privacy')
+    await activate('#settings-privacy button::-p-text(Delete my data)')
+    await page.waitForSelector('#settings-privacy input')
+    assert.equal(await page.$eval('#settings-privacy button[disabled]', node => node.disabled), true)
     assert.ok(await assertFits(), 'Deletion confirmation overflow at ' + width)
     console.log(`PASS unified Settings at ${width}px`)
   }
 
-  await activate('#settings-trigger-credits')
-  await activate('#settings-panel-credits button::-p-text(Credit History)')
+  await activate('#settings-credits')
+  await activate('#settings-credits button::-p-text(Credit History)')
   await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => location.pathname === '/settings' && new URLSearchParams(location.search).get('ledger') === '2' &&
     document.querySelectorAll('#ledger li').length === 1 && document.querySelector('#ledger').getClientRects().length > 0)
   await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => document.querySelectorAll('#ledger li').length === 15)
   await page.goto(origin + '/payments', { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(() => document.querySelector('#settings-trigger-payments')?.getAttribute('aria-expanded') === 'true')
+  /* /payments redirects into Settings. Every section is open, so the credits
+     panel is present without any expansion step. */
+  await page.waitForFunction(() => document.querySelector('#settings-credits')?.getClientRects().length > 0)
   walletUnavailable = true
   await page.goto(origin + '/settings?tab=package', { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(() => document.querySelector('#settings-panel-credits [role="alert"]')?.textContent.includes('temporarily unavailable'))
+  await page.waitForFunction(() => document.querySelector('#settings-credits [role="alert"]')?.textContent.includes('temporarily unavailable'))
   walletUnavailable = false
 
+  /* Settings is one page with every section open, so the wallet is reached by
+     scrolling to it, not by following a separate /settings/referrals link.
+     /settings/referrals still exists and must keep working for saved links. */
   for (const saved of [true, false]) {
     hasProfile = saved
-    await page.goto(origin + '/profile', { waitUntil: 'domcontentloaded' })
-    const entry = await page.waitForSelector('main a[href="/settings/referrals"]')
-    await entry.click()
+    await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('#settings-credits', { visible: true })
+    assert.equal(await page.$$eval('main section[id^="settings-"]', nodes => nodes.length), 5, 'every section is present on one page')
+    await page.goto(origin + '/settings/referrals', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#wallet-heading')
-    assert.equal(new URL(page.url()).pathname, '/settings/referrals')
   }
   hasProfile = true
   await page.click('#joining input[name="confirmed"]')

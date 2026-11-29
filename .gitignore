@@ -62,3 +62,4 @@ tmp-*.mjs
 # These are 250KB HTML dumps, not project source.
 z*.html
 dh.md
+.cleanup-evidence/
