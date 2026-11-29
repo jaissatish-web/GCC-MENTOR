@@ -219,10 +219,16 @@ try {
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
     const response = await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
     /* Every section is open on arrival. There is no accordion state to wait
-       for, so the check is that all five section headings and all four
-       summary tiles are present and none is hidden. */
+       for, so the check is that all five section headings render.
+    
+       Count only the headings of the five top-level panels. The panels contain
+       their own nested sections with their own h2s (wallet, invite, joining,
+       activity, ledger), so `section[id^="settings-"] h2` matches 11 nodes, not
+       5. Match on the heading id prefix instead, which is unique to the outer
+       panels. */
+    const panelHeadings = () => document.querySelectorAll('h2[id^="settings-heading-"]').length
     try {
-      await page.waitForFunction(() => document.querySelectorAll('section[id^="settings-"] h2').length === 5)
+      await page.waitForFunction(() => document.querySelectorAll('h2[id^="settings-heading-"]').length === 5)
     } catch (error) {
       /* A bare timeout says nothing about why. Report what the page actually
          contains before rethrowing, so a future failure is diagnosable from
@@ -242,7 +248,7 @@ try {
       }, null, 2))
       throw error
     }
-    assert.equal(await page.$$eval('section[id^="settings-"] h2', nodes => nodes.length), 5, 'all five section headings render')
+    assert.equal(await page.$$eval('h2[id^="settings-heading-"]', nodes => nodes.length), 5, 'all five panel headings render')
     assert.equal(await page.$$eval('h2 button[aria-expanded]', nodes => nodes.length), 0, 'no section is a collapsed toggle')
     await page.evaluate(() => document.fonts.ready)
     if (screenshots && [390, 1440].includes(width)) {
@@ -315,7 +321,11 @@ try {
     hasProfile = saved
     await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#settings-credits', { visible: true })
-    assert.equal(await page.$$eval('section[id^="settings-"]', nodes => nodes.length), 5, 'every section is present on one page')
+    /* Five outer panels. Counting section[id^="settings-"] would also catch the
+       nested sections inside the panels, so match the panel heading ids. */
+    assert.equal(await page.$$eval('h2[id^="settings-heading-"]', nodes => nodes.length), 5, 'every panel is present on one page')
+    for (const id of ['account', 'security', 'credits', 'payments', 'privacy'])
+      assert.ok(await page.$('#settings-' + id), id + ' panel is present')
     await page.goto(origin + '/settings/referrals', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#wallet-heading')
   }
