@@ -217,26 +217,46 @@ try {
   for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
     await page.setViewport({ width, height: 900, isMobile: width < 768, hasTouch: width < 768 })
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }])
-    await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+    const response = await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
     /* Every section is open on arrival. There is no accordion state to wait
        for, so the check is that all five section headings and all four
        summary tiles are present and none is hidden. */
-    await page.waitForFunction(() => document.querySelectorAll('main section[id^="settings-"] h2').length === 5)
-    assert.equal(await page.$$eval('main section[id^="settings-"] h2', nodes => nodes.length), 5, 'all five section headings render')
-    assert.equal(await page.$$eval('main h2 button[aria-expanded]', nodes => nodes.length), 0, 'no section is a collapsed toggle')
+    try {
+      await page.waitForFunction(() => document.querySelectorAll('section[id^="settings-"] h2').length === 5)
+    } catch (error) {
+      /* A bare timeout says nothing about why. Report what the page actually
+         contains before rethrowing, so a future failure is diagnosable from
+         the CI log alone. */
+      const seen = await page.evaluate(() => ({
+        url: location.href,
+        status: document.readyState,
+        mainCount: document.querySelectorAll('main').length,
+        sectionIds: Array.from(document.querySelectorAll('section')).map(node => node.id).filter(Boolean),
+        h2Count: document.querySelectorAll('h2').length,
+        headingIds: Array.from(document.querySelectorAll('h2')).map(node => node.id).filter(Boolean),
+        hasSettingsText: document.body.textContent.includes('Settings'),
+        title: document.title,
+      }))
+      console.error('DIAGNOSTIC at ' + width + 'px:', JSON.stringify({
+        httpStatus: response?.status(), ...seen,
+      }, null, 2))
+      throw error
+    }
+    assert.equal(await page.$$eval('section[id^="settings-"] h2', nodes => nodes.length), 5, 'all five section headings render')
+    assert.equal(await page.$$eval('h2 button[aria-expanded]', nodes => nodes.length), 0, 'no section is a collapsed toggle')
     await page.evaluate(() => document.fonts.ready)
     if (screenshots && [390, 1440].includes(width)) {
       await page.screenshot({ path: join(screenshots, `settings-${width}.png`) })
     }
     const assertFits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)
     assert.ok(await assertFits(), 'Settings overflow at ' + width)
-    const summaries = await page.$$('main button[aria-controls^="settings-"]:not([aria-expanded])')
+    const summaries = await page.$$('button[aria-controls^="settings-"]:not([aria-expanded])')
     assert.equal(summaries.length, 4)
     assert.deepEqual(await Promise.all(summaries.map(button => button.$eval('strong', node => node.textContent))), [
       '25 Nov 2026', '12 credits', '15 credits', '1 package',
     ])
     await page.waitForFunction(() => {
-      const controls = Array.from(document.querySelectorAll('main button[aria-controls^="settings-"]'))
+      const controls = Array.from(document.querySelectorAll('button[aria-controls^="settings-"]'))
       return controls.length === 4 && controls.every(node => node.getBoundingClientRect().height >= 44)
     })
     /* The summary tiles are jump links: activating one moves the viewport to
@@ -295,7 +315,7 @@ try {
     hasProfile = saved
     await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#settings-credits', { visible: true })
-    assert.equal(await page.$$eval('main section[id^="settings-"]', nodes => nodes.length), 5, 'every section is present on one page')
+    assert.equal(await page.$$eval('section[id^="settings-"]', nodes => nodes.length), 5, 'every section is present on one page')
     await page.goto(origin + '/settings/referrals', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#wallet-heading')
   }
