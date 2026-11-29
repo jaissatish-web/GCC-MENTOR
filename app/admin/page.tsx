@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin/adminAuth'
 import { listPiiAccessLog } from '@/lib/admin/adminData'
+import { loadUserOverview, share } from '@/lib/admin/userOverview'
+import { MetricTile, ShareBar, SignupChart } from '@/components/admin/UserOverviewPanel'
 import { listProviderConfigs } from '@/lib/ai/providerConfig'
 import { listPromoCodes } from '@/lib/admin/promoCodes'
 import { listPublishedLegal } from '@/lib/admin/siteContent'
@@ -8,6 +10,7 @@ import { getAllPromptTemplates } from '@/lib/ai/promptTemplates'
 import { listServicePackages } from '@/lib/admin/servicePackages'
 import { Card } from '@/components/ui/Card'
 import { PageShell } from '@/components/layout/PageShell'
+import { Activity, Gauge, Sparkles, UserRound } from 'lucide-react'
 
 function plural(n: number, singular: string, pluralForm: string): string {
   return n === 1 ? singular : pluralForm
@@ -35,6 +38,9 @@ export default async function AdminDashboardPage() {
   const legalLive = (await listPublishedLegal()).length
   const servicePackages = await listServicePackages()
   const recentAccessLog = await listPiiAccessLog(50)
+  // Platform-wide user numbers, computed in Postgres (migration 081). Counts
+  // only — no email, phone or name — so this needs no PII access entry.
+  const users = await loadUserOverview(admin.id)
 
   const providerConfigured = allProviderConfigs.length > 0
   const defaultConfigured = allProviderConfigs.some((c) => c.key === 'default')
@@ -93,7 +99,7 @@ export default async function AdminDashboardPage() {
     {
       title: 'Users',
       href: '/admin/users',
-      summary: 'Search users →',
+      summary: `${users.totalUsers} registered · ${users.active7d} active this week · search a person →`,
     },
     {
       title: 'PII access log',
@@ -109,7 +115,77 @@ export default async function AdminDashboardPage() {
       width="wide"
     >
 
-      <section aria-label="Service management shortcuts" className="mb-6 grid gap-3 md:grid-cols-3">
+      <section aria-label="Platform user overview" className="mb-8">
+  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+    <h2 className="type-card text-ink">Who is on the platform</h2>
+    <p className="type-caption text-ink-muted">
+      Counts only — never names, emails or phone numbers. Refreshed on every load.
+    </p>
+  </div>
+
+  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <MetricTile
+      label="Registered"
+      value={users.totalUsers}
+      hint="Every account ever created."
+      tone="brand"
+      icon={<UserRound size={16} aria-hidden="true" />}
+    />
+    <MetricTile
+      label="Active · 7 days"
+      value={users.active7d}
+      hint={`Signed in during the last week. ${users.active30d} in the last 30 days.`}
+      tone="success"
+      icon={<Activity size={16} aria-hidden="true" />}
+    />
+    <MetricTile
+      label="Completed profile"
+      value={users.withProfile}
+      hint="Finished onboarding and saved a Career Profile."
+      tone="info"
+      icon={<Gauge size={16} aria-hidden="true" />}
+    />
+    <MetricTile
+      label="Used AI services"
+      value={users.usedAi}
+      hint="Consumed at least one resume or job task."
+      tone="accent"
+      icon={<Sparkles size={16} aria-hidden="true" />}
+    />
+  </div>
+
+  <div className="mt-3 grid gap-3 lg:grid-cols-2">
+    <Card className="p-4">
+      <h3 className="type-card text-ink">How far people get</h3>
+      <p className="mb-4 mt-1 type-caption text-ink-muted">
+        Each step is measured against everyone who registered.
+      </p>
+      <div className="grid gap-4">
+        <ShareBar label="Completed a Career Profile" part={users.withProfile} total={users.totalUsers} tone="info" />
+        <ShareBar label="Used an AI service" part={users.usedAi} total={users.totalUsers} tone="accent" />
+        <ShareBar label="Active in the last 7 days" part={users.active7d} total={users.totalUsers} tone="success" />
+      </div>
+    </Card>
+
+    <Card className="p-4">
+      <h3 className="type-card text-ink">New accounts per day</h3>
+      <p className="mb-4 mt-1 type-caption text-ink-muted">
+        Last 30 days. {users.new7d} arrived in the last week, {users.new30d} in the last month.
+      </p>
+      <SignupChart series={users.signupsByDay} />
+    </Card>
+  </div>
+
+  <p className="mt-3 type-caption text-ink-muted">
+    Need one person&apos;s detail?{' '}
+    <Link href="/admin/users" className="font-semibold text-teal underline">
+      Search a user
+    </Link>{' '}
+    — that path is logged because it shows personal data.
+  </p>
+</section>
+
+<section aria-label="Service management shortcuts" className="mb-6 grid gap-3 md:grid-cols-3">
         {[
           { href: '/admin/ai-provider', title: 'Manage service AI', body: 'Choose the provider and model used by each service.' },
           { href: '/admin/prompts', title: 'Review service instructions', body: 'Review the instructions that guide resumes, letters and interview preparation.' },
