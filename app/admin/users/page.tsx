@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin/adminAuth'
-import { searchUsers, listPackages, getTodayRateLimits } from '@/lib/admin/adminData'
+import { searchUsers, listPackages, getTodayRateLimits, listRecentUsers, type UserActivityFilter } from '@/lib/admin/adminData'
+import { loadUserOverview } from '@/lib/admin/userOverview'
 import { overrideRateLimitAction, grantCreditAction } from '@/app/admin/actions'
 import { listCreditsForUser } from '@/lib/admin/credits'
 import { grantComplimentaryService } from './complimentaryActions'
@@ -32,12 +33,25 @@ function readableCategory(cat: string | null): string {
  */
 export default async function UsersPage(
   props: {
-    searchParams: Promise<{ q?: string; user?: string; complimentary?: string }>
+    searchParams: Promise<{ q?: string; user?: string; complimentary?: string; activity?: string }>
   }
 ) {
   const searchParams = await props.searchParams
   const admin = await requireAdmin()
   const { q, user: selectedUserId } = searchParams
+
+  /* Activity filter for the browsable account list (2026-11-29). Defaults to
+     'all' so the page is useful without any query string. */
+  const activityParam = searchParams.activity
+  const activity: UserActivityFilter =
+    activityParam === 'active_7d' || activityParam === 'active_30d' || activityParam === 'never'
+      ? activityParam
+      : 'all'
+
+  const [overview, recentUsers] = await Promise.all([
+    loadUserOverview(admin.id),
+    listRecentUsers(activity, 50, admin),
+  ])
 
   const results = q ? await searchUsers(q) : []
   // Users can be approved before creating a Career Profile.
@@ -63,6 +77,74 @@ export default async function UsersPage(
       subtitle={`Signed in as ${admin.email ?? admin.id}`}
     >
 
+      {/* ---- Filter the whole account list (2026-11-29) ---------------- */}
+      <Card className="flex flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[13px] font-bold uppercase tracking-wide text-ink-muted">
+            Registered accounts
+          </h2>
+          <span className="text-[12px] text-ink-muted">
+            Showing {recentUsers.length} of {overview.totalUsers} · {overview.active7d} active this week
+          </span>
+        </div>
+
+        {/* Filters are links, not a form: each one is a shareable URL and works
+            without JavaScript, matching the search below. */}
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter accounts by activity">
+          {([
+            ['all', 'All', overview.totalUsers],
+            ['active_7d', 'Active · 7 days', overview.active7d],
+            ['active_30d', 'Active · 30 days', overview.active30d],
+            ['never', 'Never signed in', overview.neverSignedIn],
+          ] as const).map(([value, label, count]) => (
+            <Link
+              key={value}
+              href={`/admin/users?activity=${value}`}
+              aria-current={activity === value ? 'true' : undefined}
+              className={
+                activity === value
+                  ? 'rounded-full bg-teal px-3 py-1.5 text-[12px] font-semibold text-white'
+                  : 'rounded-full border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-ink hover:border-teal'
+              }
+            >
+              {label} · {count}
+            </Link>
+          ))}
+        </div>
+
+        {recentUsers.length === 0 ? (
+          <p className="text-sm text-ink-muted type-helper">No accounts match this filter.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {recentUsers.map((u) => (
+              <div
+                key={u.userId}
+                className="flex flex-col gap-2 rounded-card border border-line p-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-sm font-semibold text-ink">
+                    {u.fullName || 'No profile yet'}
+                  </span>
+                  <span className="truncate text-[12px] text-ink-muted">{u.email || '—'}</span>
+                  <span className="flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
+                    <span>Joined {fmtDate(u.createdAt)}</span>
+                    <span>·</span>
+                    <span>{u.lastSignInAt ? `Last sign-in ${fmtDate(u.lastSignInAt)}` : 'Never signed in'}</span>
+                    {u.usedAi && <Pill variant="offer" label="Used AI" />}
+                    {!u.hasProfile && <Pill variant="risk" label="No profile" />}
+                  </span>
+                </div>
+                <Link
+                  href={`/admin/users?user=${u.userId}&q=${encodeURIComponent(u.email ?? '')}`}
+                  className="shrink-0 text-[12px] font-semibold text-teal"
+                >
+                  Manage access and packages →
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
       {/* ---- Users list (docs/ADMIN.md §2.1) --------------------------- */}
       <Card className="flex flex-col gap-4 p-5">
         <h2 className="text-[13px] font-bold uppercase tracking-wide text-ink-muted">

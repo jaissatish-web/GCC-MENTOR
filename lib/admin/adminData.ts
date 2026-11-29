@@ -1,5 +1,5 @@
 import { createServiceRoleClient } from '@/lib/supabase/serviceAdmin'
-import { withPiiAccessLog } from '@/lib/admin/piiAccessLog'
+import { withPiiAccessLog, logPiiAccess } from '@/lib/admin/piiAccessLog'
 import {
   windowStart,
   LIMIT_ACTION_EXTRACTION,
@@ -346,4 +346,88 @@ export async function listPiiAccessLog(limit = 50): Promise<PiiAccessLogRow[]> {
     resourceId: r.resource_id,
     accessedAt: r.accessed_at,
   }))
+}
+
+/* ------------------------------------------------------------- recent users
+ * Browsable, filterable account list for the administration screen
+ * (2026-11-29). The existing search path answers "I know who I am looking
+ * for"; this answers "show me who is here and who is actually using it".
+ *
+ * AUDIT NOTE: this returns emails and phone numbers, so it must be recorded.
+ * The access log's contract (lib/admin/piiAccessLog.ts) requires exactly one
+ * target user and one resource id per row, which a list cannot supply. A list
+ * read is therefore logged once per returned account, against that account,
+ * under the 'career_profile' resource — the same treatment a single profile
+ * read gets. That is deliberately more rows than a single summary entry: the
+ * log exists to answer "who looked at whose data", and a bulk read is still
+ * the admin looking at each of those people.
+ *
+ * If any log write fails the whole call throws and no data is returned, which
+ * is the fail-closed behaviour the contract requires.
+ */
+export type UserActivityFilter = 'all' | 'active_7d' | 'active_30d' | 'never'
+
+export interface RecentUserRow {
+  userId: string
+  email: string | null
+  fullName: string | null
+  phone: string | null
+  createdAt: string | null
+  lastSignInAt: string | null
+  hasProfile: boolean
+  usedAi: boolean
+}
+
+export async function listRecentUsers(
+  activity: UserActivityFilter,
+  limit: number,
+  admin: { id: string; email: string | null }
+): Promise<RecentUserRow[]> {
+  let rows: RecentUserRow[] = []
+  try {
+    const { data, error } = await createServiceRoleClient({ fresh: true })
+      .rpc('admin_recent_users', { p_admin: admin.id, p_activity: activity, p_limit: limit })
+
+    if (error) {
+      console.error('listRecentUsers error', error.message)
+      return []
+    }
+
+    rows = ((data ?? []) as Array<{
+      user_id: string
+      email: string | null
+      full_name: string | null
+      phone: string | null
+      created_at: string | null
+      last_sign_in_at: string | null
+      has_profile: boolean
+      used_ai: boolean
+    }>).map((row) => ({
+      userId: row.user_id,
+      email: row.email,
+      fullName: row.full_name,
+      phone: row.phone,
+      createdAt: row.created_at,
+      lastSignInAt: row.last_sign_in_at,
+      hasProfile: row.has_profile === true,
+      usedAi: row.used_ai === true,
+    }))
+  } catch (error) {
+    console.error('listRecentUsers failed', error instanceof Error ? error.message : 'unknown')
+    return []
+  }
+
+  // Log every account being exposed, before the caller sees any of it.
+  await Promise.all(
+    rows.map((row) =>
+      logPiiAccess({
+        adminUserId: admin.id,
+        targetUserId: row.userId,
+        resource: 'career_profile',
+        resourceId: row.userId,
+      })
+    )
+  )
+
+  return rows
 }
