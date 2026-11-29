@@ -290,7 +290,7 @@ try {
     await page.focus('#settings-security')
     await page.waitForSelector('#settings-security a[href="/forgot-password"]', { visible: true })
     assert.match(await page.$eval('#settings-security', node => node.textContent), /referral-e2e@example.test.*Confirmed/)
-    await activate('#settings-privacy')
+    /* The privacy panel is already open; activate its button, not the section. */
     await activate('#settings-privacy button::-p-text(Delete my data)')
     await page.waitForSelector('#settings-privacy input')
     assert.equal(await page.$eval('#settings-privacy button[disabled]', node => node.disabled), true)
@@ -298,7 +298,9 @@ try {
     console.log(`PASS unified Settings at ${width}px`)
   }
 
-  await activate('#settings-credits')
+  /* Every panel is open, so #settings-credits is a <section>, not a toggle
+     button: there is nothing to activate. Go straight to the Credit History
+     control inside it. */
   await activate('#settings-credits button::-p-text(Credit History)')
   await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => location.pathname === '/settings' && new URLSearchParams(location.search).get('ledger') === '2' &&
