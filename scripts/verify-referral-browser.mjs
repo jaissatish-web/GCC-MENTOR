@@ -310,7 +310,7 @@ try {
   }
   assert.equal(linkRequests, 1)
   assert.deepEqual(browserErrors, [])
-  console.log('Referral browser checks passed: access and visit capture, Settings and Profile entry points, link reuse, copy and sharing, qualification, paused links, wallet history and pagination at 320, 390, 768 and 1440px.')
+  console.log('Referral browser checks passed: access and visit capture, Settings and Profile entry points, link reuse, copy and sharing, qualification, paused links, wallet history and pagination, and unified Settings at all seven viewport widths.')
 } catch (error) {
   console.error(logs.slice(-1400))
   throw error
