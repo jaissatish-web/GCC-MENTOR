@@ -330,10 +330,15 @@ try {
     assert.equal(await page.$$eval('h2[id^="settings-heading-"]', nodes => nodes.length), 5, 'every panel is present on one page')
     for (const id of ['account', 'security', 'credits', 'payments', 'privacy'])
       assert.ok(await page.$('#settings-' + id), id + ' panel is present')
+    /* The standalone route must keep working for saved links. */
     await page.goto(origin + '/settings/referrals', { waitUntil: 'domcontentloaded' })
     await page.waitForSelector('#wallet-heading')
   }
   hasProfile = true
+  /* The joining form lives in the Credits panel of /settings, so return there.
+     The loop above finishes on /settings/referrals, which does not contain it. */
+  await page.goto(origin + '/settings', { waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#joining input[name="confirmed"]', { visible: true })
   await page.click('#joining input[name="confirmed"]')
   await page.click('#joining button[type="submit"]')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('qualification') === 'qualified')
