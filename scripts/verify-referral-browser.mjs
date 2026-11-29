@@ -200,10 +200,17 @@ try {
   await page.click('button::-p-text(Copy message)')
   await page.waitForFunction(() => document.body.textContent.includes('Sharing message copied.'))
 
-  await page.click('nav[aria-label="Referral activity pages"] a')
+  // Keyboard activation keeps sticky chrome from intercepting actions as the
+  // browser scrolls to controls below the current viewport.
+  const activate = async selector => {
+    const control = await page.waitForSelector(selector, { visible: true })
+    await control.focus()
+    await page.keyboard.press('Enter')
+  }
+  await activate('nav[aria-label="Referral activity pages"] a')
   await page.waitForSelector('#activity time')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('activity') === '2' && document.querySelectorAll('#activity li').length === 1)
-  await page.click('nav[aria-label="Credit transaction pages"] a')
+  await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => new URLSearchParams(location.search).get('ledger') === '2' && document.querySelectorAll('#ledger li').length === 1)
   assert.equal(new URL(page.url()).searchParams.get('activity'), '2')
 
@@ -228,43 +235,49 @@ try {
     assert.deepEqual(await Promise.all(summaries.map(button => button.$eval('strong', node => node.textContent))), [
       '25 Nov 2026', '12 credits', '15 credits', '1 package',
     ])
-    assert.ok(await page.$$eval('main button[aria-controls^="settings-panel-"]', nodes =>
-      nodes.every(node => node.getBoundingClientRect().height >= 44)))
-    await summaries[0].click()
+    await page.waitForFunction(() => {
+      const controls = Array.from(document.querySelectorAll('main button[aria-controls^="settings-panel-"]'))
+      return controls.length === 9 && controls.every(node => node.getBoundingClientRect().height >= 44)
+    })
+    await summaries[0].focus()
+    await page.keyboard.press('Enter')
     await page.waitForSelector('#settings-panel-account a[href="/profile?view=details"]', { visible: true })
-    await summaries[1].click()
+    await summaries[1].focus()
+    await page.keyboard.press('Enter')
     await page.waitForSelector('#ledger', { visible: true })
     assert.deepEqual(await expanded(), ['settings-trigger-credits'])
     assert.equal(await page.$eval('#invite', node => node.getClientRects().length), 0)
-    await summaries[2].click()
+    await summaries[2].focus()
+    await page.keyboard.press('Enter')
     await page.waitForSelector('#invite', { visible: true })
     assert.match(await page.$eval('#activity', node => node.textContent), /Pending referrals15/)
-    await page.click('#invite button[aria-label="Copy referral link"]')
+    await activate('#invite button[aria-label="Copy referral link"]')
     await page.waitForFunction(expected => window.lastCopiedInvite?.endsWith(expected), {}, code)
     assert.ok(await assertFits(), 'Expanded wallet overflow at ' + width)
     if (screenshots && [390, 1440].includes(width)) {
       await page.screenshot({ path: join(screenshots, `settings-wallet-${width}.png`), fullPage: true })
     }
-    await summaries[3].click()
+    await summaries[3].focus()
+    await page.keyboard.press('Enter')
     await page.waitForSelector('#settings-panel-payments a[href^="/package/"]', { visible: true })
     await page.focus('#settings-trigger-security')
     await page.keyboard.press('Enter')
     await page.waitForSelector('#settings-panel-security a[href="/forgot-password"]', { visible: true })
     assert.match(await page.$eval('#settings-panel-security', node => node.textContent), /referral-e2e@example.test.*Confirmed/)
-    await page.click('#settings-trigger-privacy')
-    await page.click('#settings-panel-privacy button::-p-text(Delete my data)')
+    await activate('#settings-trigger-privacy')
+    await activate('#settings-panel-privacy button::-p-text(Delete my data)')
     await page.waitForSelector('#settings-panel-privacy input')
     assert.equal(await page.$eval('#settings-panel-privacy button[disabled]', node => node.disabled), true)
     assert.ok(await assertFits(), 'Deletion confirmation overflow at ' + width)
     console.log(`PASS unified Settings at ${width}px`)
   }
 
-  await page.click('#settings-trigger-credits')
-  await page.click('#settings-panel-credits button::-p-text(Credit History)')
-  await page.click('nav[aria-label="Credit transaction pages"] a')
+  await activate('#settings-trigger-credits')
+  await activate('#settings-panel-credits button::-p-text(Credit History)')
+  await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => location.pathname === '/settings' && new URLSearchParams(location.search).get('ledger') === '2' &&
     document.querySelectorAll('#ledger li').length === 1 && document.querySelector('#ledger').getClientRects().length > 0)
-  await page.click('nav[aria-label="Credit transaction pages"] a')
+  await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => document.querySelectorAll('#ledger li').length === 15)
   await page.goto(origin + '/payments', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => document.querySelector('#settings-trigger-payments')?.getAttribute('aria-expanded') === 'true')
