@@ -1,0 +1,111 @@
+/* Admin platform overview (2026-11-29).
+ *
+ * Every type value here is a var() reference to app/typography.css. The
+ * typography gate (scripts/verify-typography-source.mjs) requires that, and it
+ * is also why the tile colours live in this sheet rather than inline: the
+ * component stays about structure and the styling stays reviewable in one
+ * place.
+ *
+ * Tones match the Settings page palette so the admin area reads as part of the
+ * same product: teal for the platform total, green for activity, blue for
+ * setup, amber for AI usage.
+ */
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 14px;
+}
+
+.tile[data-tone='brand'] { background: #e7f5f3; box-shadow: inset 0 0 0 1px #9fd8d2; }
+.tile[data-tone='info'] { background: #edf3ff; box-shadow: inset 0 0 0 1px #bcd3ff; }
+.tile[data-tone='accent'] { background: #fff4e5; box-shadow: inset 0 0 0 1px #f6d9a8; }
+.tile[data-tone='success'] { background: #e9f7ee; box-shadow: inset 0 0 0 1px #a9dfbe; }
+
+.tileLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ui-caption-size);
+  font-weight: var(--ui-weight-heading);
+  letter-spacing: var(--ui-tracking);
+  text-transform: uppercase;
+}
+
+.tile[data-tone='brand'] .tileLabel { color: #087f76; }
+.tile[data-tone='info'] .tileLabel { color: #2563eb; }
+.tile[data-tone='accent'] .tileLabel { color: #b45309; }
+.tile[data-tone='success'] .tileLabel { color: #15803d; }
+
+/* The one deliberately large number on the page. Uses the same stat token the
+   rest of the product uses for headline figures. */
+.tileValue {
+  color: var(--ui-ink);
+  font-size: var(--ui-stat-size);
+  font-weight: var(--ui-weight-heading);
+  line-height: var(--ui-heading-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.tileHint {
+  color: var(--ui-ink-soft);
+  font-size: var(--ui-caption-size);
+  line-height: var(--ui-label-line);
+}
+
+.shareRow { display: grid; gap: 6px; }
+
+.shareHead { display: flex; justify-content: space-between; gap: 12px; }
+
+.shareLabel {
+  color: var(--ui-ink);
+  font-size: var(--ui-label-size);
+  font-weight: var(--ui-weight-heading);
+}
+
+.shareCount {
+  color: var(--ui-ink-soft);
+  font-size: var(--ui-label-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.shareTrack {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--ui-line);
+  overflow: hidden;
+}
+
+.shareFill { height: 100%; border-radius: 999px; }
+.shareFill[data-tone='brand'] { background: #0f6b5d; }
+.shareFill[data-tone='info'] { background: #2563eb; }
+.shareFill[data-tone='accent'] { background: #d97706; }
+.shareFill[data-tone='success'] { background: #15803d; }
+
+.chartWrap { display: grid; gap: 10px; }
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 132px;
+}
+
+.bar {
+  flex: 1;
+  min-width: 0;
+  background: #0f6b5d;
+  border-radius: 3px 3px 0 0;
+}
+
+.bar[data-empty='true'] { background: var(--ui-line-strong); }
+
+.chartCaption,
+.chartEmpty {
+  margin: 0;
+  color: var(--ui-ink-soft);
+  font-size: var(--ui-caption-size);
+  line-height: var(--ui-label-line);
+}
