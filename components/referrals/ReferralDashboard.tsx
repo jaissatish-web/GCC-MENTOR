@@ -60,8 +60,8 @@ function Pager({ activity, ledger, which, next, embedded }: { activity: number; 
     ledger: String(which === 'ledger' ? value : ledger),
   }).toString() + '#' + which
   return current > 1 || next ? <nav aria-label={which === 'activity' ? 'Referral activity pages' : 'Credit transaction pages'} className="mt-3 flex flex-wrap gap-2">
-    {current > 1 && <Link className={pagerLink} href={href(current - 1)}><ChevronLeft size={14} aria-hidden="true" /> Previous</Link>}
-    {next && current < 1000 && <Link className={pagerLink} href={href(current + 1)}>Next <ChevronRight size={14} aria-hidden="true" /></Link>}
+    {current > 1 && <a className={pagerLink} href={href(current - 1)}><ChevronLeft size={14} aria-hidden="true" /> Previous</a>}
+    {next && current < 1000 && <a className={pagerLink} href={href(current + 1)}>Next <ChevronRight size={14} aria-hidden="true" /></a>}
   </nav> : null
 }
 
