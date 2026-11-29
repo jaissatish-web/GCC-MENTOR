@@ -300,13 +300,15 @@ try {
 
   /* Every panel is open, so #settings-credits is a <section>, not a toggle
      button: there is nothing to activate. Go straight to the Credit History
-     control inside it. */
+     control inside it.
+     
+     Paging: REFERRAL_PAGE_SIZE is 15 and the fixture holds 16 ledger rows, so
+     page 1 shows 15 and page 2 shows 1. The first view is page 1. */
   await activate('#settings-credits button::-p-text(Credit History)')
+  await page.waitForFunction(() => document.querySelectorAll('#ledger li').length === 15)
   await activate('nav[aria-label="Credit transaction pages"] a')
   await page.waitForFunction(() => location.pathname === '/settings' && new URLSearchParams(location.search).get('ledger') === '2' &&
     document.querySelectorAll('#ledger li').length === 1 && document.querySelector('#ledger').getClientRects().length > 0)
-  await activate('nav[aria-label="Credit transaction pages"] a')
-  await page.waitForFunction(() => document.querySelectorAll('#ledger li').length === 15)
   await page.goto(origin + '/payments', { waitUntil: 'domcontentloaded' })
   /* /payments redirects into Settings. Every section is open, so the credits
      panel is present without any expansion step. */
