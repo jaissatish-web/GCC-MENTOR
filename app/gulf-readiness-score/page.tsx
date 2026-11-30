@@ -21,7 +21,7 @@ type Step = 'upload' | 'intake' | 'analyzing' | 'result'
 const MAX_TEXT = 20000
 const MIN_TEXT = 50
 
-const ANALYZE_STEPS = ['Resume input selected', 'Reading and organizing your career information', 'Preparing your review after the response arrives']
+const ANALYZE_STEPS = ['Reading the text of your resume', 'Finding your jobs, employers and dates', 'Preparing your scorecard']
 
 const Shell = ({ children, wide }: { children: React.ReactNode; wide?: boolean }) => (
   <main data-career-builder="true" className="min-h-dvh bg-canvas text-ink">
@@ -182,7 +182,10 @@ export default function GulfReadinessScorePage() {
             <h1 className="mt-3 type-title">Reading your career details</h1>
           </div>
           <div className="w-full max-w-sm text-left">
-            <ProcessingSteps steps={ANALYZE_STEPS} activeIndex={1} completedIndices={[0]} notes={SCAN_NOTES} />
+            {/* Uncontrolled: the scan posts once and answers once, so no stage
+                may be ticked before that response. See the note on the same
+                change in app/onboarding/extracting/page.tsx. */}
+            <ProcessingSteps steps={ANALYZE_STEPS} notes={SCAN_NOTES} />
             <p className="mt-3 type-helper text-ink-muted">We are checking your extracted details for missing or unclear information. This step stays active until your reading is ready.</p>
           </div>
         </div>

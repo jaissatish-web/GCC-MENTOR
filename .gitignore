@@ -67,3 +67,13 @@ dh.md
 .audit-shots/
 .cleanup-evidence/
 *.bak
+
+# Throwaway working directory. scripts/resume-lab/generate-fixtures.mjs writes
+# ~104 synthetic CVs + their expected-answer JSON here by default, and the
+# parser lab writes its reports beside them. Test input, never source.
+tmp/
+
+# Founder's private audit report (28 Nov 2026, 308 lines). Contains candid
+# scores and weakness analysis written for the owner, not for the public repo.
+# Kept on this machine as a reference; must never be pushed.
+GCC-MENTOR-INDEPENDENT-ASSESSMENT.md

@@ -106,20 +106,20 @@ export default function OnboardingReportPage() {
           </p>
         </div>
 
-        <section className="mb-5 rounded-card border border-teal/30 bg-white p-5"><h2 className="type-card font-semibold text-ink">Your career details are ready to review</h2><p className="mt-2 text-sm text-ink-soft">We reuse your reading and answers. Check important details, then save your Career Profile.</p><Button onClick={openProfile} busy={opening} busyLabel="Opening…" className="mt-4">Review & create my Career Profile</Button>{openError?<p role="alert" className="mt-3 text-sm text-alert">{openError}</p>:null}</section>
+        <section className="mb-5 rounded-card border border-teal/30 bg-white p-5"><h2 className="type-card font-semibold text-ink">Your career details are ready</h2><p className="mt-2 text-sm text-ink-soft">We reuse your reading and answers, so nothing is typed twice. Your Career Profile opens next, ready to check and edit.</p><Button onClick={openProfile} busy={opening} busyLabel="Opening…" className="mt-4">Open my Career Profile</Button>{openError?<p role="alert" className="mt-3 text-sm text-alert">{openError}</p>:null}</section>
         <ScorecardResult result={result} locked={false} />
 
         <div className="mt-8 rounded-card border border-teal/40 bg-gold-soft/40 p-6 text-center sm:p-8">
           <h2 className="font-display text-2xl text-ink">Now let&rsquo;s build your Career Profile</h2>
           <p className="mx-auto mt-2 max-w-md type-helper leading-relaxed text-ink-soft">
-            We already have your resume and answers. Review and correct your details before creating your saved profile.
+            We already have your resume and answers, so your profile opens filled in. Check what matters, correct anything, and add what is missing — save whenever you are ready.
           </p>
           <div className="mt-5">
             <Button
               variant="purchase"
               onClick={openProfile} busy={opening} busyLabel="Opening your career details…"
             >
-              Build my Career Profile
+              Open my Career Profile
             </Button>
           </div>
         </div>

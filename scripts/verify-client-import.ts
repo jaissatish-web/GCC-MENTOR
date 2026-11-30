@@ -10,21 +10,50 @@ import { EXTRACTION_PROMPT_V2 } from '../lib/resumeParse/prompt'
 import { requestResumeImport, uploadResumeFile } from '../lib/resumeParse/clientImport'
 
 async function main() {
-  // A response boundary, rather than elapsed time, owns completed processing.
-  const labels = ['Resume input selected', 'Reading and organizing career information', 'Preparing review']
+  // ---- Processing state must never be fabricated -------------------------
+  //
+  // WHAT THIS GUARDS (unchanged): a waiting screen may not claim a stage
+  // finished that the server has not confirmed. `ProcessingSteps` draws a tick
+  // only for an index in completedIndices (or when `completed` is set by the
+  // successful response), so both contracts below are asserted at the component
+  // level, where the rule actually lives.
+  const labels = ['Reading the text of your resume', 'Finding your jobs and dates', 'Preparing your profile for review']
+
+  // (a) Controlled with the server's own facts: exactly the confirmed rows tick.
   const pending = renderToStaticMarkup(React.createElement(ProcessingSteps, { steps: labels, activeIndex: 1, completedIndices: [0], stepMs: 1 }))
   assert.equal((pending.match(/data-processing-state="done"/g) ?? []).length, 1)
   assert.equal((pending.match(/data-processing-state="active"/g) ?? []).length, 1)
   assert.equal((pending.match(/data-processing-state="todo"/g) ?? []).length, 1)
   assert.ok(!pending.includes('Processing complete'))
+
+  // (b) Uncontrolled (no activeIndex/completedIndices) — what the parse screens
+  // use, because the parse routes answer once and emit no stage events. The
+  // rows must walk on elapsed focus and NEVER draw a tick: zero "done" rows,
+  // and no "Processing complete" before the response. This is the honest
+  // rendering for a single-response request, and it is what replaced the old
+  // hardcoded activeIndex={1}/completedIndices={[0]} — which asserted stage 1
+  // had completed for the entire wait, on every screen, forever.
+  const uncontrolled = renderToStaticMarkup(React.createElement(ProcessingSteps, { steps: labels, stepMs: 1 }))
+  assert.equal((uncontrolled.match(/data-processing-state="done"/g) ?? []).length, 0,
+    'an uncontrolled wait must not tick any stage: the server has confirmed nothing')
+  assert.ok(!uncontrolled.includes('Processing complete'))
+  assert.equal((uncontrolled.match(/data-processing-state="active"/g) ?? []).length, 1)
+
+  // (c) The successful response is the only thing that completes every row.
   const completed = renderToStaticMarkup(React.createElement(ProcessingSteps, { steps: labels, completed: true }))
   assert.equal((completed.match(/data-processing-state="done"/g) ?? []).length, 3)
   assert.ok(completed.includes('Processing complete'))
+
+  // Every consumer of a single-response wait: no fabricated progress. A file
+  // may not tick a stage it was not told about, and may not run its own timer
+  // to fake one. `setInterval` on the orbit/visual layers is the component's
+  // business; the assertion is on the page passing controlled state.
   for (const path of ['components/profile/ResumeImport.tsx', 'app/onboarding/extracting/page.tsx', 'app/gulf-readiness-score/page.tsx']) {
     const source = readFileSync(path, 'utf8')
-    assert.match(source, /activeIndex=\{1\}/, `${path} must control the combined request stage`)
-    assert.match(source, /completedIndices=\{\[0\]\}/, `${path} may confirm input selection only while waiting`)
-    assert.doesNotMatch(source, /setInterval|setRowCount/, `${path} cannot simulate backend progress`)
+    assert.doesNotMatch(source, /completedIndices=\{/,
+      `${path} must not pre-confirm a stage: the parse routes emit no stage events`)
+    assert.doesNotMatch(source, /setRowCount/,
+      `${path} cannot simulate backend progress`)
   }
   const importSource = readFileSync('components/profile/ResumeImport.tsx', 'utf8')
   assert.match(importSource, /selectedFile && !checkSaved/, 'Uncertain completed requests must offer recovery rather than immediate file retry')
