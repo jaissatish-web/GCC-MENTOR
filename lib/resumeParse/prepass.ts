@@ -26,6 +26,39 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
 const LINKEDIN = /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[A-Za-z0-9\-_%]+\/?/i
 
 /**
+ * A domain label that is really the NEXT field's label, glued on by a text box.
+ *
+ * Word text boxes flatten to a single line with no separator, so a CV that
+ * renders as
+ *     Email: ram.thapa60@outlook.com
+ *     Location: Abu Dhabi, UAE
+ * arrives as
+ *     Email: ram.thapa60@outlook.comLocation: Abu Dhabi, UAE
+ * and the email pattern greedily takes "…outlook.comLocation" as the domain.
+ * Five of the 104 benchmark CVs hit this (077–081, all textbox-docx).
+ *
+ * The fix is applied only when the trailing run is a KNOWN field label, so a
+ * genuine domain can never be truncated: no real TLD is "location", "mobile",
+ * "email", "phone", "nationality", "linkedin", "visa", "notice", "address",
+ * "passport", "whatsapp" or "dob". A domain that merely ends in a label-like
+ * word is left exactly as written.
+ */
+const GLUED_LABEL = /(?:Mobile|Phone|Tel|Cell|Contact|Email|E-mail|Location|Address|Nationality|Citizenship|LinkedIn|Linkedin|Visa|Notice|Passport|WhatsApp|DOB|D\.O\.B)\.?$/i
+
+/** Trim trailing punctuation, then a glued field label, from a matched email. */
+function cleanEmail(raw: string): string {
+  let e = raw.replace(/[.,;]+$/, '')
+  const glued = e.match(GLUED_LABEL)
+  if (glued) {
+    e = e.slice(0, e.length - glued[0].length)
+    // A label that was the whole TLD ("x@gmail.Location") leaves a trailing
+    // dot; drop it so the address still ends at its real domain.
+    e = e.replace(/[.,;]+$/, '')
+  }
+  return e
+}
+
+/**
  * Phone numbers: 8–15 digits, optionally with +, spaces, dashes, dots or
  * brackets. Date ranges ("2019 - 2021"), years and ID-like runs are excluded by
  * requiring either a leading + / 0 or a contact label on the same line.
@@ -75,7 +108,7 @@ function labelled(text: string, label: string, requireSeparator = false): string
 }
 
 export function prepass(text: string): Prepass {
-  const emails = [...new Set((text.match(EMAIL) ?? []).map((e) => e.replace(/[.,;]+$/, '')))]
+  const emails = [...new Set((text.match(EMAIL) ?? []).map(cleanEmail).filter((e) => /@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e)))]
   const li = text.match(LINKEDIN)?.[0] ?? null
   const passportType = /\bnon[\s-]*e\.?c\.?r\b/i.test(text) ? 'Non-ECR' : /\bE\.?C\.?R\b/.test(text) && /passport/i.test(text) ? 'ECR' : null
   return {

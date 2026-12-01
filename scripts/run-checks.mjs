@@ -14,6 +14,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -142,6 +143,18 @@ run('verify-interview-progress-api.mjs', [join('scripts', 'verify-interview-prog
 run('verify-legal-policies.mjs', [join(root, 'scripts', 'verify-legal-policies.mjs')])
 
 run('verify-typography-source.mjs', [join(root, 'scripts', 'verify-typography-source.mjs')])
+
+// Deterministic half of the resume reader against the generated CV benchmark.
+// Needs no model and no key: it reads every fixture, checks the refusals, proves
+// date precision survives, and checks the pattern pre-pass over all 104 CVs.
+// scripts/resume-lab/generate-fixtures.mjs is seeded, so a missing fixture set is
+// regenerated identically rather than skipped — a silent skip here would let the
+// glued-label email regression (077-081) come back unnoticed.
+if (!existsSync(join(root, 'tmp', 'parser-lab', 'fixtures', 'manifest.json'))) {
+  console.log('     (generating the synthetic CV benchmark — seeded, no model calls)')
+  run('resume-lab fixtures', [join(root, 'scripts', 'resume-lab', 'generate-fixtures.mjs')])
+}
+run('resume-lab deterministic reader', [sucrase, join('scripts', 'resume-lab', 'deterministic.ts')])
 
 const failed = results.filter((r) => !r.ok)
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`)
