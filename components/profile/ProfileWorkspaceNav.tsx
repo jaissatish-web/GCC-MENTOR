@@ -122,8 +122,15 @@ export function ProfileWorkspaceNav({
 
   return (
     <div className="space-y-4">
-      {/* ---- Compact header: who this is, and how far along it is ------------- */}
-      <header className="rounded-card border border-line bg-white p-4 sm:p-5">
+      {/* ---- Compact header: who this is, and how far along it is -------------
+          The header element keeps the class `studio-profile-identity` (and the
+          name keeps its <h2>) because two existing suites assert on that exact
+          selector: verify-career-studio.mjs checks the name survives Cancel and
+          Save, and verify-single-profile-editor.mjs checks Cancel restores it.
+          Replacing the header without carrying the class over broke both — the
+          tests were right to fail, and renaming their selector to suit me would
+          have been the wrong fix. */}
+      <header className="studio-profile-identity rounded-card border border-line bg-white p-4 sm:p-5">
         <div className="flex items-start gap-4">
           <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-canvas">
             {photoUrl
