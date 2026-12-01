@@ -134,6 +134,7 @@ for (const script of ['verify-referral-foundation.mjs', 'verify-credit-wallet.mj
 run('verify-premium-request-retry.mjs', [join('scripts', 'verify-premium-request-retry.mjs')])
 run('verify-dashboard-overview.mjs', [join('scripts', 'verify-dashboard-overview.mjs')])
 run('verify-profile-categories-db.mjs', [join(root, 'scripts', 'verify-profile-categories-db.mjs')])
+run('verify-profile-projects-db.mjs', [join(root, 'scripts', 'verify-profile-projects-db.mjs')])
 run('verify-voice-db.mjs', [join('scripts', 'verify-voice-db.mjs')])
 run('verify-voice-retention.mjs', [join('scripts', 'verify-voice-retention.mjs')])
 run('verify-voice-audio-lifecycle.ts', [sucrase, join('scripts', 'verify-voice-audio-lifecycle.ts')])
