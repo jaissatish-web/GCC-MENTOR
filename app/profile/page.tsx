@@ -77,6 +77,7 @@ import type { AtsScoreResult } from '@/lib/ai/atsScorePrompt'
 import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
+import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
 
 /**
@@ -1499,6 +1500,19 @@ function ProfileScreen() {
   // shown as an error before they have had a chance to fill it.
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set())
   const [expandedWorkKey, setExpandedWorkKey] = useState<string | null>(null)
+  /**
+   * One open record per non-employment list (2026-12-01).
+   *
+   * Education, certifications and custom entries used to render EVERY field of
+   * EVERY record at once — three qualifications meant twenty visible inputs. Each
+   * list now opens one compact record at a time, the same interaction work
+   * experience already used. One key per list, so opening a certificate does not
+   * close the qualification being edited.
+   */
+  const [expandedRecordKey, setExpandedRecordKey] = useState<Record<string, string | null>>({})
+  const toggleRecord = useCallback((list: string, key: string) => {
+    setExpandedRecordKey((prev) => ({ ...prev, [list]: prev[list] === key ? null : key }))
+  }, [])
   const didAutoOpen = useRef(false)
 
   // On first load, open the first step that still has points available — the
@@ -3212,13 +3226,21 @@ function ProfileScreen() {
         >
           <div className="flex flex-col gap-3">
             {editor.education.map((x, i) => (
-              <div key={x.key} className="ui-mobile-flat flex flex-col gap-3 rounded-ctl border border-line bg-white p-3.5 shadow-m-1">
-                <div className="flex items-center justify-between">
-                  <span className="type-helper font-semibold text-sec-education">
-                    {x.degree.trim() || `Qualification ${i + 1}`}
-                  </span>
-                  {rowActions('education', x.key, x.degree || `Qualification ${i + 1}`, i)}
-                </div>
+              <ProfileRecord
+                key={x.key}
+                number={i + 1}
+                title={x.degree.trim() || `Qualification ${i + 1}`}
+                summary={x.institution.trim() || 'Add the awarding institution'}
+                lines={[
+                  ...(x.field_of_study.trim() ? [{ text: x.field_of_study.trim() }] : []),
+                  ...(x.end_year.trim() ? [{ text: `Completed ${x.end_year.trim()}` }] : []),
+                  ...(!x.degree.trim() || !x.institution.trim() ? [{ text: 'Missing degree or institution', muted: true }] : []),
+                ]}
+                status={!x.degree.trim() || !x.institution.trim() ? 'attention' : 'complete'}
+                open={expandedRecordKey.education === x.key}
+                onToggle={() => toggleRecord('education', x.key)}
+                actions={rowActions('education', x.key, x.degree || `Qualification ${i + 1}`, i)}
+              >
                 <Input id={`f_education_${x.key}_degree`} tone="light" label="Degree" placeholder="e.g. B.Tech" value={x.degree} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { degree: e.target.value }) }))} />
                 <Input id={`f_education_${x.key}_institution`} tone="light" label="Institution" placeholder="e.g. UPTU" value={x.institution} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { institution: e.target.value }) }))} />
                 <Input tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
@@ -3226,7 +3248,7 @@ function ProfileScreen() {
                   <Input id={`f_education_${x.key}_start_year`} tone="light" label="Start year" inputMode="numeric" placeholder="2005" value={x.start_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: e.target.value }) }))} />
                   <Input id={`f_education_${x.key}_end_year`} tone="light" label="End year" inputMode="numeric" placeholder="2009" value={x.end_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: e.target.value }) }))} />
                 </div>
-              </div>
+              </ProfileRecord>
             ))}
             <AddRowButton label="Add another qualification" onClick={addEducation} />
           </div>
@@ -3285,20 +3307,29 @@ function ProfileScreen() {
         >
           <div className="flex flex-col gap-3">
             {editor.certifications.map((c, i) => (
-              <div key={c.key} className="ui-mobile-flat flex flex-col gap-3 rounded-ctl border border-line bg-white p-3.5 shadow-m-1">
-                <div className="flex items-center justify-between">
-                  <span className="type-helper font-semibold text-sec-certifications">
-                    {c.name.trim() || `Certification ${i + 1}`}
-                  </span>
-                  {rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
-                </div>
+              <ProfileRecord
+                key={c.key}
+                number={i + 1}
+                title={c.name.trim() || `Certification ${i + 1}`}
+                summary={c.issuer.trim() || 'Add the issuing organisation'}
+                lines={[
+                  ...(c.issue_date ? [{ text: `Issued ${c.issue_date}` }] : []),
+                  ...(c.expiry_date ? [{ text: `Expires ${c.expiry_date}` }] : []),
+                  ...(!c.issuer.trim() ? [{ text: 'Issuer not stated in your resume', muted: true }] : []),
+                ]}
+                status={c.issuer.trim() ? 'complete' : 'attention'}
+                statusLabel="Verify"
+                open={expandedRecordKey.certifications === c.key}
+                onToggle={() => toggleRecord('certifications', c.key)}
+                actions={rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
+              >
                 <Input id={`f_certifications_${c.key}_name`} tone="light" label="Name" placeholder="e.g. Functional Safety (IEC 61511)" value={c.name} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { name: e.target.value }) }))} />
                 <Input tone="light" label="Issuer" placeholder="e.g. TÜV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <PrecisionDateField id={`f_cert_issue_${c.key}`} label="Issued" value={c.issue_date} precision={c.issue_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issue_date: value, issue_date_precision: precision }) }))} />
                   <PrecisionDateField id={`f_cert_expiry_${c.key}`} label="Expires" value={c.expiry_date} precision={c.expiry_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { expiry_date: value, expiry_date_precision: precision }) }))} />
                 </div>
-              </div>
+              </ProfileRecord>
             ))}
             <AddRowButton label="Add another certificate or training course" onClick={addCertification} />
           </div>

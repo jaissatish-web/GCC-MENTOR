@@ -210,25 +210,31 @@ export function ProfileWorkspaceNav({
             const Icon = ICONS[section.id] ?? RectangleStackIcon
             const meta = STATUS[section.status]
             return (
-              <li key={section.id}>
+              /* min-w-0 on the <li> AND on every flex child below it. A grid/flex
+                 item defaults to min-width:auto, so it refuses to shrink below its
+                 content: without these the cards measured 578px inside a 320px
+                 viewport (54 overflowing elements) and CI failed on
+                 ".studio-profile-summary 320 horizontal overflow". truncate on the
+                 title only works when every ancestor can actually shrink. */
+              <li key={section.id} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => onOpen(section.id)}
-                  className="flex h-full w-full min-h-16 items-center gap-3 rounded-card border border-line bg-white p-3 text-left transition-colors hover:border-teal/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+                  className="flex h-full w-full min-w-0 min-h-16 items-center gap-3 rounded-card border border-line bg-white p-3 text-left transition-colors hover:border-teal/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-ctl bg-canvas text-teal">
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate type-label font-semibold text-ink">{section.title}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate type-label font-semibold text-ink">{section.title}</span>
                       {section.status === 'attention' ? (
                         <span className={cn('shrink-0 rounded-full px-2 py-0.5 type-caption font-semibold', meta.className)}>
                           {meta.label}
                         </span>
                       ) : null}
                     </span>
-                    <span className="mt-0.5 block truncate type-caption text-ink-muted">
+                    <span className="mt-0.5 block min-w-0 truncate type-caption text-ink-muted">
                       {tally(section.count, section.unit)}
                       {section.hint ? ` · ${section.hint}` : ''}
                     </span>
