@@ -290,8 +290,13 @@ try{
   assert.equal(await page.$$eval('main button',bs=>bs.some(b=>b.textContent.trim()==='Save changes')),false,'Unrelated profile Save is absent while importing')
   assert.equal(await page.$('#profile-editor'),null,'Profile facts are absent from the dedicated processing screen')
   assert.equal(await page.$('#f_full_name'),null,'No unrelated typing field is below processing')
-  assert.equal(await page.$$eval('[data-processing-state="done"]',els=>els.length),1,'Only selected input is completed')
-  assert.equal(await page.$$eval('[data-processing-state="active"]',els=>els.length),1,'One actual backend operation remains active')
+  // No stage may be ticked while the request is in flight. The parse routes
+  // answer once and emit no stage events, so an honest wait draws zero "done"
+  // rows and exactly one active row. This used to assert one "done" row — the
+  // hardcoded completedIndices={[0]} that claimed input selection had completed
+  // for the entire wait on every screen.
+  assert.equal(await page.$$eval('[data-processing-state="done"]',els=>els.length),0,'No stage is ticked before the response confirms it')
+  assert.equal(await page.$$eval('[data-processing-state="active"]',els=>els.length),1,'Exactly one stage holds focus while the request is in flight')
   await page.$eval('[data-processing-inline]',el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await sharedShell('Import processing '+width);await reflow('Import processing '+width)
   assert.ok(await page.$eval('[data-processing-inline]',el=>el.getBoundingClientRect().height<=520),'Inline import wait is compact enough for mobile')
