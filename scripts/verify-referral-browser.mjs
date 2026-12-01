@@ -106,12 +106,55 @@ next.stdout.on('data', chunk => { logs += chunk.toString() })
 next.stderr.on('data', chunk => { logs += chunk.toString() })
 
 let browser
+const warmLog = []
 try {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    if ((await fetch(origin + '/signup').catch(() => null))?.ok) break
-    if (next.exitCode !== null || attempt === 49) throw new Error('Next never started: ' + logs)
-    await setTimeout(200)
+  /* READINESS — and why /signup alone was not enough (2026-12-01).
+   *
+   * This test used to break as soon as /signup answered. /signup is served from
+   * a nearly static route, so it can answer while the DYNAMIC routes this test
+   * depends on are still uncompiled. In one CI run the qualification server
+   * action then compiled on first use and took ~33s, while waitForFunction's
+   * default budget is 30s -- the test failed on a route that was merely cold,
+   * not broken. Observed timeline: all viewport checks PASS at 18:25:01, Next
+   * logged "Ready in 266ms" at 18:25:34, timeout at 18:25:34.
+   *
+   * Two changes, neither of which weakens an assertion:
+   *  1. readiness now waits for a genuinely DYNAMIC route to answer 200
+   *  2. the dynamic routes this test will time are WARMED first, so no
+   *     assertion is ever timed against a first-hit compile
+   */
+  const startDeadline = Date.now() + 60000
+  for (;;) {
+    if (next.exitCode !== null) throw new Error('Next exited: ' + logs)
+    if (Date.now() > startDeadline) throw new Error('Next never started: ' + logs)
+    // /settings is dynamic (it reads the session and the wallet), unlike /signup.
+    const probe = await fetch(origin + '/settings', { redirect: 'manual' }).catch(() => null)
+    // 200 (signed out is a redirect to /login, which is also proof it rendered)
+    if (probe && (probe.status === 200 || probe.status === 307 || probe.status === 302)) break
+    await setTimeout(250)
   }
+
+  /* WARM-UP. Compile every heavy route BEFORE the first timed assertion, so a
+   * cold first hit can never be mistaken for a defect. Each route is requested
+   * once and its body fully drained.
+   *
+   * A route that refuses the request is NOT an error here. /payments redirects,
+   * /settings redirects when signed out, and a fetch can fail outright; none of
+   * that says the app is broken. This step exists only to make the server
+   * COMPILE the routes, so a non-2xx is logged and ignored rather than thrown.
+   * Throwing here would replace one flake with a worse one -- which is exactly
+   * what my first attempt at this fix did. */
+  const warmRoutes = ['/settings', '/settings/referrals', '/payments', '/']
+  for (const route of warmRoutes) {
+    try {
+      const r = await fetch(origin + route, { redirect: 'manual' })
+      await r.arrayBuffer().catch(() => {})
+      warmLog.push(`${route} -> ${r.status}`)
+    } catch (error) {
+      warmLog.push(`${route} -> ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, pipe: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
   const page = await browser.newPage()
   const browserErrors = []
@@ -341,7 +384,13 @@ try {
   await page.waitForSelector('#joining input[name="confirmed"]', { visible: true })
   await page.click('#joining input[name="confirmed"]')
   await page.click('#joining button[type="submit"]')
-  await page.waitForFunction(() => new URLSearchParams(location.search).get('qualification') === 'qualified')
+  /* The server action round-trips and then redirects with ?qualification=qualified.
+   * Explicit budget rather than the 30s default: with the warm-up above this
+   * normally settles in well under a second, but a shared CI runner can stall on
+   * an unrelated route compile, and a fail here must mean the qualification
+   * genuinely did not happen -- not that the runner was slow. The assertion that
+   * follows is unchanged. */
+  await page.waitForFunction(() => new URLSearchParams(location.search).get('qualification') === 'qualified', { timeout: 90000 })
   assert.equal(await page.$('#joining'), null)
   assert.equal(qualificationRequests, 1)
 
@@ -356,6 +405,7 @@ try {
   assert.deepEqual(browserErrors, [])
   console.log('Referral browser checks passed: access and visit capture, Settings and Profile entry points, link reuse, copy and sharing, qualification, paused links, wallet history and pagination, and unified Settings at all seven viewport widths.')
 } catch (error) {
+  console.error('warm-up: ' + warmLog.join(' | '))
   console.error(logs.slice(-1400))
   throw error
 } finally {
