@@ -37,10 +37,18 @@ RULES
 9. professional_summary: COPY the resume's own summary / profile / objective paragraph word for word. Omit if there is none. Never write one.
 10. Personal details: nationality, date_of_birth (as written), passport_type ("ECR" or "Non-ECR" only), passport_validity_date, visa_status, visa_transferable (true/false only if stated), notice_period, current_location — only when written.
 11. additional_information: preserve original extra section headings as category_name (e.g. Languages, Projects, Awards, Memberships). Capture separate named items as separate entries within the category. Set level only when explicitly written (e.g. Fluent, Advanced); otherwise omit level. Keep item values verbatim. Never infer skill levels.  Capture all other useful career information with no field above: languages, projects, awards, professional memberships, volunteering, leadership, research, publications, patents, conference presentations, non-certificated training, professional links (GitHub, portfolio, website), marital status, driving licence, salary expectation, availability, gender and hobbies. For each project preserve its supplied role, employer/client distinction, contributions, tools, dates and links together in its value. Keep unfamiliar original headings too; do not silently discard information merely because it lacks a dedicated field. A LinkedIn URL uses linkedin_url; other professional URLs use Professional Links if no heading is supplied. Each: {"label": short label, "value": text, "sort_order": n}. Not the headline/job title under the name. Not passport or ID numbers.
-12. Every array item carries "sort_order" (its position, from 1). Never output id, profile_id, created_at, or any target_* / currently_in_gulf / current_employer / current_project key.
-13. professional_headline: COPY the professional title explicitly printed beneath the candidate's name. Omit if absent. Do not infer a headline from a job, summary or vacancy.
+12. projects: a SEPARATE list, only for projects the resume presents as projects — a named package, site, shutdown, turnaround, plant, vessel, contract or system the candidate worked on. Most resumes have none; return [] rather than promoting ordinary duties into projects. For each one:
+    - "client" is the customer or owner the project was delivered TO (e.g. ADNOC, a ministry, a developer). It is NEVER the employer. If the resume does not name a client, omit "client" entirely — do not reuse the employer's name as the client.
+    - "main_contractor" only when the resume names one and it is not the candidate's own employer. Omit otherwise.
+    - "scope" is what the PROJECT covered, as written. "responsibilities" is what the CANDIDATE personally did — copy the candidate's own words separately. Never put the project's whole scope into responsibilities, and never present the project's scope as the candidate's personal work.
+    - "work_experience_index" is the 1-based position of the job in work_experience this project was written under, ONLY when the resume clearly places it there. Omit it when the resume does not establish which job the project belongs to. Never guess an employer for a project.
+    - "project_role" is the candidate's role on this project when stated; it is not their job title unless the resume says so.
+    - Dates: copy AS WRITTEN, exactly as rule 3 requires.  A year-only project date stays a year.
+    - Preserve only what is written: technologies, equipment and achievements only when the resume lists them.
+13. Every array item carries "sort_order" (its position, from 1). Never output id, profile_id, created_at, or any target_* / currently_in_gulf / current_employer / current_project key.
+14. professional_headline: COPY the professional title explicitly printed beneath the candidate's name. Omit if absent. Do not infer a headline from a job, summary or vacancy.
 
-OUTPUT SCHEMA (all five arrays must be present; [] if none):
+OUTPUT SCHEMA (all six arrays must be present; [] if none):
 {
   "full_name": "string",
   "professional_headline": "string",
@@ -61,7 +69,8 @@ OUTPUT SCHEMA (all five arrays must be present; [] if none):
   "skills": [ { "name": "string", "sort_order": 1 } ],
   "certifications": [ { "name": "string", "issuer": "string", "issue_date": "string", "expiry_date": "string", "sort_order": 1 } ],
   "education": [ { "degree": "string", "institution": "string", "field_of_study": "string", "start_year": 2015, "end_year": 2019, "sort_order": 1 } ],
-  "additional_information": [ { "label": "string", "value": "string", "category_name": "string", "level": null, "sort_order": 1 } ]
+  "additional_information": [ { "label": "string", "value": "string", "category_name": "string", "level": null, "sort_order": 1 } ],
+  "projects": [ { "name": "string", "client": "string", "main_contractor": "string", "project_role": "string", "location": "string", "industry": "string", "project_type": "string", "start_date": "string", "end_date": "string", "scope": "string", "responsibilities": "string", "technologies": ["string"], "equipment": ["string"], "achievements": ["string"], "work_experience_index": 1, "sort_order": 1 } ]
 }`
 
 /** Sent with a second attempt when the checks found the first one incomplete. */

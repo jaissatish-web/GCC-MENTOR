@@ -224,6 +224,55 @@ export interface CareerProfileFull extends CareerProfile {
   certifications: ProfileCertification[]
   education: ProfileEducation[]
   additional_information: ProfileAdditionalInformation[]
+  projects?: ProfileProject[]
+}
+
+// ---- profile_projects (migration 083) --------------------------------------
+//
+// Structured project experience. A Gulf CV is often a list of PROJECTS rather
+// than employers — shutdowns, packages, sites — and each one carries facts an
+// employment row cannot hold.
+//
+// TWO FIELDS THAT MUST NEVER BE CONFLATED (master assignment §10):
+//
+//   `client`      the customer the project served (ADNOC, a ministry, a mall).
+//                 NEVER an employer. It must never be copied into
+//                 `ProfileWorkExperience.company` or rendered as one.
+//   `scope`       what the PROJECT covered.
+//   `responsibilities` what the CANDIDATE personally did.
+//                 The project's scope is not evidence of the candidate's own
+//                 work, so these are separate fields, not one paragraph.
+//
+// `work_experience_id` is nullable ON PURPOSE. A project is linked to an
+// employment record only when the source states it or the user confirms it;
+// undefined and null both mean "not established", never "the nearest job".
+export interface ProfileProject {
+  id: string
+  profile_id: string
+  /** The employer, only when the source establishes one. Absent otherwise. */
+  work_experience_id: string | null
+  name: string
+  /** The customer the project was delivered to. Not the employer. */
+  client: string | null
+  main_contractor: string | null
+  /** The candidate's role ON THIS PROJECT — not their job title at the time. */
+  project_role: string | null
+  location: string | null
+  industry: string | null
+  project_type: string | null
+  start_date: string | null
+  end_date: string | null
+  start_date_precision?: DatePrecision | null
+  end_date_precision?: DatePrecision | null
+  /** The project's own scope, as supplied. */
+  scope: string | null
+  /** The candidate's own part. Deliberately separate from `scope`. */
+  responsibilities: string | null
+  technologies: string[] | null
+  equipment: string[] | null
+  achievements: string[] | null
+  sort_order: number
+  created_at: string
 }
 
 // ---- Extraction draft (TASK-020) -------------------------------------------
@@ -302,10 +351,29 @@ export type DraftAdditionalInformation = Partial<
   Omit<ProfileAdditionalInformation, 'id' | 'profile_id' | 'created_at' | 'sort_order'>
 > & { sort_order: number }
 
+/**
+ * A project as extraction returns it — before any save.
+ *
+ * `work_experience_id` is absent, not null: pre-save there are no employment row
+ * ids to point at. The association is resolved at review time, by the user,
+ * never guessed from position or company name. `work_experience_index` is the
+ * extraction's own hint — the position of the job this project was written under
+ * in the source — and is advisory only.
+ */
+export type DraftProject = Partial<
+  Omit<ProfileProject, 'id' | 'profile_id' | 'created_at' | 'sort_order' | 'work_experience_id'>
+> & { sort_order: number; work_experience_index?: number }
+
 export interface CareerProfileDraft extends CareerProfileDraftFields {
   work_experience: DraftWorkExperience[]
   skills: DraftSkill[]
   certifications: DraftCertification[]
   education: DraftEducation[]
   additional_information: DraftAdditionalInformation[]
+  /**
+   * Optional, not required: every consumer that predates projects keeps working
+   * without change, and `normalizeDraft` simply omits it when the model returns
+   * no projects. Making it required would break existing callers for no gain.
+   */
+  projects?: DraftProject[]
 }

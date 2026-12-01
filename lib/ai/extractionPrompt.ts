@@ -8,6 +8,7 @@ import type {
   DraftCertification,
   DraftEducation,
   DraftAdditionalInformation,
+  DraftProject,
 } from '@/types/careerProfile'
 
 /**
@@ -65,10 +66,11 @@ OUTPUT SCHEMA (all five arrays must be present; use [] if none):
   "skills": [ { "name": "string", "sort_order": 1 } ],
   "certifications": [ { "name": "string", "issuer": "string", "issue_date": "string", "expiry_date": "string", "sort_order": 1 } ],
   "education": [ { "degree": "string", "institution": "string", "field_of_study": "string", "start_year": 2015, "end_year": 2019, "sort_order": 1 } ],
-  "additional_information": [ { "label": "string", "value": "string", "category_name": "string", "level": null, "sort_order": 1 } ]
+  "additional_information": [ { "label": "string", "value": "string", "category_name": "string", "level": null, "sort_order": 1 } ],
+  "projects": [ { "name": "string", "client": "string", "main_contractor": "string", "project_role": "string", "location": "string", "industry": "string", "project_type": "string", "start_date": "string", "end_date": "string", "scope": "string", "responsibilities": "string", "technologies": ["string"], "equipment": ["string"], "achievements": ["string"], "work_experience_index": 1, "sort_order": 1 } ]
 }
 
-Every key in the parent object and every item is OPTIONAL except sort_order on items and the five arrays themselves. ANOTHER reminder: NO id, profile_id, created_at, currently_in_gulf, current_employer, current_project, target_job_title, target_industry, target_country, or target_company keys anywhere.`
+Every key in the parent object and every item is OPTIONAL except sort_order on items and the six arrays themselves. ANOTHER reminder: NO id, profile_id, created_at, currently_in_gulf, current_employer, current_project, target_job_title, target_industry, target_country, or target_company keys anywhere.`
 
 // Parent keys the draft may carry (matching CareerProfileDraftFields). Everything
 // else — status & target fields, DB-owned fields, any unrecognized key — is
@@ -130,8 +132,10 @@ export function normalizeDraft(raw: unknown): CareerProfileDraft | null {
   const certsArr = Array.isArray(raw.certifications) ? raw.certifications : []
   const eduArr = Array.isArray(raw.education) ? raw.education : []
   const addlArr = Array.isArray(raw.additional_information) ? raw.additional_information : []
+  const projectsArr = Array.isArray(raw.projects) ? raw.projects : []
   const headline = typeof raw.professional_headline === 'string' ? raw.professional_headline.trim().slice(0, 200) : ''
   const headerRows: DraftAdditionalInformation[] = headline ? [{ label: HEADLINE_LABEL, value: headline, category_name: HEADLINE_CATEGORY, show_on_resume: true, sort_order: addlArr.length + 1 }] : []
+  const projects = normalizeProjects(projectsArr)
 
   return {
     ...(parent as unknown as CareerProfileDraft),
@@ -158,10 +162,55 @@ export function normalizeDraft(raw: unknown): CareerProfileDraft | null {
       // as an extra "Headline:" line under a CV that already carries a title.
       .filter((a) => typeof a.label !== 'string' || !HEADLINE_LABEL_PATTERN.test(a.label.trim()))
       .filter((a) => a.category_name !== HEADLINE_CATEGORY), ...headerRows],
+    // Omitted entirely when the CV presented no projects — an empty array would
+    // claim the reading looked and found none, which is a different statement.
+    ...(projects.length ? { projects } : {}),
   }
 }
 
 const HEADLINE_LABEL_PATTERN = /^(headline|title|job title|professional title|profile title|designation|current title)$/i
+
+/**
+ * The model's projects, cleaned for review (2026-12-01, migration 083).
+ *
+ * NOTHING HERE GUESSES AN EMPLOYER. `work_experience_index` is passed through
+ * only as a 1-based hint the model supplied; it is never turned into a
+ * work_experience id, because pre-save no such id exists and inventing the
+ * association is exactly what the assignment forbids. The review screen offers
+ * the link and the user decides.
+ *
+ * A project with no name is dropped: the table requires one, and an unnamed
+ * blob is not a project. Everything else is optional and simply omitted when the
+ * CV did not state it — never filled with a placeholder.
+ */
+function normalizeProjects(items: unknown[]): DraftProject[] {
+  return withSortOrder(items, 1)
+    .map((raw) => {
+      // `client` must never become an employer. Drop any key that would let a
+      // caller smuggle one in, and keep the two scope fields strictly apart.
+      const { id: _id, profile_id: _pid, created_at: _ca, work_experience_id: _wid, ...rest } = raw
+      const out = rest as DraftProject
+      const name = typeof out.name === 'string' ? out.name.trim().slice(0, 200) : ''
+      if (!name) return null
+      out.name = name
+      const idx = out.work_experience_index
+      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 1 && idx <= 200) out.work_experience_index = idx
+      else delete out.work_experience_index
+      // Preserve only what the CV wrote: an unstated list stays absent.
+      for (const key of ['technologies', 'equipment', 'achievements'] as const) {
+        const v = out[key]
+        if (!Array.isArray(v)) delete out[key]
+        else {
+          const kept = v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map((x) => x.trim())
+          if (kept.length) out[key] = kept
+          else delete out[key]
+        }
+      }
+      return out
+    })
+    .filter((p): p is DraftProject => p !== null)
+    .map((p, i) => ({ ...p, sort_order: i + 1 }))
+}
 
 /**
  * The token ceiling for one extraction (2026-09-11: was 8,192).
