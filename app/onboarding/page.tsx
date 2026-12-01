@@ -154,12 +154,18 @@ export default function OnboardingPage() {
           return
         }
 
-        // No resume handoff: show the dashboard and its first-resume choices.
-        // Existing handoffs above still continue into review/extraction.
-        router.replace('/dashboard')
+        // No resume handoff and no claimable session: this visitor has nothing
+        // for us to carry, so the chooser below is the honest screen. It used to
+        // redirect to /dashboard here, which meant a returning user with nothing
+        // in flight could never see — or use — the three entry points this page
+        // exists to offer, including "Start from scratch".
+        setCheckingClaim(false)
       })
       .catch(() => {
-        if (!cancelled) router.replace('/dashboard')
+        // The claim lookup failed (offline, or the endpoint is down). That is
+        // not a reason to hide the chooser: the user can still upload, paste or
+        // start from scratch, and each of those runs its own request.
+        if (!cancelled) setCheckingClaim(false)
       })
     return () => {
       cancelled = true

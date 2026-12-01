@@ -256,13 +256,16 @@ export function ResumeImport({
       {parsing ? (
         <ProcessingInline
           className="mt-3"
+          // Uncontrolled: one request goes out and one response comes back, so
+          // no stage may be ticked in between. See the note on the same change
+          // in app/onboarding/extracting/page.tsx.
           steps={[
-            'Resume input selected',
-            'Reading and organizing your career information',
-            'Preparing your review after the response arrives',
+            'Reading the text of your resume',
+            'Finding your jobs, employers and dates',
+            'Collecting your skills, education and certificates',
+            'Checking what looks missing or unclear',
+            'Preparing your profile for review',
           ]}
-          activeIndex={1}
-          completedIndices={[0]}
           notes={EXTRACTION_NOTES}
         />
       ) : exhausted ? (

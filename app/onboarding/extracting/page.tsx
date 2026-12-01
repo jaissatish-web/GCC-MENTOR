@@ -25,10 +25,27 @@ import { uploadResumeFile, requestResumeImport, IMPORT_DISPLAY_FAILED } from '@/
  */
 type Path = 'upload' | 'paste' | 'claimed'
 
+/**
+ * What the reading actually does, in the order lib/resumeParse/pipeline.ts does
+ * it. Named stages rather than "step 2 of 3" because the pipeline really has
+ * these stages (layout-aware text, the pre-pass, the model call, the checks,
+ * at most one re-read) — the screen is describing work that is happening, not
+ * counting to three.
+ *
+ * These rows are deliberately UNCONTROLLED (no activeIndex / completedIndices).
+ * The parse routes answer once, at the end; they emit no stage events. Filling
+ * this list on a timer would claim completion we cannot prove, and ticking the
+ * last row on a guess is the one thing components/ui/Processing.tsx refuses to
+ * do. Uncontrolled, the component walks the rows as Elapsed focus and then
+ * HOLDS on the last one until the response arrives — no tick is ever drawn
+ * that the server did not confirm.
+ */
 const CHECKLIST = [
-  'Resume input selected',
-  'Reading and organizing your career information',
-  'Preparing your review after the response arrives',
+  'Reading the text of your resume',
+  'Finding your jobs, employers and dates',
+  'Collecting your skills, education and certificates',
+  'Checking what looks missing or unclear',
+  'Preparing your profile for review',
 ]
 
 type Stage = 'collect' | 'extracting' | 'error'
@@ -224,7 +241,10 @@ function ExtractingScreen() {
           </p>
         </div>
 
-        <ProcessingSteps steps={CHECKLIST} activeIndex={1} completedIndices={[0]} notes={EXTRACTION_NOTES} />
+        {/* No activeIndex: the parse routes send no stage events, so the rows
+            advance on elapsed focus and hold on the last one. Nothing here
+            claims a stage finished that the server has not confirmed. */}
+        <ProcessingSteps steps={CHECKLIST} notes={EXTRACTION_NOTES} />
 
         {/* The response is a pending reading; final facts still require review. */}
         <p className="text-center type-helper leading-relaxed text-ink-muted">
