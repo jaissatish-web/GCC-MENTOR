@@ -145,6 +145,10 @@ run('verify-profile-projects-db.mjs', [join(root, 'scripts', 'verify-profile-pro
 // point at ANOTHER profile's employment record, no index existed on the
 // referencing column, and the cross-user / invalid-UPDATE paths were untested.
 run('verify-083-gaps.mjs', [join(root, 'scripts', 'db', 'verify-083-gaps.mjs')])
+// Proves project persistence end to end through save_career_profile: create,
+// update in place, delete-by-absence, sibling collections unaffected, and a
+// cross-profile link refused at save time rather than only at the UI.
+run('verify-project-save.mjs', [join(root, 'scripts', 'db', 'verify-project-save.mjs')])
 run('verify-voice-db.mjs', [join('scripts', 'verify-voice-db.mjs')])
 run('verify-voice-retention.mjs', [join('scripts', 'verify-voice-retention.mjs')])
 run('verify-voice-audio-lifecycle.ts', [sucrase, join('scripts', 'verify-voice-audio-lifecycle.ts')])
