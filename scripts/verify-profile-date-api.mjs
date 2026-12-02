@@ -6,7 +6,7 @@ import {createSupabaseLikeDb,applyMigrations,createAuthUser,asUser} from './db/s
 const require=createRequire(import.meta.url);require('sucrase/register');require('./resolve-paths.ts')
 const db=await createSupabaseLikeDb();let user=null,rpcCalls=0
 const client={auth:{getUser:async()=>({data:{user}})},from(table){
-  assert.ok(['career_profiles','profile_work_experience','profile_skills','profile_certifications','profile_education','profile_additional_information'].includes(table))
+  assert.ok(['career_profiles','profile_work_experience','profile_skills','profile_certifications','profile_education','profile_additional_information','profile_projects'].includes(table))
   const filters=[]
   const run=async single=>{
     const result=await db.query(`select * from public.${table}`+(filters.length?' where '+filters.map(([key],i)=>`"${key}"=$${i+1}`).join(' and '):''),filters.map(([,v])=>v))
@@ -30,8 +30,8 @@ try{
   for(const patch of [{end_date:'not-a-date'},{end_date:'2021-02-29'},{start_date:'2021',start_date_precision:'month'},{start_date:'2021-03-01',start_date_precision:'year'},{start_date:'2021',start_date_precision:null},{start_date:'2021',start_date_precision:'week'}]){
     const before=rpcCalls;const response=await put({...body,work_experience:[{...role,...patch}]});assert.equal(response.status,400,'invalid date/metadata must fail API validation: '+JSON.stringify(patch));assert.equal(rpcCalls,before)
   }
-  const saved=await put({...body,work_experience:[role],certifications:[{name:'Synthetic certificate',sort_order:0,issue_date:'2021-01',issue_date_precision:'month',expiry_date:'2024-02-29',expiry_date_precision:'day'}]});assert.equal(saved.status,200,JSON.stringify(await saved.json()))
-  let loaded=await (await GET()).json();assert.equal(loaded.employment_gaps_status,'insufficient_precision');assert.equal(loaded.work_experience[0].start_date,'2021');assert.equal(loaded.work_experience[0].end_date,'2022-01-17');assert.equal(loaded.certifications[0].issue_date,'2021-01');assert.equal(loaded.certifications[0].expiry_date,'2024-02-29')
+  const saved=await put({...body,projects:[{name:'Synthetic project',sort_order:0,start_date:'2020-03',start_date_precision:'month'}],work_experience:[role],certifications:[{name:'Synthetic certificate',sort_order:0,issue_date:'2021-01',issue_date_precision:'month',expiry_date:'2024-02-29',expiry_date_precision:'day'}]});assert.equal(saved.status,200,JSON.stringify(await saved.json()))
+  let loaded=await (await GET()).json();assert.equal(loaded.projects[0].start_date,'2020-03');assert.equal(loaded.employment_gaps_status,'insufficient_precision');assert.equal(loaded.work_experience[0].start_date,'2021');assert.equal(loaded.work_experience[0].end_date,'2022-01-17');assert.equal(loaded.certifications[0].issue_date,'2021-01');assert.equal(loaded.certifications[0].expiry_date,'2024-02-29')
   const shared=await loadCareerProfileFull(client,loaded.id,user.id);assert.equal(shared.work_experience[0].start_date,'2021');assert.equal(shared.work_experience[0].start_date_precision,'year')
   // Simulate a pre-migration record by owner INSERT with no precision metadata.
   await asUser(db,user.id,()=>db.query("insert into public.profile_work_experience(profile_id,company,role,start_date,end_date,sort_order) values($1,'Legacy','Coordinator','2021-11-01','2022-02-01',1)",[loaded.id]))

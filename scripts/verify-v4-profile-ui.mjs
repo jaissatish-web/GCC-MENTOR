@@ -144,13 +144,20 @@ function serve(){
  const confirmAcknowledgement=async()=>{for(let attempt=1;attempt<=3;attempt++){if(await page.$eval('#v4-profile-confirm',input=>input.checked))return;await clickSelector('#v4-profile-confirm');try{await page.waitForFunction(()=>document.querySelector('#v4-profile-confirm')?.checked,{timeout:6000});return}catch{}}}
  const save=async()=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await confirmAcknowledgement();await page.waitForFunction(()=>document.querySelector('#v4-profile-confirm')?.checked);await click('Save Career Profile')}
  const snap=async name=>{const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});checks.push({check:'screenshot',name,width:await page.evaluate(()=>innerWidth),path})}
- for(const width of [320,390,768,1440]){
+ for(const width of [320,360,390,768,1024,1440]){
   await page.setViewport({width,height:900,deviceScaleFactor:1});await state('new-import');await go();await page.waitForSelector('#f_full_name')
   assert.equal(await page.$eval('#f_full_name',input=>input.value),'Nina Sample','extraction opens editable canonical facts without an extra review route')
   assert.equal(await page.$$eval('input#v4-profile-confirm',inputs=>inputs.length),1,'exactly one final acknowledgement')
   assert.equal(await page.$$eval('button',buttons=>buttons.filter(button=>button.textContent.trim()==='Save Career Profile'&&button.getClientRects().length).length),1,'exactly one final save action')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no horizontal overflow at '+width)
   await snap('review-'+width)
+  await section('Projects')
+  await click('+ Add a project')
+  await set('#sec_projects input[maxlength="200"]','Synthetic commissioning project')
+  await snap('project-'+width)
+  await clickSelector('#sec_projects button[aria-label="Remove Synthetic commissioning project"]')
+  assert.equal(await page.$$eval('#sec_projects article', rows => rows.length),0)
+
   await expandWork();assert.equal(await page.$eval(firstStart,input=>input.value),'2021','year-only extraction is not January')
   await snap('employment-'+width)
   await click('Compare with source');try{await page.waitForSelector('#v4-source-panel',{timeout:5000})}catch{if(!(await page.$('#v4-source-panel'))){await click('Compare with source');await page.waitForSelector('#v4-source-panel')}}assert.ok(await page.$eval('#v4-source-panel',panel=>panel.textContent.includes('Originally extracted details')),'extracted baseline is not mislabeled original PDF')

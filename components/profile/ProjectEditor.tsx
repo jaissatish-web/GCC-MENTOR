@@ -77,13 +77,9 @@ const label = 'field-label'
 
 /** How complete a project row is. Advisory only — never blocks saving. */
 function completeness(p: EditableProject): { status: 'complete' | 'attention'; label: string } {
-  const missing: string[] = []
-  if (!(p.name ?? '').trim()) missing.push('a name')
-  if (!(p.scope ?? '').trim() && !(p.responsibilities ?? '').trim()) missing.push('what you did')
-  if (!p.start_date) missing.push('dates')
-  return missing.length
-    ? { status: 'attention', label: `Add ${missing.join(' and ')}` }
-    : { status: 'complete', label: 'Complete' }
+  return p.name.trim()
+    ? { status: 'complete', label: 'Recorded' }
+    : { status: 'attention', label: 'Add a project name' }
 }
 
 export function ProjectEditor({
@@ -123,7 +119,7 @@ export function ProjectEditor({
                 aria-label={`Remove ${p.name || `project ${i + 1}`}`}
                 disabled={disabled}
                 onClick={() => onRemove(p.key)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-ctl px-2 type-caption font-semibold text-alert hover:bg-alert-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-ctl px-2 type-caption font-semibold text-alert hover:bg-alert-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
               >
                 <TrashIcon className="size-4" aria-hidden="true" />
                 Remove
@@ -135,6 +131,7 @@ export function ProjectEditor({
               <input
                 className={field}
                 disabled={disabled}
+                maxLength={200}
                 value={p.name ?? ''}
                 placeholder="e.g. NSRP Refinery — Utilities Package"
                 onChange={(e) => onChange(p.key, { name: e.target.value })}

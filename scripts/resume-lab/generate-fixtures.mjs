@@ -349,8 +349,8 @@ const PLAN = [
   ['sidebar', 'pdf', 2, { fresher: true }], ['pasted', 'txt', 8], ['scanned', 'pdf', 3],
 ]
 
-const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((c) => fs.existsSync(c))
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true })
+const CHROME = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((c) => fs.existsSync(c))
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: process.getuid?.() === 0 ? ['--no-sandbox'] : [] })
 const page = await browser.newPage()
 const manifest = []
 let n = 0

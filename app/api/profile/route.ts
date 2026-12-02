@@ -284,8 +284,8 @@ function validateProjects(list: unknown): string | null {
   if (list === undefined) return null
   if (!Array.isArray(list)) return 'projects'
   for (const row of list) {
-    if (!isObject(row) || typeof row.name !== 'string' || !row.name.trim()) return 'projects.name'
-    if (!Number.isInteger(row.sort_order)) return 'projects.sort_order'
+    if (!isObject(row) || typeof row.name !== 'string' || !row.name.trim() || row.name.trim().length > 200) return 'projects.name'
+    if (typeof row.sort_order !== 'number' || !Number.isInteger(row.sort_order) || row.sort_order < 0 || row.sort_order > 10000) return 'projects.sort_order'
     for (const field of ['start_date', 'end_date']) {
       if (invalidDatePair(row, field)) return 'projects.' + field
     }
@@ -348,7 +348,8 @@ export async function GET(): Promise<NextResponse> {
 
   // Fetch all five child tables scoped to this profile.
   const fetchChildren = async (table: (typeof CHILD_TABLES)[number]): Promise<unknown[]> => {
-    const { data } = await supabase.from(table).select('*').eq('profile_id', profileId)
+    const { data, error } = await supabase.from(table).select('*').eq('profile_id', profileId)
+    if (error || data === null) throw new Error('Profile collection could not be loaded')
     const rows = (data as Array<Record<string, unknown>> | null) ?? []
     const fields = CHILD_DATE_FIELDS[table]
     return fields ? rows.map(row => projectPersistedDateRow(row, fields)) : rows
