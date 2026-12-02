@@ -141,6 +141,10 @@ run('verify-premium-request-retry.mjs', [join('scripts', 'verify-premium-request
 run('verify-dashboard-overview.mjs', [join('scripts', 'verify-dashboard-overview.mjs')])
 run('verify-profile-categories-db.mjs', [join(root, 'scripts', 'verify-profile-categories-db.mjs')])
 run('verify-profile-projects-db.mjs', [join(root, 'scripts', 'verify-profile-projects-db.mjs')])
+// Migration 084 closes integrity gaps found on review of 083: a project could
+// point at ANOTHER profile's employment record, no index existed on the
+// referencing column, and the cross-user / invalid-UPDATE paths were untested.
+run('verify-083-gaps.mjs', [join(root, 'scripts', 'db', 'verify-083-gaps.mjs')])
 run('verify-voice-db.mjs', [join('scripts', 'verify-voice-db.mjs')])
 run('verify-voice-retention.mjs', [join('scripts', 'verify-voice-retention.mjs')])
 run('verify-voice-audio-lifecycle.ts', [sucrase, join('scripts', 'verify-voice-audio-lifecycle.ts')])
