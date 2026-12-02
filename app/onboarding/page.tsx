@@ -3,6 +3,14 @@
 import { PageSkeleton } from '@/components/ui/Skeleton'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import {
+  ArrowUpTrayIcon,
+  ClipboardDocumentIcon,
+  PencilSquareIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  CheckCircleIcon,
+} from '@heroicons/react/24/outline'
 import { Button } from '@/components/ui/Button'
 import { ProgressBar } from '@/components/ui/ProgressBar'
 import { cn } from '@/lib/utils'
@@ -41,11 +49,28 @@ import { readHandoff, clearHandoff } from '@/lib/gulfReadiness/handoff'
 
 type OnboardingPath = 'upload' | 'paste' | 'scratch'
 
+/**
+ * One way to start (redesigned 2026-12-02).
+ *
+ * WAS: a text glyph in a grey square ("↑", "¶", "✎") at 12px description.
+ * NOW: a real professional icon in a teal tile, a 15px title, a readable
+ * description and a per-option hint of what happens next.
+ *
+ * The glyphs were the weakest part of this screen — they read as placeholders
+ * rather than a designed product, and a paperclip-style character is not a
+ * meaningful icon for "paste your resume". Heroicons are already a project
+ * dependency, so this adds no weight.
+ *
+ * The card is a real <button> with a 44px+ target and aria-pressed, unchanged.
+ * Selected state is a teal border plus a filled check, so it is never conveyed
+ * by colour alone.
+ */
 function OptionCard({
   icon,
   title,
   badge,
   description,
+  meta,
   selected,
   onClick,
 }: {
@@ -53,6 +78,8 @@ function OptionCard({
   title: string
   badge?: string
   description: string
+  /** What happens after choosing — sets the expectation before the click. */
+  meta?: string
   selected: boolean
   onClick: () => void
 }) {
@@ -62,24 +89,36 @@ function OptionCard({
       onClick={onClick}
       aria-pressed={selected}
       className={cn(
-        'flex w-full min-h-11 items-start gap-3.5 rounded-card border bg-white px-4 py-4 text-left font-redesign-sans transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-        selected ? 'border-teal shadow-redesign-md' : 'border-line'
+        'group flex w-full min-h-11 items-start gap-3.5 rounded-card border bg-white p-3.5 text-left font-redesign-sans transition-colors sm:p-4',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+        selected ? 'border-teal bg-teal-soft/25 shadow-redesign-md' : 'border-line hover:border-teal/40',
       )}
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-canvas text-ink">
+      <span
+        className={cn(
+          'flex size-11 shrink-0 items-center justify-center rounded-ctl transition-colors',
+          selected ? 'bg-teal text-white' : 'bg-teal-soft text-teal',
+        )}
+      >
         {icon}
       </span>
-      <span className="flex flex-col gap-1">
-        <span className="flex items-center gap-2">
-          <span className="text-[15px] font-bold text-ink">{title}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="type-card font-bold text-ink">{title}</span>
           {badge ? (
-            <span className="rounded-[5px] bg-teal-soft px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-wider text-teal">
+            <span className="rounded-[5px] bg-teal-soft px-1.5 py-0.5 type-caption font-semibold uppercase tracking-wider text-teal">
               {badge}
             </span>
           ) : null}
         </span>
-        <span className="text-[12px] leading-snug text-ink-soft">{description}</span>
+        <span className="type-helper leading-snug text-ink-soft">{description}</span>
+        {meta ? <span className="type-caption text-ink-muted">{meta}</span> : null}
       </span>
+      {selected ? (
+        <CheckCircleIcon className="mt-0.5 size-5 shrink-0 text-teal" aria-hidden="true" />
+      ) : (
+        <span aria-hidden="true" className="mt-0.5 size-5 shrink-0 rounded-full border border-line" />
+      )}
     </button>
   )
 }
@@ -215,44 +254,59 @@ export default function OnboardingPage() {
 
         {/* Heading */}
         <div className="mt-8 flex flex-col gap-2">
+          <p className="type-caption font-bold uppercase tracking-[0.16em] text-teal">Step 1 of 5</p>
           <h1 className="font-display type-title leading-tight text-ink">
             Let&apos;s build your Career Profile
           </h1>
           <p className="type-body leading-relaxed text-ink-soft">
-            Built once, reused for every application. All three routes end up in the same place.
+            Built once, reused for every application. Choose how you&apos;d like to start — all three
+            routes end up in the same place.
           </p>
         </div>
 
         {/* Option cards */}
         <div className="mt-7 flex flex-col gap-3">
           <OptionCard
-            icon={<span className="text-[17px] text-teal">↑</span>}
+            icon={<ArrowUpTrayIcon className="size-5" aria-hidden="true" />}
             title="Upload a file"
             badge="Fastest"
-            description="PDF, Word or a LinkedIn export. We read it and fill in what we can."
+            description="PDF or Word. We read it and fill in what we can."
+            meta="Up to 4MB PDF · 2MB Word"
             selected={path === 'upload'}
             onClick={() => setPath('upload')}
           />
           <OptionCard
-            icon={<span className="text-[16px] text-ink-soft">¶</span>}
+            icon={<ClipboardDocumentIcon className="size-5" aria-hidden="true" />}
             title="Paste your resume text"
             description="No file handy? Paste the text straight in."
+            meta="Works with any layout"
             selected={path === 'paste'}
             onClick={() => setPath('paste')}
           />
           <OptionCard
-            icon={<span className="text-[16px] text-ink-soft">✎</span>}
+            icon={<PencilSquareIcon className="size-5" aria-hidden="true" />}
             title="Start from scratch"
             description="Fill it in yourself. Good if you don't have a resume yet."
+            meta="Nothing to upload"
             selected={path === 'scratch'}
             onClick={() => setPath('scratch')}
           />
         </div>
 
+        {/* What happens next — sets the expectation before the click */}
+        <div className="mt-5 flex items-start gap-2.5 rounded-card border border-line bg-white px-3.5 py-3">
+          <SparklesIcon className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
+          <p className="type-helper leading-snug text-ink-soft">
+            {path === 'scratch'
+              ? 'You will fill in your details directly. Nothing is read from a file.'
+              : 'We read your resume once, then you check and correct everything before it is saved.'}
+          </p>
+        </div>
+
         {/* Privacy note + Continue — pinned to the bottom like the mockup */}
         <div className="mt-auto flex flex-col gap-3 pt-8">
           <div className="flex items-start gap-2.5 rounded-card border border-line bg-canvas px-3.5 py-3">
-            <span className="text-[13px] text-teal">⌾</span>
+            <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-teal" aria-hidden="true" />
             <p className="type-helper leading-snug text-ink-soft">
               Used only to build your profile. Passport, visa and contact fields are private to your account.
             </p>
