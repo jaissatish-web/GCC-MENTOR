@@ -70,6 +70,12 @@
     },
     "mammoth": {
       "argparse": "2.0.1"
+    },
+    "puppeteer-core": {
+      "ws": "8.23.1"
+    },
+    "puppeteer": {
+      "ws": "8.23.1"
     }
   }
 }

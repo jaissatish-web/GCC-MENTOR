@@ -76,6 +76,8 @@ import type { ArabicLevel, CareerProfileDraft, CareerProfileFull, FieldVisibilit
 import type { AtsScoreResult } from '@/lib/ai/atsScorePrompt'
 import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
+import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
+import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
 
 /**
@@ -1498,6 +1500,19 @@ function ProfileScreen() {
   // shown as an error before they have had a chance to fill it.
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set())
   const [expandedWorkKey, setExpandedWorkKey] = useState<string | null>(null)
+  /**
+   * One open record per non-employment list (2026-12-01).
+   *
+   * Education, certifications and custom entries used to render EVERY field of
+   * EVERY record at once — three qualifications meant twenty visible inputs. Each
+   * list now opens one compact record at a time, the same interaction work
+   * experience already used. One key per list, so opening a certificate does not
+   * close the qualification being edited.
+   */
+  const [expandedRecordKey, setExpandedRecordKey] = useState<Record<string, string | null>>({})
+  const toggleRecord = useCallback((list: string, key: string) => {
+    setExpandedRecordKey((prev) => ({ ...prev, [list]: prev[list] === key ? null : key }))
+  }, [])
   const didAutoOpen = useRef(false)
 
   // On first load, open the first step that still has points available — the
@@ -1773,6 +1788,62 @@ function ProfileScreen() {
     }
     return FORM_SECTIONS.map((s) => ({ id: s.id, label: s.label, ...status(s.id) }))
   }, [editor, sectionPoints])
+
+  /**
+   * How many details genuinely need the candidate's confirmation.
+   *
+   * Deliberately counts CONFIRMABLE things, not every imperfection:
+   *   · a date the extraction could not date-precision (unconfirmed precision)
+   *   · a job whose current/ended status the user has not confirmed
+   *   · the "please check" notes the reader produced for this import
+   * It does NOT count empty optional sections — an absent certificate is not an
+   * error, and the founder's rule is that optional information must not block or
+   * alarm. Same signal the review workspace already uses, surfaced earlier so the
+   * at-a-glance header can show it.
+   */
+  const unresolvedFieldCount = useMemo(() => {
+    if (!editor) return 0
+    const dateIssues = editor.work_experience.filter(
+      (row) =>
+        (row.start_date && row.start_date_precision === null) ||
+        (row.end_date && row.end_date_precision === null),
+    ).length
+    const statusIssues = editor.work_experience.filter((row) => !row.end_date && row.end_date_unconfirmed).length
+    return dateIssues + statusIssues + parseNotes.length
+  }, [editor, parseNotes])
+
+  /**
+   * Counts for the at-a-glance workspace cards (2026-12-01).
+   *
+   * COUNTED, NEVER ESTIMATED: each number is the length of the rows the candidate
+   * actually has, filtered the same way sectionStatuses filters them, so a card can
+   * never claim more records than the editor shows. Reuses FORM_SECTIONS order and
+   * sectionStatuses status/hint — this adds no second source of truth.
+   */
+  const workspaceSections = useMemo<WorkspaceSection[]>(() => {
+    if (!editor) return []
+    const e = editor
+    const filled = (v: string | null | undefined) => (v ?? '').trim() !== ''
+    const counts: Record<string, { count: number; unit?: string }> = {
+      sec_status: { count: [e.target_job_title, e.target_industry, e.target_country, e.target_company].filter(filled).length, unit: 'field' },
+      sec_identity: { count: [e.full_name, e.phone, e.email, e.current_location, e.visa_status, e.notice_period].filter(filled).length, unit: 'detail' },
+      sec_summary: { count: e.professional_summary.trim() ? 1 : 0, unit: 'summary' },
+      sec_work_experience: { count: e.work_experience.filter((w) => filled(w.role) || filled(w.company)).length, unit: 'position' },
+      sec_education: { count: e.education.filter((x) => filled(x.degree) || filled(x.institution)).length, unit: 'qualification' },
+      sec_skills: { count: e.skills.filter((x) => filled(x.name)).length, unit: 'skill' },
+      sec_certifications: { count: e.certifications.filter((x) => filled(x.name)).length, unit: 'certificate' },
+      sec_license: { count: e.has_driving_license === null ? 0 : 1, unit: 'licence' },
+      sec_additional: { count: e.additional_information.filter((x) => filled(x.value)).length, unit: 'entry' },
+    }
+    return sectionStatuses.map((s) => ({
+      id: s.id,
+      title: s.label,
+      count: counts[s.id]?.count ?? 0,
+      unit: counts[s.id]?.unit,
+      status: s.status,
+      hint: s.hint,
+    }))
+  }, [editor, sectionStatuses])
   const statusOf = useCallback(
     (sectionId: string) => sectionStatuses.find((s) => s.id === sectionId)?.status,
     [sectionStatuses],
@@ -2558,18 +2629,33 @@ function ProfileScreen() {
   // The editor stays mounted in this component when moving between summary,
   // one-section editing and the full editor. Only an explicit Save persists it.
   if (view === 'summary') {
+    /* The at-a-glance workspace (2026-12-01). Replaces a plain identity block with
+       a compact header plus one card per section, so the founder's ten-second test
+       passes: what we extracted, what needs confirming, and where to edit.
+       Unlike the old block, the cards are NOT gated on `hasSavedProfile` — a first
+       import must be able to see its own shape before anything is saved. */
     return <main data-ui-service="profile" className="studio-page studio-profile-summary profile-overview-page">
-      <header className="studio-page-heading"><h1>Career Profile</h1></header>
       {loadErrorBlock}
-      <section aria-label="Profile identity" className="studio-profile-identity profile-overview-identity">
-        <ProfilePhotoPicker photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} disabled={submitting || !hasSavedProfile} onSelect={setPhotoChange} />
-        <div className="profile-overview-identity-text">
-          <h2>{editor.full_name || 'Your name'}</h2>
-          <p>{headlineValue || editor.target_job_title || 'Add your professional title in Edit Career Profile'}</p>
-          <p className="profile-overview-location">{editor.current_location || 'Add your location in Edit Career Profile'}</p>
+      <ProfileWorkspaceNav
+        displayName={editor.full_name}
+        headline={headlineValue || editor.target_job_title || ''}
+        location={editor.current_location}
+        photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)}
+        needsReview={unresolvedFieldCount}
+        sections={workspaceSections}
+        onOpen={() => showView('details')}
+        onReview={() => showView('details')}
+        onAddSection={() => showView('details')}
+      />
+      <details className="mt-4 rounded-card border border-line bg-white">
+        <summary className="min-h-11 cursor-pointer px-4 py-3 type-label font-semibold text-ink">Profile photo</summary>
+        <div className="px-4 pb-4">
+          {/* The picker owns crop, zoom and validation. It uploads nothing on its
+              own — the existing "Save changes" action does, exactly as before. */}
+          <ProfilePhotoPicker photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} disabled={submitting || !hasSavedProfile} onSelect={setPhotoChange} />
         </div>
-      </section>
-      <details className="profile-overview-visibility">
+      </details>
+      <details className="mt-4 profile-overview-visibility">
         <summary className="type-label font-semibold">Resume visibility settings</summary>
         <fieldset className="min-w-0" disabled={submitting}>
           {visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}
@@ -3140,13 +3226,21 @@ function ProfileScreen() {
         >
           <div className="flex flex-col gap-3">
             {editor.education.map((x, i) => (
-              <div key={x.key} className="ui-mobile-flat flex flex-col gap-3 rounded-ctl border border-line bg-white p-3.5 shadow-m-1">
-                <div className="flex items-center justify-between">
-                  <span className="type-helper font-semibold text-sec-education">
-                    {x.degree.trim() || `Qualification ${i + 1}`}
-                  </span>
-                  {rowActions('education', x.key, x.degree || `Qualification ${i + 1}`, i)}
-                </div>
+              <ProfileRecord
+                key={x.key}
+                number={i + 1}
+                title={x.degree.trim() || `Qualification ${i + 1}`}
+                summary={x.institution.trim() || 'Add the awarding institution'}
+                lines={[
+                  ...(x.field_of_study.trim() ? [{ text: x.field_of_study.trim() }] : []),
+                  ...(x.end_year.trim() ? [{ text: `Completed ${x.end_year.trim()}` }] : []),
+                  ...(!x.degree.trim() || !x.institution.trim() ? [{ text: 'Missing degree or institution', muted: true }] : []),
+                ]}
+                status={!x.degree.trim() || !x.institution.trim() ? 'attention' : 'complete'}
+                open={expandedRecordKey.education === x.key}
+                onToggle={() => toggleRecord('education', x.key)}
+                actions={rowActions('education', x.key, x.degree || `Qualification ${i + 1}`, i)}
+              >
                 <Input id={`f_education_${x.key}_degree`} tone="light" label="Degree" placeholder="e.g. B.Tech" value={x.degree} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { degree: e.target.value }) }))} />
                 <Input id={`f_education_${x.key}_institution`} tone="light" label="Institution" placeholder="e.g. UPTU" value={x.institution} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { institution: e.target.value }) }))} />
                 <Input tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
@@ -3154,7 +3248,7 @@ function ProfileScreen() {
                   <Input id={`f_education_${x.key}_start_year`} tone="light" label="Start year" inputMode="numeric" placeholder="2005" value={x.start_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: e.target.value }) }))} />
                   <Input id={`f_education_${x.key}_end_year`} tone="light" label="End year" inputMode="numeric" placeholder="2009" value={x.end_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: e.target.value }) }))} />
                 </div>
-              </div>
+              </ProfileRecord>
             ))}
             <AddRowButton label="Add another qualification" onClick={addEducation} />
           </div>
@@ -3213,20 +3307,29 @@ function ProfileScreen() {
         >
           <div className="flex flex-col gap-3">
             {editor.certifications.map((c, i) => (
-              <div key={c.key} className="ui-mobile-flat flex flex-col gap-3 rounded-ctl border border-line bg-white p-3.5 shadow-m-1">
-                <div className="flex items-center justify-between">
-                  <span className="type-helper font-semibold text-sec-certifications">
-                    {c.name.trim() || `Certification ${i + 1}`}
-                  </span>
-                  {rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
-                </div>
+              <ProfileRecord
+                key={c.key}
+                number={i + 1}
+                title={c.name.trim() || `Certification ${i + 1}`}
+                summary={c.issuer.trim() || 'Add the issuing organisation'}
+                lines={[
+                  ...(c.issue_date ? [{ text: `Issued ${c.issue_date}` }] : []),
+                  ...(c.expiry_date ? [{ text: `Expires ${c.expiry_date}` }] : []),
+                  ...(!c.issuer.trim() ? [{ text: 'Issuer not stated in your resume', muted: true }] : []),
+                ]}
+                status={c.issuer.trim() ? 'complete' : 'attention'}
+                statusLabel="Verify"
+                open={expandedRecordKey.certifications === c.key}
+                onToggle={() => toggleRecord('certifications', c.key)}
+                actions={rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
+              >
                 <Input id={`f_certifications_${c.key}_name`} tone="light" label="Name" placeholder="e.g. Functional Safety (IEC 61511)" value={c.name} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { name: e.target.value }) }))} />
                 <Input tone="light" label="Issuer" placeholder="e.g. TÜV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <PrecisionDateField id={`f_cert_issue_${c.key}`} label="Issued" value={c.issue_date} precision={c.issue_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issue_date: value, issue_date_precision: precision }) }))} />
                   <PrecisionDateField id={`f_cert_expiry_${c.key}`} label="Expires" value={c.expiry_date} precision={c.expiry_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { expiry_date: value, expiry_date_precision: precision }) }))} />
                 </div>
-              </div>
+              </ProfileRecord>
             ))}
             <AddRowButton label="Add another certificate or training course" onClick={addCertification} />
           </div>

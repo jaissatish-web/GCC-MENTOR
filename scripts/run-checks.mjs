@@ -62,8 +62,13 @@ const TS_CHECKS = [
   'verify-resume-parse.ts',
   'verify-import-review.ts',
   'verify-import-review-checks.ts',
+  // Replaces verify-review-before-profile.ts, which rendered ResumeAcceptanceReview.
+  // That component was never mounted (reference analysis: zero app usages, only the
+  // test) and was removed as superseded by ProfileReviewWorkspace. The ~22 behaviour
+  // assertions it carried now live here, freed of the deleted rendering vehicle.
+  'verify-review-plan.ts',
+  'verify-project-extraction.ts',
   'verify-career-diagnostic.ts',
-  'verify-review-before-profile.ts',
   'verify-resume-review-recovery.ts',
   'verify-unknown-employment-status.ts',
   'verify-profile-review-navigation.ts',
