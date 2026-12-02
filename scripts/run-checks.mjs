@@ -68,6 +68,7 @@ const TS_CHECKS = [
   // assertions it carried now live here, freed of the deleted rendering vehicle.
   'verify-review-plan.ts',
   'verify-project-extraction.ts',
+  'verify-language-rule.ts',
   'verify-career-diagnostic.ts',
   'verify-resume-review-recovery.ts',
   'verify-unknown-employment-status.ts',
