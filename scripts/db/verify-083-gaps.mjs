@@ -132,6 +132,85 @@ try {
 check('cross-profile association REJECTED', !crossAccepted,
   crossAccepted ? 'THE GAP IS REAL: a project can point at another profile\'s job' : '')
 
+// CROSS-USER: profiles A and B belong to different auth users. Rejecting the
+// cross-profile link is what makes cross-user safe, but assert it explicitly
+// because "different profile" and "different user" are separate claims.
+let crossUserAccepted = false
+try {
+  await db.exec(`
+    INSERT INTO public.profile_projects (profile_id, work_experience_id, name, sort_order)
+    VALUES ('${PROF_A}','bbbbbbbb-1111-0000-0000-000000000001','Cross-user project',0);
+  `)
+  crossUserAccepted = true
+} catch { crossUserAccepted = false }
+check('cross-USER association rejected (profile B belongs to another auth user)', !crossUserAccepted)
+
+// Confirm the two profiles really are owned by different users, so the test above
+// means what it says rather than relying on the fixture being correct.
+const owners = await db.query(`
+  SELECT count(DISTINCT user_id)::int AS n FROM public.career_profiles
+  WHERE id IN ('${PROF_A}','${PROF_B}');
+`)
+check('the two profiles are owned by different users (fixture is meaningful)', owners.rows[0].n === 2)
+
+// INVALID UPDATE: move an existing valid project onto another profile's job.
+// Fresh tables accept a bad row; only an UPDATE path proves the constraint holds
+// on modification, which is where a "reassign the employer" UI could leak.
+await db.exec(`
+  INSERT INTO public.profile_projects (id, profile_id, work_experience_id, name, sort_order)
+  VALUES ('aaaaaaaa-3333-0000-0000-000000000001','${PROF_A}','aaaaaaaa-1111-0000-0000-000000000001','Update probe',2);
+`)
+let badUpdateAccepted = false
+try {
+  await db.exec(`
+    UPDATE public.profile_projects
+       SET work_experience_id = 'bbbbbbbb-1111-0000-0000-000000000001'
+     WHERE id = 'aaaaaaaa-3333-0000-0000-000000000001';
+  `)
+  badUpdateAccepted = true
+} catch { badUpdateAccepted = false }
+check('UPDATE to another profile\'s employment record is rejected', !badUpdateAccepted)
+
+// INVALID UPDATE 2: reassign profile_id itself, dragging the link with it.
+let badProfileUpdate = false
+try {
+  await db.exec(`
+    UPDATE public.profile_projects SET profile_id = '${PROF_B}'
+     WHERE id = 'aaaaaaaa-3333-0000-0000-000000000001';
+  `)
+  badProfileUpdate = true
+} catch { badProfileUpdate = false }
+check('UPDATE of profile_id onto a mismatched employment record is rejected', !badProfileUpdate)
+
+// A LEGITIMATE update must still work — the constraint must not be so tight that
+// normal editing breaks. This is the test that catches an over-restrictive fix.
+let goodUpdateWorked = false
+try {
+  await db.exec(`
+    UPDATE public.profile_projects SET name = 'Renamed project', scope = 'Updated scope'
+     WHERE id = 'aaaaaaaa-3333-0000-0000-000000000001';
+  `)
+  const r = await db.query(`SELECT name, scope FROM public.profile_projects WHERE id='aaaaaaaa-3333-0000-0000-000000000001';`)
+  goodUpdateWorked = r.rows[0].name === 'Renamed project' && r.rows[0].scope === 'Updated scope'
+} catch { goodUpdateWorked = false }
+check('a legitimate update still succeeds (constraint is not over-restrictive)', goodUpdateWorked)
+
+// Relinking to a VALID job on the same profile must also work — the projects UI
+// needs this when a candidate corrects which job a project belonged to.
+let relinkWorked = false
+try {
+  await db.exec(`
+    INSERT INTO public.profile_work_experience (id, profile_id, company, role, start_date, sort_order)
+    VALUES ('aaaaaaaa-1111-0000-0000-000000000002','${PROF_A}','Employer A2','Senior Engineer','2019-01-01',1);
+    UPDATE public.profile_projects
+       SET work_experience_id = 'aaaaaaaa-1111-0000-0000-000000000002'
+     WHERE id = 'aaaaaaaa-3333-0000-0000-000000000001';
+  `)
+  relinkWorked = true
+} catch { relinkWorked = false }
+check('relinking to another VALID job on the same profile is allowed', relinkWorked)
+
+
 // NULL association must be legal
 try {
   await db.exec(`
