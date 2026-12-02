@@ -118,29 +118,51 @@ END $$;
 -- provide (it would have to null profile_id, which is NOT NULL). A BEFORE DELETE
 -- trigger on the parent achieves the same guarantee while the composite FK
 -- continues to prevent cross-profile associations.
+--
+-- GUARDED. My first version created this function and trigger unconditionally, so
+-- running 084 without 083 would have failed on a missing table. The whole
+-- installation is now inside one existence check: without profile_projects there
+-- is nothing to protect, so creating a trigger to protect it would be wrong as
+-- well as broken.
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.clear_project_employment_link()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
+DO $$
 BEGIN
-  UPDATE public.profile_projects
-     SET work_experience_id = NULL
-   WHERE work_experience_id = OLD.id;
-  RETURN OLD;
-END;
-$$;
+  IF to_regclass('public.profile_projects') IS NULL THEN
+    RAISE NOTICE '084: profile_projects absent — skipping the employment-link trigger.';
+    RETURN;
+  END IF;
 
-COMMENT ON FUNCTION public.clear_project_employment_link() IS
-  'Clears the employment link when a job is deleted, keeping the project. Replaces the ON DELETE SET NULL that a composite FK cannot express.';
+  EXECUTE $fn$
+    CREATE OR REPLACE FUNCTION public.clear_project_employment_link()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = public
+    AS $body$
+    BEGIN
+      UPDATE public.profile_projects
+         SET work_experience_id = NULL
+       WHERE work_experience_id = OLD.id;
+      RETURN OLD;
+    END;
+    $body$;
+  $fn$;
 
-DROP TRIGGER IF EXISTS profile_work_experience_clear_project_link
-  ON public.profile_work_experience;
-CREATE TRIGGER profile_work_experience_clear_project_link
-  BEFORE DELETE ON public.profile_work_experience
-  FOR EACH ROW EXECUTE FUNCTION public.clear_project_employment_link();
+  EXECUTE $c$
+    COMMENT ON FUNCTION public.clear_project_employment_link() IS
+      'Clears the employment link when a job is deleted, keeping the project. Replaces the ON DELETE SET NULL that a composite FK cannot express.';
+  $c$;
+
+  EXECUTE 'DROP TRIGGER IF EXISTS profile_work_experience_clear_project_link ON public.profile_work_experience';
+
+  EXECUTE $t$
+    CREATE TRIGGER profile_work_experience_clear_project_link
+      BEFORE DELETE ON public.profile_work_experience
+      FOR EACH ROW EXECUTE FUNCTION public.clear_project_employment_link();
+  $t$;
+
+  RAISE NOTICE '084: employment-link trigger installed.';
+END $$;
 
 -- ---------------------------------------------------------------------------
 -- GAP 3: service_role needs full access for server-side saves.
@@ -151,6 +173,8 @@ DO $$
 BEGIN
   IF to_regclass('public.profile_projects') IS NOT NULL THEN
     GRANT SELECT, INSERT, UPDATE, DELETE ON public.profile_projects TO service_role;
+  ELSE
+    RAISE NOTICE '084: profile_projects absent — no grants to apply.';
   END IF;
 END $$;
 

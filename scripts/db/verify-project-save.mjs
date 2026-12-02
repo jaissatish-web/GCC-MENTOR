@@ -128,6 +128,64 @@ check('a sibling collection still saves', skills.length === 1 && skills[0].name 
 check('empty projects array clears projects', (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n === 0)
 
 console.log('\n================ 6. CROSS-PROFILE REFUSED AT SAVE ================')
+
+// THE BACKWARD-COMPATIBILITY TEST THAT MATTERS MOST.
+//
+// A payload WITHOUT a projects key must leave existing projects untouched. This
+// is the path every older client, every saved-tab session and every request built
+// before projects existed will take. If the save function treated "absent" as
+// "empty", the first save from any such client would silently destroy the user's
+// project history — the exact data loss the assignment forbids.
+//
+// Migration 051 guards this with CONTINUE WHEN NOT (p_children ? key). Reading
+// that is not proof; these assertions are.
+await asUser(USER, () => save({
+  projects: [
+    { name: 'Survivor 1', client: 'ADNOC', sort_order: 0 },
+    { name: 'Survivor 2', sort_order: 1 },
+  ],
+}))
+const before = (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n
+check('two projects seeded for the compatibility test', before === 2, `got ${before}`)
+
+// (a) no projects key at all — the older-client shape
+await asUser(USER, () => save({ skills: [{ name: 'DCS', sort_order: 0 }] }))
+const afterNoKey = (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n
+check('a payload WITHOUT a projects key preserves existing projects', afterNoKey === 2, `got ${afterNoKey}`)
+
+// (b) projects explicitly null.
+//
+// The save function THROWS on `projects: null` ("must be an array"), and that is
+// correct — but only because the API can never send it. app/api/profile/route.ts
+// line 474 reads `if (!Array.isArray(rows)) continue`, so a non-array collection
+// is omitted from the payload entirely and never reaches this function. A null
+// therefore means a malformed caller, and failing loudly is the right response.
+//
+// The assertion below documents the safe path instead: a caller that omits the
+// key — which is what the API does — changes nothing.
+await asUser(USER, () => save({ projects: undefined }))
+let threwOnNull = false
+try {
+  await asUser(USER, () => save({ projects: null }))
+} catch { threwOnNull = true }
+const afterNull = (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n
+check('projects: undefined behaves exactly like an absent key', afterNull === 2, `got ${afterNull}`)
+check('projects: null is rejected loudly (malformed caller, unreachable via the API)', threwOnNull)
+
+// (c) unrelated children only — the shape a returning user's editor sends when
+//     they never opened the projects section
+await asUser(USER, () => save({
+  work_experience: [{ company: 'PEC Ltd', role: 'Engineer', start_date: '2020-01-01', start_date_precision: 'day', sort_order: 0 }],
+  certifications: [{ name: 'HAZOP', sort_order: 0 }],
+}))
+const afterOther = (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n
+check('saving only other collections preserves existing projects', afterOther === 2, `got ${afterOther}`)
+
+// (d) an EMPTY array must still delete — otherwise removal breaks
+await asUser(USER, () => save({ projects: [] }))
+const afterEmpty = (await db.query(`SELECT count(*)::int n FROM public.profile_projects;`)).rows[0].n
+check('an EMPTY projects array still deletes (removal keeps working)', afterEmpty === 0, `got ${afterEmpty}`)
+
 const USER_B = '22222222-2222-2222-2222-222222222222'
 const PROF_B = 'bbbbbbbb-0000-0000-0000-00000000000b'
 await db.exec(`

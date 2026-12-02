@@ -149,6 +149,9 @@ run('verify-083-gaps.mjs', [join(root, 'scripts', 'db', 'verify-083-gaps.mjs')])
 // update in place, delete-by-absence, sibling collections unaffected, and a
 // cross-profile link refused at save time rather than only at the UI.
 run('verify-project-save.mjs', [join(root, 'scripts', 'db', 'verify-project-save.mjs')])
+// Proves 084/085 degrade to no-ops without 083 rather than half-applying,
+// AND that they still do their work when 083 is present.
+run('verify-migration-guards.mjs', [join(root, 'scripts', 'db', 'verify-migration-guards.mjs')])
 run('verify-voice-db.mjs', [join('scripts', 'verify-voice-db.mjs')])
 run('verify-voice-retention.mjs', [join('scripts', 'verify-voice-retention.mjs')])
 run('verify-voice-audio-lifecycle.ts', [sucrase, join('scripts', 'verify-voice-audio-lifecycle.ts')])
