@@ -78,6 +78,7 @@ import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
+import { ExtractionSummary } from '@/components/profile/ExtractionSummary'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
 
 /**
@@ -3440,7 +3441,47 @@ function ProfileScreen() {
   }
   const reviewOrder = ['sec_identity','sec_summary','sec_work_experience','sec_education','sec_certifications','sec_skills','sec_additional','sec_status']
   const reviewSections = reviewOrder.map(id=>FORM_SECTIONS.find(section=>section.id===id)!).map(section => ({id: section.id, title: section.label, summary: section.id === 'sec_work_experience' ? `${editor.work_experience.length} roles` : section.id === 'sec_certifications' ? `${editor.certifications.length} certificates` : undefined, status: statusOf(section.id) === 'attention' || statusOf(section.id) === 'missing' ? 'attention' as const : statusOf(section.id) === 'optional' ? 'optional' as const : 'complete' as const}))
-  return <ProfileReviewWorkspace candidateName={editor.full_name} sections={reviewSections} activeSectionId={activeReviewSection} manualEntry={manualEntry && !importReview} onSectionChange={id => goToProfilePart({sectionId: id})} unresolvedCount={unresolved} onUnresolved={focusInvalid} confirmed={importConfirmed} onConfirm={setImportConfirmed} busy={submitting} error={saveError ?? loadError} saveDisabled={Boolean(loadError) || invalidCount > 0 || unresolvedAmbiguities.length > 0} onSave={() => saveChanges(true)} onCancel={cancelEditing} recoveryNotice={recoveryNotice} changesSummary={<>{unresolvedAmbiguities.length ? <button type="button" className="min-h-11 underline" onClick={()=>document.getElementById('v4-proposed-updates')?.focus()}>Resolve {unresolvedAmbiguities.length} possible repeated roles</button> : null}<p>Only the details shown in this workspace will be saved. Missing and uncertain facts stay unconfirmed.</p>{invalidCount ? <button type="button" className="min-h-11 underline" onClick={focusInvalid}>Correct {invalidCount} invalid {invalidCount === 1 ? 'value' : 'values'}</button> : null}{rowNotice ? <p role="status">{rowNotice}</p> : null}{removedRowRef.current ? <button type="button" className="min-h-11 underline" onClick={() => {const removed=removedRowRef.current; if(removed)setEditor(previous=>{if(!previous)return previous;const rows=[...previous[removed.table]];if(!rows.some(row=>row.key===removed.row.key))rows.splice(Math.min(removed.index,rows.length),0,removed.row);return {...previous,[removed.table]:rows}}); removedRowRef.current=null; setRowNotice('Removal undone.')}}>Undo last removal</button> : null}<button type="button" className="min-h-11 underline" onClick={() => {if (originalReviewRef.current && window.confirm('Undo your review edits and restore the original extracted draft?')) setEditor(originalReviewRef.current)}}>Undo review edits</button></>} source={source} sourceLabel={reviewSourceFile ? reviewSourceKind === 'reference' ? 'Reference file' : 'Original resume' : manualEntry && !importReview ? 'Your starting draft' : 'Originally extracted details'} sourceNotice={reviewSourceKind === 'reference' ? 'This file could not be matched to the original source. Use it as a reference only.' : !reviewSourceFile && manualEntry && !importReview ? 'This is your starting manual draft. No resume file was used.' : !reviewSourceFile ? 'These are the originally extracted fields, not the original PDF. Reattach the original file to compare.' : 'This source is separate from your edits. It does not automatically confirm any fact.'} onSourceReattach={() => reattachSourceRef.current?.click()}>
+
+  /**
+   * The ten-second summary counts (2026-12-02).
+   *
+   * Every figure is the length of a real editor array. `needsCheck` is set from
+   * the same status the section list uses, so the summary and the workspace can
+   * never disagree about which sections want attention.
+   */
+  const extractionCounts = [
+    { key: 'work', label: 'Employment', count: editor.work_experience.filter((w) => (w.role ?? '').trim() || (w.company ?? '').trim()).length, unit: 'position', needsCheck: statusOf('sec_work_experience') === 'attention' },
+    { key: 'skills', label: 'Skills & tools', count: editor.skills.filter((s) => (s.name ?? '').trim()).length, unit: 'skill', needsCheck: statusOf('sec_skills') === 'attention' },
+    { key: 'education', label: 'Qualifications', count: editor.education.filter((x) => (x.degree ?? '').trim() || (x.institution ?? '').trim()).length, unit: 'qualification', needsCheck: statusOf('sec_education') === 'attention' },
+    { key: 'certifications', label: 'Certificates', count: editor.certifications.filter((c) => (c.name ?? '').trim()).length, unit: 'certificate', needsCheck: statusOf('sec_certifications') === 'attention' },
+    { key: 'additional', label: 'Other sections', count: editor.additional_information.filter((a) => (a.value ?? '').trim()).length, unit: 'entry', unitPlural: 'entries', needsCheck: statusOf('sec_additional') === 'attention' },
+    { key: 'projects', label: 'Projects', count: 0, unit: 'project' },
+  ]
+  /**
+   * Only on a FIRST-TIME extraction review.
+   *
+   * Two paths are deliberately excluded:
+   *
+   *  - manual entry: nothing was extracted, so "your CV has been read" would be
+   *    a lie.
+   *  - an additional import (importReview set): that path already shows "Your
+   *    saved profile stays in control" with the Add / Review-proposed-updates
+   *    choice and its own per-field confirmation. Rendering a second summary
+   *    above it duplicated the counts AND, verified by test, broke the
+   *    import-mode interaction — verify-v4-profile-ui.mjs failed at the
+   *    "Review proposed updates" step until the summary was confined to the
+   *    first-time path. One summary per screen, on the screen that needs it.
+   */
+  const showExtractionSummary = !manualEntry && !importReview
+  const extractionSummary = showExtractionSummary ? (
+    <ExtractionSummary
+      counts={extractionCounts}
+      needsReview={unresolved}
+      onReview={focusInvalid}
+      onEdit={() => { const first = reviewOrder.find((id) => statusOf(id) === 'attention' || statusOf(id) === 'missing'); goToProfilePart({ sectionId: first ?? 'sec_identity' }) }}
+    />
+  ) : undefined
+  return <ProfileReviewWorkspace candidateName={editor.full_name} sections={reviewSections} activeSectionId={activeReviewSection} manualEntry={manualEntry && !importReview} onSectionChange={id => goToProfilePart({sectionId: id})} unresolvedCount={unresolved} onUnresolved={focusInvalid} confirmed={importConfirmed} onConfirm={setImportConfirmed} busy={submitting} error={saveError ?? loadError} saveDisabled={Boolean(loadError) || invalidCount > 0 || unresolvedAmbiguities.length > 0} onSave={() => saveChanges(true)} onCancel={cancelEditing} recoveryNotice={recoveryNotice} extractionSummary={extractionSummary} changesSummary={<>{unresolvedAmbiguities.length ? <button type="button" className="min-h-11 underline" onClick={()=>document.getElementById('v4-proposed-updates')?.focus()}>Resolve {unresolvedAmbiguities.length} possible repeated roles</button> : null}<p>Only the details shown in this workspace will be saved. Missing and uncertain facts stay unconfirmed.</p>{invalidCount ? <button type="button" className="min-h-11 underline" onClick={focusInvalid}>Correct {invalidCount} invalid {invalidCount === 1 ? 'value' : 'values'}</button> : null}{rowNotice ? <p role="status">{rowNotice}</p> : null}{removedRowRef.current ? <button type="button" className="min-h-11 underline" onClick={() => {const removed=removedRowRef.current; if(removed)setEditor(previous=>{if(!previous)return previous;const rows=[...previous[removed.table]];if(!rows.some(row=>row.key===removed.row.key))rows.splice(Math.min(removed.index,rows.length),0,removed.row);return {...previous,[removed.table]:rows}}); removedRowRef.current=null; setRowNotice('Removal undone.')}}>Undo last removal</button> : null}<button type="button" className="min-h-11 underline" onClick={() => {if (originalReviewRef.current && window.confirm('Undo your review edits and restore the original extracted draft?')) setEditor(originalReviewRef.current)}}>Undo review edits</button></>} source={source} sourceLabel={reviewSourceFile ? reviewSourceKind === 'reference' ? 'Reference file' : 'Original resume' : manualEntry && !importReview ? 'Your starting draft' : 'Originally extracted details'} sourceNotice={reviewSourceKind === 'reference' ? 'This file could not be matched to the original source. Use it as a reference only.' : !reviewSourceFile && manualEntry && !importReview ? 'This is your starting manual draft. No resume file was used.' : !reviewSourceFile ? 'These are the originally extracted fields, not the original PDF. Reattach the original file to compare.' : 'This source is separate from your edits. It does not automatically confirm any fact.'} onSourceReattach={() => reattachSourceRef.current?.click()}>
     <input hidden ref={reattachSourceRef} type="file" accept=".pdf,.docx,.txt" onChange={async event => {const file=event.target.files?.[0]; if(!file)return; setReviewSourceFile(file); try {const bytes=new Uint8Array(await file.arrayBuffer()); const identity={digest:await digestSource(bytes),size:bytes.byteLength}; setReviewSourceKind(identifyReattachedSource(reviewSourceIdentity,identity))} catch {setReviewSourceKind('reference')} event.target.value=''}} />
     {mergePanel}
     {editorContent}

@@ -6,6 +6,9 @@
 .workspace :is(button,a,input,textarea,select):focus-visible { outline:3px solid #087f76; outline-offset:3px; }
 .workspace :is(input,textarea,select,section,button) { scroll-margin-top:24px; scroll-margin-bottom:200px; }
 .header { max-width:1100px; margin:0 auto 24px; }
+/* The ten-second extraction summary: full width under the header, above the
+   editor, so counts are read before any form field. */
+.extractionSummary { margin:20px 0 0; }
 .eyebrow { color:#087f76; font-size:var(--ui-caption-size,12px); font-weight:var(--ui-weight-title,700); letter-spacing:var(--ui-tracking,0); margin:0 0 8px; }
 .workspace h1 { font-size:var(--ui-title-size,28px); font-weight:var(--ui-weight-title,700); letter-spacing:var(--ui-heading-tracking,-.015em); line-height:var(--ui-heading-line,1.2); margin:0 0 12px; }
 .header>p:not(.eyebrow) { max-width:720px; color:var(--review-muted); margin-top:0; }
