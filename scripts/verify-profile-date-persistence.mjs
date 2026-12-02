@@ -7,7 +7,21 @@ const db=await createSupabaseLikeDb()
 try {
   const dateMigration = '073_profile_date_precision.sql'
   const usageMigration = '074_launch_usage_protection.sql'
-  await applyMigrations(db,directory,bootstrapOrder(directory).filter(name=>![dateMigration, usageMigration].includes(name)))
+  // 085 must be excluded alongside 073.
+  //
+  // Both migrations CREATE OR REPLACE the SAME function. This suite applies
+  // everything except 073/074 first, then applies those two — so 085 would run in
+  // the first batch and 073 would immediately overwrite it, leaving a function
+  // with no projects collection. The assertion that then fails is about date
+  // precision, which made the cause look like a precision bug rather than an
+  // ordering one.
+  //
+  // Excluding 085 reproduces the real sequence: in a real database every
+  // migration runs once in version order, so 073 always precedes 085. Verified by
+  // scripts/db/diagnose-085-order.mjs, which reports the collection list after
+  // each batch.
+  const saveFnMigration = '085_atomic_save_projects.sql'
+  await applyMigrations(db,directory,bootstrapOrder(directory).filter(name=>![dateMigration, usageMigration, saveFnMigration].includes(name)))
   const owner=await createAuthUser(db,'date-owner@example.test')
   const other=await createAuthUser(db,'date-other@example.test')
   const profile={full_name:'Synthetic Example',email:'',phone:'',currently_in_gulf:false}
@@ -32,6 +46,9 @@ try {
   ))
   await applyMigrations(db,directory,[dateMigration])
   await applyMigrations(db,directory,[usageMigration])
+  // 085 last, matching version order — it redefines the same function 073 owns,
+  // so it must run after it or its collection list is discarded.
+  await applyMigrations(db,directory,[saveFnMigration])
   assert.equal((await reserve()).status, 'busy', 'pre-migration reservations still occupy one slot')
   const completed = await asService(db, () => db.query(
     'select public.consume_rate_limit_reservation($1) as ok', [previous.reservation_id],

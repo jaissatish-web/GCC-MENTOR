@@ -145,6 +145,17 @@ run('verify-profile-projects-db.mjs', [join(root, 'scripts', 'verify-profile-pro
 // point at ANOTHER profile's employment record, no index existed on the
 // referencing column, and the cross-user / invalid-UPDATE paths were untested.
 run('verify-083-gaps.mjs', [join(root, 'scripts', 'db', 'verify-083-gaps.mjs')])
+// Proves project persistence end to end through save_career_profile: create,
+// update in place, delete-by-absence, sibling collections unaffected, and a
+// cross-profile link refused at save time rather than only at the UI.
+run('verify-project-save.mjs', [join(root, 'scripts', 'db', 'verify-project-save.mjs')])
+// Proves 084/085 degrade to no-ops without 083 rather than half-applying,
+// AND that they still do their work when 083 is present.
+run('verify-migration-guards.mjs', [join(root, 'scripts', 'db', 'verify-migration-guards.mjs')])
+// Proves 085 installs a six-collection save_career_profile built from 073's real
+// definition, that re-running does not duplicate the collection, and that the
+// guard keys on the list entry rather than a bare substring.
+run('verify-085-signature.mjs', [join(root, 'scripts', 'db', 'verify-085-signature.mjs')])
 run('verify-voice-db.mjs', [join('scripts', 'verify-voice-db.mjs')])
 run('verify-voice-retention.mjs', [join('scripts', 'verify-voice-retention.mjs')])
 run('verify-voice-audio-lifecycle.ts', [sucrase, join('scripts', 'verify-voice-audio-lifecycle.ts')])
