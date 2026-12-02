@@ -203,7 +203,7 @@ interface EditorData {
   passport_type: string
   passport_validity_date: string
   visa_status: string
-  /** null = not answered: nothing is printed on the CV (launch audit 2026-10-02 â€” a default "No" printed "Visa not transferable"). */
+  /** null = not answered: nothing is printed on the CV (launch audit 2026-10-02 — a default "No" printed "Visa not transferable"). */
   visa_transferable: boolean | null
   notice_period: string
   current_location: string
@@ -212,7 +212,7 @@ interface EditorData {
   email: string
   linkedin_url: string
   professional_summary: string
-  // Driving license (TASK-067, docs/GCC_READINESS_JOB_MATCH.md Â§5). Nullable:
+  // Driving license (TASK-067, docs/GCC_READINESS_JOB_MATCH.md §5). Nullable:
   // null = not yet answered; the UI must NOT collapse it to a coerced false.
   has_driving_license: boolean | null
   driving_license_country: string
@@ -465,8 +465,8 @@ function fromFull(p: CareerProfileFull): EditorData {
 }
 
 // ---------------------------------------------------------------------------
-// PUT body construction â€” always the FULL profile object (Unplanned #7).
-// Optional nullable parent/child text fields are "" â†’ null; required fields
+// PUT body construction — always the FULL profile object (Unplanned #7).
+// Optional nullable parent/child text fields are "" → null; required fields
 // must be non-empty or the server 400s. sort_order = list index.
 // ---------------------------------------------------------------------------
 
@@ -505,10 +505,10 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
     currently_in_gulf: e.currently_in_gulf,
     current_employer: optNull(e.current_employer),
     current_project: optNull(e.current_project),
-    // Optional since migration 042 â€” empty becomes null, like target_country.
+    // Optional since migration 042 — empty becomes null, like target_country.
     target_job_title: optNull(e.target_job_title),
     target_industry: optNull(e.target_industry),
-    // optNull, not the raw value â€” same treatment as target_company. Without
+    // optNull, not the raw value — same treatment as target_company. Without
     // this, leaving the field unselected sends '' (fails enum validation
     // server-side) instead of null (now valid, migration 030).
     target_country: optNull(e.target_country),
@@ -609,11 +609,11 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 // target_country deliberately absent (migration 030, founder decision
-// 2026-08-10) â€” it never actually changed CV format or generation
+// 2026-08-10) — it never actually changed CV format or generation
 // behavior, so requiring it was misleading. It's still an editable field
 // below and still contributes to the readiness score if filled
 // (lib/readiness.ts), same standing as target_company and current_location.
-// target_job_title / target_industry are optional since migration 042 â€” a resume
+// target_job_title / target_industry are optional since migration 042 — a resume
 // does not state the job you are aiming for, so the profile can save (and
 // auto-save after extraction) without them. They are set later, per optimization.
 
@@ -656,7 +656,7 @@ const CATEGORY_COPY: Record<ReadinessCategory, { highlight: string; rest: string
 /**
  * A section of the Career Profile form.
  *
- * `helper` is the guided remark shown under the title â€” one short line saying
+ * `helper` is the guided remark shown under the title — one short line saying
  * what to put in this block and what makes it useful to a Gulf recruiter. It
  * renders on `ink-400-dark`, a real token, rather than an opacity wash of the
  * body colour (the whole file used `text-ink/55` and similar, which
@@ -668,7 +668,7 @@ const CATEGORY_COPY: Record<ReadinessCategory, { highlight: string; rest: string
 /**
  * The primary way to add another row to a list section.
  *
- * Full width, dashed, and sitting directly under the last row â€” the place the
+ * Full width, dashed, and sitting directly under the last row — the place the
  * user's eye already is when they finish one entry. The previous control was an
  * 11px text link in the section header with no minimum touch target, which is
  * why adding a second job or degree was easy to miss entirely.
@@ -692,13 +692,13 @@ function AddRowButton({ label, onClick }: { label: string; onClick: () => void }
  * The points chip shown at the right of a section heading.
  *
  * `earned`/`total` are computed live from lib/readiness.ts for THIS user's
- * category â€” never hard-coded. That is not pedantry: the weights genuinely
+ * category — never hard-coded. That is not pedantry: the weights genuinely
  * differ per category (Education is 30 points to a fresher and 5 to someone
  * already in the Gulf; Visa readiness is 0 to a fresher and 40 in-Gulf), so a
  * fixed "+30 points" label would be wrong for most people looking at it.
  *
  * A section worth nothing shows "Not scored" rather than "+0 points", because
- * "0" reads as a bug or as "worthless" â€” several unscored sections (summary,
+ * "0" reads as a bug or as "worthless" — several unscored sections (summary,
  * licence) still materially affect the CV the user gets out.
  */
 function PointsChip({ earned, total }: { earned: number; total: number }) {
@@ -711,9 +711,9 @@ function PointsChip({ earned, total }: { earned: number; total: number }) {
   }
   const complete = earned >= total
   // Two states, two colours. Both used to be teal, so "Done" and "+12 pts"
-  // looked like the same kind of label. Points still on offer are gold â€” the
+  // looked like the same kind of label. Points still on offer are gold — the
   // colour of doing something; finished is the status green.
-  //   gold-ink on gold-soft 4.83 Â· ok on ok-soft 5.18
+  //   gold-ink on gold-soft 4.83 · ok on ok-soft 5.18
   return (
     <span
       className={cn(
@@ -727,20 +727,20 @@ function PointsChip({ earned, total }: { earned: number; total: number }) {
 }
 
 /**
- * One step of the Career Profile form â€” a collapsible block.
+ * One step of the Career Profile form — a collapsible block.
  *
  * WHY THIS COLLAPSES NOW. Earlier revisions kept all nine sections expanded,
  * on the reasoning that collapsing hides fields the user still has to fill and
  * buries validation errors. That reasoning was wrong for this form: expanded,
  * the page renders roughly 750 lines of inputs at once, and the founder's
- * feedback â€” twice â€” was that it reads as complicated regardless of how good
+ * feedback — twice — was that it reads as complicated regardless of how good
  * the per-field guidance is. The volume itself was the problem.
  *
  * The compromise that keeps the original concern honest: collapsing hides the
  * INPUTS but never the STATE. Every closed row still shows its number, name,
  * one-line purpose, how many rows it contains, and exactly how many points are
  * still available in it. So the user can always see what is left to do across
- * the whole form â€” which is the thing that was actually at risk â€” while only
+ * the whole form — which is the thing that was actually at risk — while only
  * ever facing one block's fields at a time.
  *
  * Closed, the nine rows fit roughly a screen and a half: the entire job, legible
@@ -773,7 +773,7 @@ function CardSection({
   action?: React.ReactNode
   earned?: number
   total?: number
-  /** Complete / Needs attention / Missing / Optional â€” see sectionStatuses. */
+  /** Complete / Needs attention / Missing / Optional — see sectionStatuses. */
   status?: SectionStatus
   validationState?: 'attention' | 'resolved'
   validationMessage?: string
@@ -805,7 +805,7 @@ function CardSection({
           aria-controls={panelId}
           className="ui-panel-padding flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:p-5"
         >
-          {/* Step marker â€” a tick once the block is complete, so progress is
+          {/* Step marker — a tick once the block is complete, so progress is
               readable from the numbers column alone without reading any text. */}
           <span
             className={cn(
@@ -820,7 +820,7 @@ function CardSection({
             )}
             aria-hidden="true"
           >
-            {done ? 'âœ“' : step}
+            {done ? '✓' : step}
           </span>
 
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -828,7 +828,7 @@ function CardSection({
               <span
                 className={cn(
                   'type-card',
-                  // Open, the title is plain graphite â€” you are reading the
+                  // Open, the title is plain graphite — you are reading the
                   // block, not looking for it. Closed, it is its own colour so
                   // you can find it again.
                   open ? 'text-ink' : (accent?.text ?? 'text-ink'),
@@ -844,7 +844,7 @@ function CardSection({
               ) : null}
               {/* Phones: the status sits beside the title, so the helper
                   below gets the card's full width instead of a narrow column
-                  (2026-09-29 â€” helpers were wrapping to five short lines). */}
+                  (2026-09-29 — helpers were wrapping to five short lines). */}
               {status ? (
                 <span className="sm:hidden">
                   <StatusChip status={status} />
@@ -857,7 +857,7 @@ function CardSection({
                   // Never clipped. At one line every helper ended "Passport,
                   // visa and contact..."; at two, a measured 8 of 9 still did.
                   // A sentence that stops mid-word reads as unfinished, and
-                  // these are each one sentence â€” the card can afford it.
+                  // these are each one sentence — the card can afford it.
                   'type-caption leading-relaxed text-ink-muted'
                 )}
               >
@@ -881,7 +881,7 @@ function CardSection({
                 open && 'rotate-180'
               )}
             >
-              â–¾
+              ▾
             </span>
           </span>
         </button>
@@ -902,7 +902,7 @@ function CardSection({
  * Which scored readiness fields each form section is responsible for.
  *
  * This mapping is needed because the readiness groups and the form's blocks are
- * not 1:1 â€” the "Contact & target" group is split across two sections (targets
+ * not 1:1 — the "Contact & target" group is split across two sections (targets
  * live in Status & target, contact details in Identity), and the whole Visa
  * readiness group sits inside Identity & contact. Sections with no entry here
  * are genuinely unscored and render "Optional".
@@ -934,7 +934,7 @@ const SECTION_FIELDS: Record<string, readonly string[]> = {
 }
 
 /**
- * SECTION IDENTITY â€” one colour per block of this form.
+ * SECTION IDENTITY — one colour per block of this form.
  *
  * Founder request 2026-09-09: nine identical black headings made a long form
  * hard to navigate. A colour per block means you can tell where you are
@@ -943,14 +943,14 @@ const SECTION_FIELDS: Record<string, readonly string[]> = {
  * A DELIBERATE EXCEPTION to Blueprint's one-accent rule, and it holds only
  * because these mean exactly one thing: WHICH BLOCK THIS IS. Never an action,
  * never a status, never a value. `signal` stays the only colour that means
- * "do this" â€” which is why the title turns to `signal` when a block is open,
+ * "do this" — which is why the title turns to `signal` when a block is open,
  * and to its own hue when it is not.
  *
  * WHAT IS NOT COLOURED, on purpose: every field label, every value, every
  * helper line. Colouring what a person reads and types works against the
  * reading this is meant to help.
  *
- * Written as whole class strings rather than composed at runtime â€” Tailwind
+ * Written as whole class strings rather than composed at runtime — Tailwind
  * only emits classes it can see literally in the source, and a template
  * literal here would compile to nothing at all.
  */
@@ -979,7 +979,7 @@ const FORM_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
 ]
 
 // Both are the shared `.field` control (globals.css). They were hand-written
-// copies with a 1.64:1 edge â€” the "all boxes black and white" the founder saw.
+// copies with a 1.64:1 edge — the "all boxes black and white" the founder saw.
 const selectClass = 'field'
 const textareaClass = 'field'
 
@@ -1021,7 +1021,7 @@ function ProfileScreen() {
   const [reviewEditing, setReviewEditing] = useState(false)
   const searchParams = useSearchParams()
   // Deep-link intent from the dashboard nudge / CTA (?import=upload|paste) so the
-  // matching panel opens on arrival. Absent â†’ the import row shows just its buttons.
+  // matching panel opens on arrival. Absent → the import row shows just its buttons.
   const importParam = searchParams.get('import')
   const initialImportMode = importParam === 'upload' ? 'upload' : importParam === 'paste' ? 'paste' : 'idle'
   const requestedView = viewFromParams(searchParams)
@@ -1093,10 +1093,10 @@ function ProfileScreen() {
   const [submitting, setSubmitting] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   // Computed employment gaps from GET /api/profile (TASK-067). Read-only,
-  // display-only, never scored â€” see lib/employmentGaps.ts's header.
+  // display-only, never scored — see lib/employmentGaps.ts's header.
   const [employmentGaps, setEmploymentGaps] = useState<EmploymentGap[]>([])
   const [employmentGapsStatus, setEmploymentGapsStatus] = useState<'known'|'insufficient_precision'>('known')
-  // Claimed anonymous scan result (TASK-070) â€” one-time "welcome back" banner.
+  // Claimed anonymous scan result (TASK-070) — one-time "welcome back" banner.
   // null = never claimed / already dismissed.
   const [claimedScan, setClaimedScan] = useState<AtsScoreResult | null>(null)
   // The CV reader's "please check" list for the draft just loaded
@@ -1180,7 +1180,7 @@ function ProfileScreen() {
   useEffect(() => { refreshImportReview() }, [refreshImportReview])
   /**
    * An uploaded resume waiting for the user's decision (TASK-133). Non-null
-   * only when a draft arrived AND a real saved profile already exists â€”
+   * only when a draft arrived AND a real saved profile already exists —
    * nothing is written to the editor until they choose add or replace.
    */
   const [pendingDraft, setPendingDraft] = useState<{
@@ -1199,7 +1199,7 @@ function ProfileScreen() {
     if (didInit.current) return
     didInit.current = true
 
-    // CLAIMED_SCAN_RESULT_KEY â€” one-time "welcome back" handoff (TASK-070).
+    // CLAIMED_SCAN_RESULT_KEY — one-time "welcome back" handoff (TASK-070).
     // Reads and clears it here regardless of the draft branch below, so the
     // banner can show even if the companion profile-draft half of the handoff
     // is somehow absent. Same one-time contract as CAREER_PROFILE_DRAFT_KEY:
@@ -1213,7 +1213,7 @@ function ProfileScreen() {
           setClaimedScan(s as AtsScoreResult)
         }
       } catch {
-        /* corrupt payload â€” just show nothing, key is still cleared below */
+        /* corrupt payload — just show nothing, key is still cleared below */
       }
       reviewStorage()?.removeItem(CLAIMED_SCAN_RESULT_KEY)
     }
@@ -1224,7 +1224,7 @@ function ProfileScreen() {
       try {
         draft = JSON.parse(raw) as CareerProfileDraft
       } catch {
-        /* corrupt JSON â€” fall through to the plain GET below */
+        /* corrupt JSON — fall through to the plain GET below */
       }
 
       if (draft) {
@@ -1234,17 +1234,17 @@ function ProfileScreen() {
           const notes = JSON.parse(reviewStorage()?.getItem(CAREER_PROFILE_PARSE_NOTES_KEY) ?? '[]')
           if (Array.isArray(notes)) setParseNotes(notes as ParseWarning[])
         } catch {
-          /* no notes â€” nothing to show */
+          /* no notes — nothing to show */
         }
         reviewStorage()?.removeItem(CAREER_PROFILE_PARSE_NOTES_KEY)
 
         // ASK BEFORE WRITING (TASK-133). This used to load the draft alone and
-        // return â€” so a returning user who uploaded a newer CV had their saved
+        // return — so a returning user who uploaded a newer CV had their saved
         // profile silently replaced on the next save, losing everything a
         // resume cannot state (visa status, notice period, driving licence,
         // target role) plus anything they had typed by hand. Now: if there is
         // an existing profile, the user chooses. If there isn't, nothing has
-        // changed â€” first-time upload goes straight into the editor.
+        // changed — first-time upload goes straight into the editor.
         const capturedDraft = draft
         fetch('/api/profile', { cache: 'no-store' })
           .then((res) => { if (res.status === 404) return null; if (!res.ok) throw new Error('Profile lookup failed'); return res.json() })
@@ -1279,7 +1279,7 @@ function ProfileScreen() {
           })
           .catch(() => {
             // Could not check for an existing profile. Do NOT assume there is
-            // none â€” that assumption is exactly what causes the silent wipe.
+            // none — that assumption is exactly what causes the silent wipe.
             // Offering only the draft would be the dangerous default, so fail
             // toward the choice screen with replace unavailable.
             setEditor(fromDraft(capturedDraft))
@@ -1291,9 +1291,9 @@ function ProfileScreen() {
       }
     }
 
-    // No draft handoff â†’ load the saved profile (returning user) AND any CV
+    // No draft handoff → load the saved profile (returning user) AND any CV
     // reading still waiting for a decision (2026-09-11, migration 047). A 404
-    // profile means start-from-scratch with nothing saved â†’ empty editor.
+    // profile means start-from-scratch with nothing saved → empty editor.
     const pendingRequest: Promise<{ draft: CareerProfileDraft; report?: { warnings?: ParseWarning[]; review?: ImportReview } | null } | null> = fetch(
       '/api/profile/pending-draft',
       { cache: 'no-store' },
@@ -1359,7 +1359,7 @@ function ProfileScreen() {
    * Set by the load above and by the first explicitly confirmed save. Uses the same
    * test as the add-or-replace screen (hasSavedProfileContent), so the two can
    * never disagree about whether a profile exists. Declared after the load
-   * effect that sets it â€” safe, because an effect runs after render.
+   * effect that sets it — safe, because an effect runs after render.
    */
   const [hasSavedProfile, setHasSavedProfile] = useState(false)
   const manualRequested = manualEntry || searchParams.get('manual') === '1'
@@ -1384,12 +1384,12 @@ function ProfileScreen() {
    * This page has loaded the CV reading kept on the server (migration 047) and
    * is resolving it. The next successful save resolves it, so the server copy
    * is deleted then (see onSubmit); "Keep my profile as it is" deletes it
-   * straight away. Declared after the effect that sets it â€” safe, an effect
+   * straight away. Declared after the effect that sets it — safe, an effect
    * runs after render.
    */
   const resolvesPendingRef = useRef(false)
 
-  // Ingest a draft produced inline by the ResumeImport panel â€” the same decision
+  // Ingest a draft produced inline by the ResumeImport panel — the same decision
   // the mount effect makes for a sessionStorage handoff: against a profile that
   // already has content, go through the add-or-replace choice; otherwise load it
   // into the same editor without saving. Compared against the SAVED profile
@@ -1408,7 +1408,7 @@ function ProfileScreen() {
     setLoadError(null)
     // The ?import= deep link has done its job once a reading arrives. Left in
     // the URL, the import panel reopened in paste mode after the user chose
-    // Add or Replace â€” an empty box asking for another CV (seen live
+    // Add or Replace — an empty box asking for another CV (seen live
     // 2026-09-12) instead of folding to "Your profile is already created".
     // Keep the input/processing screen mounted through the saved-profile lookup.
     return fetch('/api/profile', { cache: 'no-store' })
@@ -1426,7 +1426,7 @@ function ProfileScreen() {
         setPendingDraft({ draft, existing: saved as CareerProfileFull })
       })
       .catch(() => {
-        // Could not confirm whether a saved profile exists. Do not assume none â€”
+        // Could not confirm whether a saved profile exists. Do not assume none —
         // that assumption is what silently wipes data. Show the draft in the
         // editor (replace unavailable), never auto-save over unknown state.
         setEditor(fromDraft(draft))
@@ -1497,7 +1497,7 @@ function ProfileScreen() {
   // section shut when another opens loses the user's place, and someone
   // cross-checking dates between two jobs has a legitimate reason to keep two
   // open at once.
-  // Populated only after the user actually tries to save â€” a field is never
+  // Populated only after the user actually tries to save — a field is never
   // shown as an error before they have had a chance to fill it.
   const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set())
   const [expandedWorkKey, setExpandedWorkKey] = useState<string | null>(null)
@@ -1505,7 +1505,7 @@ function ProfileScreen() {
    * One open record per non-employment list (2026-12-01).
    *
    * Education, certifications and custom entries used to render EVERY field of
-   * EVERY record at once â€” three qualifications meant twenty visible inputs. Each
+   * EVERY record at once — three qualifications meant twenty visible inputs. Each
    * list now opens one compact record at a time, the same interaction work
    * experience already used. One key per list, so opening a certificate does not
    * close the qualification being edited.
@@ -1516,7 +1516,7 @@ function ProfileScreen() {
   }, [])
   const didAutoOpen = useRef(false)
 
-  // On first load, open the first step that still has points available â€” the
+  // On first load, open the first step that still has points available — the
   // answer to "what do I actually have to do?" without the user hunting for it.
   // Runs once (didAutoOpen) so it never yanks a section shut or re-opens one
   // while the user is typing and their score changes underneath them.
@@ -1525,7 +1525,7 @@ function ProfileScreen() {
     didAutoOpen.current = true
     // A BRAND-NEW PROFILE OPENS NOTHING (2026-09-29, open item from the
     // three-steps pass). With every section empty, auto-opening section 1 put a
-    // long form above "Fill this in from your CV" â€” the fastest start by far.
+    // long form above "Fill this in from your CV" — the fastest start by far.
     // Once anything is filled in, the first incomplete step opens as before.
     const started = FORM_SECTIONS.some((s) => (sectionPoints[s.id]?.earned ?? 0) > 0)
     if (!started) return
@@ -1546,7 +1546,7 @@ function ProfileScreen() {
   // above, and Gulf Readiness is computed here.
   //
   // Same engine, field mapping and scenario reconstruction as the dashboard
-  // card â€” but fed from the EDITOR, so it moves as the user types, like the
+  // card — but fed from the EDITOR, so it moves as the user types, like the
   // ring. Highlights split the way the save splits them, so a saved profile
   // scores the same here and on the dashboard. Deferred: it reads every text
   // field, and a keystroke should never wait on it.
@@ -1607,8 +1607,8 @@ function ProfileScreen() {
 
   /**
    * WHICH PART OF THE PROFILE each Improve item belongs to (founder request
-   * 2026-09-11). Named with the section's own label and identity colour â€” the
-   * colour the section wears below â€” so an item and the place it is fixed read
+   * 2026-09-11). Named with the section's own label and identity colour — the
+   * colour the section wears below — so an item and the place it is fixed read
    * as the same thing.
    */
   const sectionOfField = useCallback(
@@ -1623,9 +1623,9 @@ function ProfileScreen() {
     () => readiness.missing.map((m) => ({ ...m, section: sectionTag(sectionOfField(m.field)) })),
     [readiness.missing, sectionTag, sectionOfField],
   )
-  // Gulf dimensions â†’ the section a user edits to raise them. The situation
+  // Gulf dimensions → the section a user edits to raise them. The situation
   // dimension (gulf_market_position) is never a recommendation, so it has none.
-  // resume_quality ("quantify achievements and add a targeted summary") â†’
+  // resume_quality ("quantify achievements and add a targeted summary") →
   // Professional summary.
   const gulfSectionFor = useCallback(
     (dimension: string, field?: string) => {
@@ -1647,12 +1647,12 @@ function ProfileScreen() {
   )
 
   /**
-   * An Improve item â†’ open its section and, for a single field, focus it. List
-   * fields (work experience, skills, â€¦) have no single input, so those scroll
+   * An Improve item → open its section and, for a single field, focus it. List
+   * fields (work experience, skills, …) have no single input, so those scroll
    * to their section.
    *
-   * The focus runs in an EFFECT â€” after React has committed the opened
-   * section â€” not in a requestAnimationFrame, which never fires in a tab that
+   * The focus runs in an EFFECT — after React has committed the opened
+   * section — not in a requestAnimationFrame, which never fires in a tab that
    * is not being painted. Found 2026-09-11: the section opened, the cursor
    * never arrived.
    *
@@ -1717,7 +1717,7 @@ function ProfileScreen() {
 
   // ---- Section status (2026-09-23) -------------------------------------------
   // Complete / Needs attention / Missing / Optional, from what is actually in
-  // each section â€” not only whether a scored field exists. "Needs attention"
+  // each section — not only whether a scored field exists. "Needs attention"
   // names the specific gap (a role without dates, a role with no activities,
   // a summary too short to write from), because those are what weaken every
   // CV built from this profile.
@@ -1735,7 +1735,7 @@ function ProfileScreen() {
           if (!filled(e.full_name) || !validProfilePhone(e.phone) || !validProfileEmail(e.email))
             return { status: 'missing', hint: 'Add your name, phone and email.' }
           if (!filled(e.current_location) || !filled(e.visa_status) || !filled(e.notice_period))
-            return { status: 'attention', hint: 'Add your location, visa status and notice period â€” Gulf recruiters ask first.' }
+            return { status: 'attention', hint: 'Add your location, visa status and notice period — Gulf recruiters ask first.' }
           return { status: 'complete', hint: 'Contact and availability are complete.' }
         }
         case 'sec_license':
@@ -1745,7 +1745,7 @@ function ProfileScreen() {
         case 'sec_summary': {
           const words = e.professional_summary.trim().split(/\s+/).filter(Boolean).length
           if (words === 0) return { status: 'missing', hint: 'Add a short summary of who you are professionally.' }
-          if (words < 25) return { status: 'attention', hint: 'Your summary is very short â€” 3 or 4 sentences works best.' }
+          if (words < 25) return { status: 'attention', hint: 'Your summary is very short — 3 or 4 sentences works best.' }
           return { status: 'complete', hint: 'Summary added.' }
         }
         case 'sec_work_experience': {
@@ -1756,7 +1756,7 @@ function ProfileScreen() {
           if (roles.some(w => !w.end_date && w.end_date_unconfirmed))
             return { status: 'attention', hint: 'Confirm whether your role is current or add its end date.' }
           if (roles.some((w) => !filled(w.description) && !filled(w.highlights)))
-            return { status: 'attention', hint: 'Add what you did in each job â€” resumes are written from these lines.' }
+            return { status: 'attention', hint: 'Add what you did in each job — resumes are written from these lines.' }
           return { status: 'complete', hint: `${roles.length} job${roles.length === 1 ? '' : 's'} with dates and activities.` }
         }
         case 'sec_education': {
@@ -1776,7 +1776,7 @@ function ProfileScreen() {
           const n = e.certifications.filter((x) => filled(x.name)).length
           if (n > 0) return { status: 'complete', hint: `${n} certification${n === 1 ? '' : 's'} listed.` }
           return (sectionPoints[id]?.total ?? 0) > 0
-            ? { status: 'missing', hint: 'Add certifications you hold â€” Gulf employers often ask for them by name.' }
+            ? { status: 'missing', hint: 'Add certifications you hold — Gulf employers often ask for them by name.' }
             : { status: 'optional', hint: 'Add certifications if you hold any.' }
         }
         case 'sec_additional':
@@ -1794,10 +1794,10 @@ function ProfileScreen() {
    * How many details genuinely need the candidate's confirmation.
    *
    * Deliberately counts CONFIRMABLE things, not every imperfection:
-   *   Â· a date the extraction could not date-precision (unconfirmed precision)
-   *   Â· a job whose current/ended status the user has not confirmed
-   *   Â· the "please check" notes the reader produced for this import
-   * It does NOT count empty optional sections â€” an absent certificate is not an
+   *   · a date the extraction could not date-precision (unconfirmed precision)
+   *   · a job whose current/ended status the user has not confirmed
+   *   · the "please check" notes the reader produced for this import
+   * It does NOT count empty optional sections — an absent certificate is not an
    * error, and the founder's rule is that optional information must not block or
    * alarm. Same signal the review workspace already uses, surfaced earlier so the
    * at-a-glance header can show it.
@@ -1819,7 +1819,7 @@ function ProfileScreen() {
    * COUNTED, NEVER ESTIMATED: each number is the length of the rows the candidate
    * actually has, filtered the same way sectionStatuses filters them, so a card can
    * never claim more records than the editor shows. Reuses FORM_SECTIONS order and
-   * sectionStatuses status/hint â€” this adds no second source of truth.
+   * sectionStatuses status/hint — this adds no second source of truth.
    */
   const workspaceSections = useMemo<WorkspaceSection[]>(() => {
     if (!editor) return []
@@ -1858,7 +1858,7 @@ function ProfileScreen() {
     // A brand-new user's blank form is the baseline too (2026-09-25): it used
     // to have none, so an untouched empty profile said "You have unsaved
     // changes" before anything was typed.
-    // Only a genuinely EMPTY form â€” an unsaved CV reading must still read as unsaved.
+    // Only a genuinely EMPTY form — an unsaved CV reading must still read as unsaved.
     const blankForm = !hasSavedProfile && currentBody === JSON.stringify(buildPutBody(emptyEditor()))
     if (savedBaseline === null && loaded && (hasSavedProfile || blankForm) && !pendingDraft && !reviewingImport && currentBody) {
       setSavedBaseline(currentBody)
@@ -1988,7 +1988,7 @@ function ProfileScreen() {
     [pointsFor, openSections, toggleSection, statusOf, reviewingImport, editor, importReview]
   )
 
-  // "N of M key sections done" â€” ONE count for every screen that shows it (the
+  // "N of M key sections done" — ONE count for every screen that shows it (the
   // overview card, the completeness screen, the full profile): sections that
   // are Complete, out of every section not merely Optional. It used to be a
   // points count here and a status count in the overview, which could disagree.
@@ -2053,7 +2053,7 @@ function ProfileScreen() {
   const categoryCopy = CATEGORY_COPY[readiness.category]
   const itemsLeft = readiness.missing.length
 
-  // "Finish these to reach 100" â†’ scroll/focus the inline field (never a route).
+  // "Finish these to reach 100" → scroll/focus the inline field (never a route).
   const setField = useCallback((patch: Partial<EditorData>) => {
     setEditor((e) => (e ? { ...e, ...patch } : e))
     setSaveError(null)
@@ -2063,8 +2063,8 @@ function ProfileScreen() {
   // Named rather than inline so the same handler backs both the header button
   // and the "Add another" button under each list. Senior candidates routinely
   // have five or more roles and several qualifications, so adding the next one
-  // has to be obvious from where the user actually is â€” the bottom of the list
-  // they just finished â€” not only from a control in the section header.
+  // has to be obvious from where the user actually is — the bottom of the list
+  // they just finished — not only from a control in the section header.
   const addWork = useCallback(() => {
     const key = uid()
     setExpandedWorkKey(key)
@@ -2117,7 +2117,7 @@ function ProfileScreen() {
 
 
 
-  // Phone/WhatsApp write back as one joined string â€” see the phoneParts note above.
+  // Phone/WhatsApp write back as one joined string — see the phoneParts note above.
   const setPhone = useCallback(
     (dial: string, number: string) => setEditor(current => {
       if (!current) return current
@@ -2151,7 +2151,7 @@ function ProfileScreen() {
       if (missing.length > 0) {
         // Mark the fields, open the sections holding them, and scroll to the
         // first one. Naming them in a sentence is not enough on a nine-section
-        // form â€” the user still has to hunt.
+        // form — the user still has to hunt.
         setInvalidFields(new Set(missing.map((m) => String(m.key))))
         setSaveError(
           missing.length === 1
@@ -2175,7 +2175,7 @@ function ProfileScreen() {
         })
         // The fields are on the full-profile screen; a save from the overview
         // or the settings screen goes there first. The focus effect handles
-        // PhoneField's `_number` id â€” a missing phone once scrolled to nothing
+        // PhoneField's `_number` id — a missing phone once scrolled to nothing
         // (seen live 2026-09-12 on "Replace" with a CV that has no phone).
         const firstSection = sectionOfField(String(missing[0].key)) ?? [...owning][0]
         if (isReviewRoute) setReviewEditing(true)
@@ -2251,10 +2251,10 @@ function ProfileScreen() {
           setSubmitting(false)
           return
         }
-        // â€¦and if this save carried a CV reading kept on the server (migration
+        // …and if this save carried a CV reading kept on the server (migration
         // 047), that reading is now resolved: clear the copy so it is not
         // offered again. Awaited, so it is gone before any navigation. If the
-        // delete fails the reading is simply offered once more â€” never lost.
+        // delete fails the reading is simply offered once more — never lost.
         if (resolvesPendingRef.current) {
           resolvesPendingRef.current = false
           const cleanup = await fetch('/api/profile/pending-draft', { method: 'DELETE' }).catch(() => null)
@@ -2349,7 +2349,7 @@ function ProfileScreen() {
   if (!isReviewRoute && (reviewingImport || pendingDraft)) return <main className={MAIN_CLASS}><PageSkeleton label="Opening Resume Review" /></main>
 
   // The upload decision comes BEFORE the editor exists, so nothing can be
-  // saved â€” accidentally or otherwise â€” until the user has chosen.
+  // saved — accidentally or otherwise — until the user has chosen.
   if (pendingDraft) {
     const merged = mergeDraftIntoProfile(pendingDraft.existing, pendingDraft.draft)
     const mergedEditor = {...fromFull(merged.profile), work_experience: fromFull(merged.profile).work_experience.map(job => job.id ? job : {...job,end_date_unconfirmed:!job.end_date && !activeReview.currentRoles?.includes(currentRoleFingerprint(job))})}
@@ -2410,7 +2410,7 @@ function ProfileScreen() {
           </span>
         </button>
 
-        <details className="mt-4"><summary className="min-h-11 cursor-pointer type-helper">Advanced â€” replace entire profile</summary>
+        <details className="mt-4"><summary className="min-h-11 cursor-pointer type-helper">Advanced — replace entire profile</summary>
         <button
           type="button"
           disabled={submitting}
@@ -2436,13 +2436,13 @@ function ProfileScreen() {
                 </strong>
               ) : null}
               {lostEntries > 0 && losses.fields.length > 0 ? ', and clears ' : null}
-              {losses.fields.length > 0 ? <strong>{losses.fields.join(', ')}</strong> : null} â€” a resume
+              {losses.fields.length > 0 ? <strong>{losses.fields.join(', ')}</strong> : null} — a resume
               does not contain {losses.fields.length > 0 ? 'those' : 'them'}.
             </span>
           ) : null}
           {replaceMissing.length > 0 ? (
             <span className="mt-2 block type-caption leading-relaxed text-ink-soft">
-              This resume has no <strong className="text-ink">{replaceMissing.join(', ')}</strong> â€” you&apos;ll
+              This resume has no <strong className="text-ink">{replaceMissing.join(', ')}</strong> — you&apos;ll
               add {replaceMissing.length === 1 ? 'it' : 'them'} before the new profile is saved.
             </span>
           ) : null}
@@ -2463,7 +2463,7 @@ function ProfileScreen() {
           </span>
         </button>
 
-        {submitting ? <p role="status" className="mt-3 type-helper text-ink-soft">Discarding this resume readingâ€¦</p> : null}
+        {submitting ? <p role="status" className="mt-3 type-helper text-ink-soft">Discarding this resume reading…</p> : null}
         {saveError ? <p role="alert" className="mt-3 type-helper text-alert">{saveError}</p> : null}
 
         {/* Was "Nothing is saved either way until you press Save on the next
@@ -2535,8 +2535,8 @@ function ProfileScreen() {
     } else void onSubmit('stay')
   }
   const saveBar = importProcessing ? null : <div data-profile-save-bar className="profile-save-bar page-gutter sticky bottom-[76px] z-20 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-white/95 py-3 backdrop-blur md:bottom-0">
-    <p role="status" aria-live="polite" className={cn('type-helper', saveError ? 'text-alert' : 'text-ink-muted')}>{saveError ?? (submitting ? 'Savingâ€¦' : isDirty ? 'You have unsaved changes' : !hasSavedProfile ? 'Not saved yet' : 'All changes saved')}</p>
-    <div className="flex gap-2"><Button variant="secondary" size="sm" disabled={submitting} onClick={cancelEditing}>Cancel</Button><Button size="sm" busy={submitting} busyLabel="Savingâ€¦" disabled={!!loadError || (reviewingImport && !importConfirmed)} onClick={() => saveChanges()}>Save changes</Button></div>
+    <p role="status" aria-live="polite" className={cn('type-helper', saveError ? 'text-alert' : 'text-ink-muted')}>{saveError ?? (submitting ? 'Saving…' : isDirty ? 'You have unsaved changes' : !hasSavedProfile ? 'Not saved yet' : 'All changes saved')}</p>
+    <div className="flex gap-2"><Button variant="secondary" size="sm" disabled={submitting} onClick={cancelEditing}>Cancel</Button><Button size="sm" busy={submitting} busyLabel="Saving…" disabled={!!loadError || (reviewingImport && !importConfirmed)} onClick={() => saveChanges()}>Save changes</Button></div>
   </div>
   const parseNotesBlock = importReview ? null : (
     <ParseNotes
@@ -2561,10 +2561,10 @@ function ProfileScreen() {
       <header className="mb-5">
         <p className="type-helper font-semibold text-teal">Career Profile</p>
         <h1 className="mt-1 type-title text-ink">{importProcessing ? 'Preparing your review' : hasSavedProfile ? 'Update from your resume' : 'Start with your experience'}</h1>
-        <p className="mt-2 type-body text-ink-soft">{importProcessing ? 'Your saved profile changes only after you review and confirm.' : 'Choose how to add your details. Youâ€™ll review them before saving.'}</p>
+        <p className="mt-2 type-body text-ink-soft">{importProcessing ? 'Your saved profile changes only after you review and confirm.' : 'Choose how to add your details. You’ll review them before saving.'}</p>
       </header>
       <ol aria-label="Career Profile stages" className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {['Add information', 'AI extraction', 'Review and edit', 'Confirm and save'].map((label, index) => <li key={label} aria-current={index === (importProcessing ? 1 : 0) ? 'step' : undefined} className={cn('flex min-w-0 flex-col gap-1 border-t-2 pt-2 type-caption', index < (importProcessing ? 1 : 0) ? 'border-ok text-ok' : index === (importProcessing ? 1 : 0) ? 'border-teal font-semibold text-teal' : 'border-line text-ink-muted')}><span aria-hidden="true">{index < (importProcessing ? 1 : 0) ? 'âœ“' : index + 1}</span>{label}</li>)}
+        {['Add information', 'AI extraction', 'Review and edit', 'Confirm and save'].map((label, index) => <li key={label} aria-current={index === (importProcessing ? 1 : 0) ? 'step' : undefined} className={cn('flex min-w-0 flex-col gap-1 border-t-2 pt-2 type-caption', index < (importProcessing ? 1 : 0) ? 'border-ok text-ok' : index === (importProcessing ? 1 : 0) ? 'border-teal font-semibold text-teal' : 'border-line text-ink-muted')}><span aria-hidden="true">{index < (importProcessing ? 1 : 0) ? '✓' : index + 1}</span>{label}</li>)}
       </ol>
       {loadErrorBlock}
       <ResumeImport initialMode={initialImportMode} collapsible={false} onDraft={ingestDraft} onSourceReady={retainReviewSource} onFillManually={enterManual} onProcessingChange={observeImportProcessing} />
@@ -2633,7 +2633,7 @@ function ProfileScreen() {
     /* The at-a-glance workspace (2026-12-01). Replaces a plain identity block with
        a compact header plus one card per section, so the founder's ten-second test
        passes: what we extracted, what needs confirming, and where to edit.
-       Unlike the old block, the cards are NOT gated on `hasSavedProfile` â€” a first
+       Unlike the old block, the cards are NOT gated on `hasSavedProfile` — a first
        import must be able to see its own shape before anything is saved. */
     return <main data-ui-service="profile" className="studio-page studio-profile-summary profile-overview-page">
       {loadErrorBlock}
@@ -2652,7 +2652,7 @@ function ProfileScreen() {
         <summary className="min-h-11 cursor-pointer px-4 py-3 type-label font-semibold text-ink">Profile photo</summary>
         <div className="px-4 pb-4">
           {/* The picker owns crop, zoom and validation. It uploads nothing on its
-              own â€” the existing "Save changes" action does, exactly as before. */}
+              own — the existing "Save changes" action does, exactly as before. */}
           <ProfilePhotoPicker photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} disabled={submitting || !hasSavedProfile} onSelect={setPhotoChange} />
         </div>
       </details>
@@ -2689,8 +2689,8 @@ function ProfileScreen() {
     <h2 id="v4-merge-title" className="type-section text-ink">Your saved profile stays in control</h2>
     <fieldset className="mt-3 flex flex-wrap gap-3"><legend className="sr-only">Import mode</legend><label className="min-h-11 flex items-center gap-2"><input type="radio" name="v4-import-mode" checked={mergeMode==='add'} onChange={()=>changeMergeMode('add')} />Add new information</label><label className="min-h-11 flex items-center gap-2"><input type="radio" name="v4-import-mode" checked={mergeMode==='updates'} onChange={()=>changeMergeMode('updates')} />Review proposed updates</label></fieldset>
     <p className="type-helper text-ink-soft">Add keeps saved values and adds new entries. Returning to Add clears selected overwrites; other inline edits remain.</p>
-    {proposedUpdates.updates.length ? <details className="mt-3"><summary className="min-h-11 cursor-pointer type-label">{proposedUpdates.updates.length} proposed updates â€” keep saved by default</summary>{proposedUpdates.updates.map(update=><div key={update.id} className="mt-3 border-t border-line pt-3"><h3 className="type-label">{update.label}</h3><p className="type-helper">Saved: {Object.entries(update.before).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' Â· '):String(value??'Not supplied')).join(' Â· ')}</p><p className="type-helper">From resume: {Object.entries(update.after).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' Â· '):String(value??'Not supplied')).join(' Â· ')}</p><label className="min-h-11 flex items-center gap-2"><input type="checkbox" checked={mergeChoices.includes(update.id)} disabled={mergeMode!=='updates'} onChange={event=>chooseUpdate(update,event.target.checked)} />Use resume value for {update.label}</label></div>)}</details> : null}
-    {proposedUpdates.additions.ambiguousWork.map(row=><div key={row.incomingIndex} className="mt-3 rounded-lg border border-line p-3"><h3 className="type-label">Possible repeated role: {String(row.incoming.role??'Role')} â€” {String(row.incoming.company??'Employer')}</h3><p className="type-helper">The dates do not establish whether this is a separate tenure. Your saved role has been kept. Choose what to do with this incoming entry.</p><pre className="mt-2 whitespace-pre-wrap break-words type-helper">{JSON.stringify(row.incoming,null,2)}</pre><div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={ambiguousChoices[row.incomingIndex]==='add'} onClick={()=>{setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'keep'}))}}>Keep saved role</Button><Button variant="secondary" size="sm" disabled={Boolean(ambiguousChoices[row.incomingIndex])} onClick={()=>{setEditor(previous=>previous&&({...previous,work_experience:[...previous.work_experience,ws({...row.incoming,id:undefined})]}));setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'add'}))}}>Add as separate role</Button></div>{ambiguousChoices[row.incomingIndex] ? <p role="status" className="type-helper">{ambiguousChoices[row.incomingIndex]==='add'?'Added as a separate unsaved role.':'Saved role kept; incoming entry not added.'}</p>:null}</div>)}
+    {proposedUpdates.updates.length ? <details className="mt-3"><summary className="min-h-11 cursor-pointer type-label">{proposedUpdates.updates.length} proposed updates — keep saved by default</summary>{proposedUpdates.updates.map(update=><div key={update.id} className="mt-3 border-t border-line pt-3"><h3 className="type-label">{update.label}</h3><p className="type-helper">Saved: {Object.entries(update.before).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><p className="type-helper">From resume: {Object.entries(update.after).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><label className="min-h-11 flex items-center gap-2"><input type="checkbox" checked={mergeChoices.includes(update.id)} disabled={mergeMode!=='updates'} onChange={event=>chooseUpdate(update,event.target.checked)} />Use resume value for {update.label}</label></div>)}</details> : null}
+    {proposedUpdates.additions.ambiguousWork.map(row=><div key={row.incomingIndex} className="mt-3 rounded-lg border border-line p-3"><h3 className="type-label">Possible repeated role: {String(row.incoming.role??'Role')} — {String(row.incoming.company??'Employer')}</h3><p className="type-helper">The dates do not establish whether this is a separate tenure. Your saved role has been kept. Choose what to do with this incoming entry.</p><pre className="mt-2 whitespace-pre-wrap break-words type-helper">{JSON.stringify(row.incoming,null,2)}</pre><div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={ambiguousChoices[row.incomingIndex]==='add'} onClick={()=>{setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'keep'}))}}>Keep saved role</Button><Button variant="secondary" size="sm" disabled={Boolean(ambiguousChoices[row.incomingIndex])} onClick={()=>{setEditor(previous=>previous&&({...previous,work_experience:[...previous.work_experience,ws({...row.incoming,id:undefined})]}));setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'add'}))}}>Add as separate role</Button></div>{ambiguousChoices[row.incomingIndex] ? <p role="status" className="type-helper">{ambiguousChoices[row.incomingIndex]==='add'?'Added as a separate unsaved role.':'Saved role kept; incoming entry not added.'}</p>:null}</div>)}
   </section> : null
 
   const rowActions = (table: 'work_experience' | 'education' | 'skills' | 'certifications', key: string, name: string, index: number) => <RowActions name={name} index={index} count={editor[table].length} onMove={direction => {
@@ -2724,7 +2724,7 @@ function ProfileScreen() {
         {!reviewingImport ? <>
         <p className="studio-full-editor-intro px-1 pb-1 type-helper leading-relaxed text-ink-muted">
           {doneCount === keyCount ? (
-            <>All {keyCount} key sections are complete â€” review anything below.</>
+            <>All {keyCount} key sections are complete — review anything below.</>
           ) : (
             <>
               <span className="font-semibold text-ink">
@@ -2746,21 +2746,21 @@ function ProfileScreen() {
         </nav></details>
 
         </> : null}
-        {!reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo â€” optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
+        {!reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo — optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
 
-        {/* IDENTITY & CONTACT â€” the card header opens Profile settings, the
+        {/* IDENTITY & CONTACT — the card header opens Profile settings, the
             per-field "what appears on your CV" screen (was /profile/visibility). */}
         <CardSection
           {...sectionProps('sec_identity')} validationState={guidedState('sec_identity')} validationMessage={guidedMessage('sec_identity')}
           title="Personal & Contact Details"
-          helper={reviewingImport ? "Name, contact details and personal facts. Edit only what you know." : "Passport, visa and contact details are private to your account, and our teamâ€™s access is logged. You choose what appears on your resume."}
+          helper={reviewingImport ? "Name, contact details and personal facts. Edit only what you know." : "Passport, visa and contact details are private to your account, and our team’s access is logged. You choose what appears on your resume."}
           action={
             <button
               type="button"
               onClick={() => { const panel = document.getElementById('profile-visibility') as HTMLDetailsElement | null; if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }}
               className="-mx-1 inline-flex min-h-11 items-center px-1 type-helper font-semibold text-teal underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
             >
-              What appears on your resume â†’
+              What appears on your resume →
             </button>
           }
         >
@@ -2788,12 +2788,12 @@ function ProfileScreen() {
               onNumberChange={(v) => setPhone(phoneParts.dial, v)}
             />
             <div className="space-y-2">
-              <p id="whatsapp-choice-label" className="field-label">WhatsApp Â· optional</p>
+              <p id="whatsapp-choice-label" className="field-label">WhatsApp · optional</p>
               <p className="field-hint">{editor.whatsapp ? editor.whatsapp.replace(/\D/g, '') === editor.phone.replace(/\D/g, '') ? 'Same as your phone number' : editor.whatsapp : 'No WhatsApp number recorded'}</p>
               <div className="ui-choice-group" role="group" aria-labelledby="whatsapp-choice-label">
                 <button type="button" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} ui-choice-button`} aria-pressed={!editWhatsapp && Boolean(editor.whatsapp) && editor.whatsapp.replace(/\D/g, '') === editor.phone.replace(/\D/g, '')} disabled={!editor.phone.trim()} onClick={() => { setField({ whatsapp: editor.phone }); setEditWhatsapp(false); setWhatsappCleared(false) }}>Same as phone</button>
                 <button type="button" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} ui-choice-button`} aria-pressed={editWhatsapp || Boolean(editor.whatsapp) && editor.whatsapp.replace(/\D/g, '') !== editor.phone.replace(/\D/g, '')} onClick={() => { setEditWhatsapp(true); setWhatsappCleared(false) }}>Different number</button>
-                <button type="button" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} ui-choice-button`} aria-pressed={whatsappCleared && !editWhatsapp && !editor.whatsapp} onClick={() => { setField({ whatsapp: '' }); setEditWhatsapp(false); setWhatsappCleared(true) }}>I donâ€™t use WhatsApp</button>
+                <button type="button" className={`${buttonVariants({ variant: 'secondary', size: 'sm' })} ui-choice-button`} aria-pressed={whatsappCleared && !editWhatsapp && !editor.whatsapp} onClick={() => { setField({ whatsapp: '' }); setEditWhatsapp(false); setWhatsappCleared(true) }}>I don’t use WhatsApp</button>
               </div>
               {editWhatsapp ? <>
                 <PhoneField
@@ -2835,7 +2835,7 @@ function ProfileScreen() {
               <TextField
                 id="f_professional_headline"
                 label="Professional headline"
-                placeholder="e.g. Senior Mechanical Engineer Â· Project Delivery"
+                placeholder="e.g. Senior Mechanical Engineer · Project Delivery"
                 maxLength={200}
                 helper="Appears beneath your name. Use your own professional title; your application target and employment titles stay separate."
                 value={headlineValue}
@@ -2927,7 +2927,7 @@ function ProfileScreen() {
                 value={editor.visa_transferable === null ? '' : editor.visa_transferable ? 'yes' : 'no'}
                 onChange={(e) => setField({ visa_transferable: e.target.value === '' ? null : e.target.value === 'yes' })}
               >
-                <option value="">Not answered â€” not shown on my resume</option>
+                <option value="">Not answered — not shown on my resume</option>
                 <option value="yes">Yes, it can be transferred</option>
                 <option value="no">No</option>
               </select>
@@ -2940,7 +2940,7 @@ function ProfileScreen() {
             <div className="mt-2 flex flex-col gap-0.5 sm:col-span-2">
               <p className="type-helper font-semibold text-ink">Gulf paperwork</p>
               <p className="type-helper leading-snug text-ink-soft">
-                Optional and private â€” never shown on your resume. Your Gulf Readiness uses it to tell you what is left before an employer can hire you.
+                Optional and private — never shown on your resume. Your Gulf Readiness uses it to tell you what is left before an employer can hire you.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -2973,7 +2973,7 @@ function ProfileScreen() {
                 <option value="not_started">Not started</option>
                 <option value="not_needed">Not needed for my job</option>
               </select>
-              <p className="type-helper leading-snug text-ink-muted">For regulated jobs â€” nurses, doctors, pharmacists (DHA, DOH, SCFHSâ€¦), engineers in Saudi (SCE).</p>
+              <p className="type-helper leading-snug text-ink-muted">For regulated jobs — nurses, doctors, pharmacists (DHA, DOH, SCFHS…), engineers in Saudi (SCE).</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <FieldLabel htmlFor="f_saudi_verification">Saudi professional verification</FieldLabel>
@@ -3006,14 +3006,14 @@ function ProfileScreen() {
                 <option value="fluent">Fluent</option>
                 <option value="native">Native</option>
               </select>
-              <p className="type-helper leading-snug text-ink-muted">A plus for many Gulf roles â€” basic counts too.</p>
+              <p className="type-helper leading-snug text-ink-muted">A plus for many Gulf roles — basic counts too.</p>
             </div>
             {editor.photo_url ? (
               <div className="sm:col-span-2">
                 <ConfirmToggle
                   id="f_photo_checklist_confirmed"
                   label="My photo is professional"
-                  hint={`${PHOTO_CHECKLIST.join(' Â· ')}. Most Gulf employers expect a professional photo on the resume.`}
+                  hint={`${PHOTO_CHECKLIST.join(' · ')}. Most Gulf employers expect a professional photo on the resume.`}
                   checked={editor.photo_checklist_confirmed}
                   onChange={(v) => setField({ photo_checklist_confirmed: v })}
                 />
@@ -3024,12 +3024,12 @@ function ProfileScreen() {
           </div>
         </CardSection>
 
-        {/* DRIVING LICENSE â€” TASK-068. Grouped with the Passport/Visa fields
+        {/* DRIVING LICENSE — TASK-068. Grouped with the Passport/Visa fields
             (the same identity-and-relocation grouping). has_driving_license is
             a genuine tri-state: null = not answered, true = yes, false = explicit
             no. The select must NOT default the unanswered state to a coerced
-            "no" (docs/GCC_READINESS_JOB_MATCH.md Â§5). Readiness/Match input only
-            â€” deliberately no field_visibility toggle (TASK-067 scope decision). */}
+            "no" (docs/GCC_READINESS_JOB_MATCH.md §5). Readiness/Match input only
+            — deliberately no field_visibility toggle (TASK-067 scope decision). */}
         <CardSection
           {...sectionProps('sec_license')} validationState={guidedState('sec_license')} validationMessage={guidedMessage('sec_license')}
           title="Professional Licences & Approvals"
@@ -3080,11 +3080,11 @@ function ProfileScreen() {
           ) : null}
         </CardSection>
 
-        {/* PROFESSIONAL SUMMARY â€” the user's OWN summary, source of the diff */}
+        {/* PROFESSIONAL SUMMARY — the user's OWN summary, source of the diff */}
         <CardSection
           {...sectionProps('sec_summary')} validationState={guidedState('sec_summary')} validationMessage={guidedMessage('sec_summary')}
           title="Professional Summary / Career Objective"
-          helper="The first thing a recruiter reads. Two or three sentences â€” the optimizer reframes it per job, never changing your facts."
+          helper="The first thing a recruiter reads. Two or three sentences — the optimizer reframes it per job, never changing your facts."
         >
           <textarea
             id="f_professional_summary"
@@ -3095,7 +3095,7 @@ function ProfileScreen() {
             placeholder="A short summary of who you are and what you bring."
           />
           <p className="field-hint">
-            This stays yours â€” the AI never writes into it. When you build a resume for a job, you see
+            This stays yours — the AI never writes into it. When you build a resume for a job, you see
             your words and the new ones side by side.
           </p>
         </CardSection>
@@ -3126,7 +3126,7 @@ function ProfileScreen() {
                   {rowActions('work_experience', w.key, w.role || w.company || `Role ${i + 1}`, i)}
                 </div>
                 <Input id={`f_work_role_${w.key}`} tone="light" label="Role" placeholder="e.g. Senior Instrument Engineer" value={w.role} onChange={(e) => setEditor((s) => s && ({ ...s, work_experience: updateList(s.work_experience, w.key, { role: e.target.value }) }))} />
-                <Input id={`f_work_experience_${w.key}_company`} tone="light" label="Employer / your business" placeholder="e.g. Bechtel Â· use Self-employed if applicable" value={w.company} onChange={(e) => setEditor((s) => s && ({ ...s, work_experience: updateList(s.work_experience, w.key, { company: e.target.value }) }))} />
+                <Input id={`f_work_experience_${w.key}_company`} tone="light" label="Employer / your business" placeholder="e.g. Bechtel · use Self-employed if applicable" value={w.company} onChange={(e) => setEditor((s) => s && ({ ...s, work_experience: updateList(s.work_experience, w.key, { company: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <PrecisionDateField id={`f_work_start_${w.key}`} label="Start" value={w.start_date} precision={w.start_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, work_experience: updateList(s.work_experience, w.key, { start_date: value, start_date_precision: precision }) }))} />
                   <PrecisionDateField id={`f_work_end_${w.key}`} label="End" helper="If the end date is unknown, keep it blank. Confirm a current role separately." value={w.end_date} precision={w.end_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, work_experience: updateList(s.work_experience, w.key, { end_date: value, end_date_precision: precision, end_date_unconfirmed: !value }) }))} />
@@ -3189,8 +3189,8 @@ function ProfileScreen() {
           </div>
         </CardSection>
 
-        {/* EMPLOYMENT GAPS â€” read-only display from GET /api/profile's
-            `employment_gaps` (TASK-067). Informational only â€” no score, no
+        {/* EMPLOYMENT GAPS — read-only display from GET /api/profile's
+            `employment_gaps` (TASK-067). Informational only — no score, no
             penalty, no red/green indicator; see lib/employmentGaps.ts's header.
             An empty array renders nothing (silence is correct here, not a
             manufactured "no gaps!"). */}
@@ -3213,7 +3213,7 @@ function ProfileScreen() {
         <CardSection
           {...sectionProps('sec_education')} validationState={guidedState('sec_education')} validationMessage={guidedMessage('sec_education')}
           title="Education & Qualifications"
-          helper="Include the awarding institution â€” employers often verify it."
+          helper="Include the awarding institution — employers often verify it."
           badge={editor.education.length ? `${editor.education.length} found` : undefined}
           action={
               <button
@@ -3244,7 +3244,7 @@ function ProfileScreen() {
               >
                 <Input id={`f_education_${x.key}_degree`} tone="light" label="Degree" placeholder="e.g. B.Tech" value={x.degree} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { degree: e.target.value }) }))} />
                 <Input id={`f_education_${x.key}_institution`} tone="light" label="Institution" placeholder="e.g. UPTU" value={x.institution} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { institution: e.target.value }) }))} />
-                <Input tone="light" label="Field of study / study status" placeholder="e.g. Electronics Â· Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
+                <Input tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <Input id={`f_education_${x.key}_start_year`} tone="light" label="Start year" inputMode="numeric" placeholder="2005" value={x.start_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: e.target.value }) }))} />
                   <Input id={`f_education_${x.key}_end_year`} tone="light" label="End year" inputMode="numeric" placeholder="2009" value={x.end_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: e.target.value }) }))} />
@@ -3325,7 +3325,7 @@ function ProfileScreen() {
                 actions={rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
               >
                 <Input id={`f_certifications_${c.key}_name`} tone="light" label="Name" placeholder="e.g. Functional Safety (IEC 61511)" value={c.name} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { name: e.target.value }) }))} />
-                <Input tone="light" label="Issuer" placeholder="e.g. TÃœV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
+                <Input tone="light" label="Issuer" placeholder="e.g. TÜV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <PrecisionDateField id={`f_cert_issue_${c.key}`} label="Issued" value={c.issue_date} precision={c.issue_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issue_date: value, issue_date_precision: precision }) }))} />
                   <PrecisionDateField id={`f_cert_expiry_${c.key}`} label="Expires" value={c.expiry_date} precision={c.expiry_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { expiry_date: value, expiry_date_precision: precision }) }))} />
@@ -3354,12 +3354,12 @@ function ProfileScreen() {
           <div className="grid gap-4">
             <Input tone="light"
               id="f_target_job_title"
-              label="Job Title Youâ€™re Applying For"
+              label="Job Title You’re Applying For"
               placeholder="e.g. Senior Piping Engineer"
               hint="The role you want next. Every resume you build is aimed at it."
               value={editor.target_job_title}
               onChange={(e) => setField({ target_job_title: e.target.value })}
-              error={invalidFields.has('target_job_title') && requiredMissing(editor).some(item => item.key === 'target_job_title') ? 'Job Title Youâ€™re Applying For is required.' : undefined}
+              error={invalidFields.has('target_job_title') && requiredMissing(editor).some(item => item.key === 'target_job_title') ? 'Job Title You’re Applying For is required.' : undefined}
             />
             <Input tone="light"
               id="f_target_industry"
@@ -3421,7 +3421,7 @@ function ProfileScreen() {
         </CardSection>
       </div>
 
-      {reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo â€” optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
+      {reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo — optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
       <details id="profile-visibility" className="mx-3 my-4 rounded-card border border-line bg-white sm:mx-5" open={searchParams.get('view') === 'settings'}><summary className="min-h-11 cursor-pointer p-4 type-label font-semibold text-ink">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
       </fieldset>
       {!reviewingImport ? saveBar : null}
@@ -3457,14 +3457,30 @@ function ProfileScreen() {
     { key: 'additional', label: 'Other sections', count: editor.additional_information.filter((a) => (a.value ?? '').trim()).length, unit: 'entry', unitPlural: 'entries', needsCheck: statusOf('sec_additional') === 'attention' },
     { key: 'projects', label: 'Projects', count: 0, unit: 'project' },
   ]
-  const extractionSummary = manualEntry && !importReview ? undefined : (
+  /**
+   * Only on a FIRST-TIME extraction review.
+   *
+   * Two paths are deliberately excluded:
+   *
+   *  - manual entry: nothing was extracted, so "your CV has been read" would be
+   *    a lie.
+   *  - an additional import (importReview set): that path already shows "Your
+   *    saved profile stays in control" with the Add / Review-proposed-updates
+   *    choice and its own per-field confirmation. Rendering a second summary
+   *    above it duplicated the counts AND, verified by test, broke the
+   *    import-mode interaction — verify-v4-profile-ui.mjs failed at the
+   *    "Review proposed updates" step until the summary was confined to the
+   *    first-time path. One summary per screen, on the screen that needs it.
+   */
+  const showExtractionSummary = !manualEntry && !importReview
+  const extractionSummary = showExtractionSummary ? (
     <ExtractionSummary
       counts={extractionCounts}
       needsReview={unresolved}
       onReview={focusInvalid}
       onEdit={() => { const first = reviewOrder.find((id) => statusOf(id) === 'attention' || statusOf(id) === 'missing'); goToProfilePart({ sectionId: first ?? 'sec_identity' }) }}
     />
-  )
+  ) : undefined
   return <ProfileReviewWorkspace candidateName={editor.full_name} sections={reviewSections} activeSectionId={activeReviewSection} manualEntry={manualEntry && !importReview} onSectionChange={id => goToProfilePart({sectionId: id})} unresolvedCount={unresolved} onUnresolved={focusInvalid} confirmed={importConfirmed} onConfirm={setImportConfirmed} busy={submitting} error={saveError ?? loadError} saveDisabled={Boolean(loadError) || invalidCount > 0 || unresolvedAmbiguities.length > 0} onSave={() => saveChanges(true)} onCancel={cancelEditing} recoveryNotice={recoveryNotice} extractionSummary={extractionSummary} changesSummary={<>{unresolvedAmbiguities.length ? <button type="button" className="min-h-11 underline" onClick={()=>document.getElementById('v4-proposed-updates')?.focus()}>Resolve {unresolvedAmbiguities.length} possible repeated roles</button> : null}<p>Only the details shown in this workspace will be saved. Missing and uncertain facts stay unconfirmed.</p>{invalidCount ? <button type="button" className="min-h-11 underline" onClick={focusInvalid}>Correct {invalidCount} invalid {invalidCount === 1 ? 'value' : 'values'}</button> : null}{rowNotice ? <p role="status">{rowNotice}</p> : null}{removedRowRef.current ? <button type="button" className="min-h-11 underline" onClick={() => {const removed=removedRowRef.current; if(removed)setEditor(previous=>{if(!previous)return previous;const rows=[...previous[removed.table]];if(!rows.some(row=>row.key===removed.row.key))rows.splice(Math.min(removed.index,rows.length),0,removed.row);return {...previous,[removed.table]:rows}}); removedRowRef.current=null; setRowNotice('Removal undone.')}}>Undo last removal</button> : null}<button type="button" className="min-h-11 underline" onClick={() => {if (originalReviewRef.current && window.confirm('Undo your review edits and restore the original extracted draft?')) setEditor(originalReviewRef.current)}}>Undo review edits</button></>} source={source} sourceLabel={reviewSourceFile ? reviewSourceKind === 'reference' ? 'Reference file' : 'Original resume' : manualEntry && !importReview ? 'Your starting draft' : 'Originally extracted details'} sourceNotice={reviewSourceKind === 'reference' ? 'This file could not be matched to the original source. Use it as a reference only.' : !reviewSourceFile && manualEntry && !importReview ? 'This is your starting manual draft. No resume file was used.' : !reviewSourceFile ? 'These are the originally extracted fields, not the original PDF. Reattach the original file to compare.' : 'This source is separate from your edits. It does not automatically confirm any fact.'} onSourceReattach={() => reattachSourceRef.current?.click()}>
     <input hidden ref={reattachSourceRef} type="file" accept=".pdf,.docx,.txt" onChange={async event => {const file=event.target.files?.[0]; if(!file)return; setReviewSourceFile(file); try {const bytes=new Uint8Array(await file.arrayBuffer()); const identity={digest:await digestSource(bytes),size:bytes.byteLength}; setReviewSourceKind(identifyReattachedSource(reviewSourceIdentity,identity))} catch {setReviewSourceKind('reference')} event.target.value=''}} />
     {mergePanel}
@@ -3484,5 +3500,3 @@ export default function ProfilePage() {
     </>
   )
 }
-
-
