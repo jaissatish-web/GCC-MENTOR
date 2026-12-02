@@ -27,6 +27,7 @@ const SCALAR_FIELDS = [
   'whatsapp', 'email', 'linkedin_url', 'professional_summary',
 ] as const
 const CHILD_FIELDS: Record<ChildTable, string[]> = {
+  projects: ['name','client','main_contractor','project_role','location','industry','project_type','scope','responsibilities','technologies','equipment','achievements'],
   work_experience: ['company', 'role', 'location', 'description', 'highlights', 'gcc_country'],
   education: ['degree', 'institution', 'field_of_study', 'start_year', 'end_year'],
   certifications: ['name', 'issuer'],
@@ -34,6 +35,7 @@ const CHILD_FIELDS: Record<ChildTable, string[]> = {
   additional_information: ['label', 'value', 'level'],
 }
 const DATE_FIELDS: Partial<Record<ChildTable, string[]>> = {
+  projects: ['start_date', 'end_date'],
   work_experience: ['start_date', 'end_date'],
   certifications: ['issue_date', 'expiry_date'],
 }
@@ -141,7 +143,7 @@ export function stageProposedProfileUpdates(
       profile = { ...profile, ...update.after }
     } else {
       const table = update.table
-      profile = { ...profile, [table]: profile[table].map(row => row.id === update.rowId ? { ...row, ...update.after } : row) }
+      profile = { ...profile, [table]: (profile[table] ?? []).map(row => row.id === update.rowId ? { ...row, ...update.after } : row) }
     }
   }
   return profile

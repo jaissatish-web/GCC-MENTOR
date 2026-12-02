@@ -77,6 +77,8 @@ import type { AtsScoreResult } from '@/lib/ai/atsScorePrompt'
 import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
+import { ProjectEditor, type EditableProject } from '@/components/profile/ProjectEditor'
+import type { DraftProject, ProfileProject } from '@/types/careerProfile'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { ExtractionSummary } from '@/components/profile/ExtractionSummary'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
@@ -122,10 +124,8 @@ function viewFromParams(params: { get: (key: string) => string | null }): Profil
 // profile so the PUT's upsert-by-id reconciliation keeps row identity.
 // ---------------------------------------------------------------------------
 
-let seq = 0
 function uid(): string {
-  seq += 1
-  return `row-${Date.now()}-${seq}`
+  return crypto.randomUUID()
 }
 
 /** Employment gap (GET /api/profile's computed `employment_gaps`, TASK-067). */
@@ -230,6 +230,7 @@ interface EditorData {
   skills: EditableSkill[]
   certifications: EditableCert[]
   education: EditableEdu[]
+  projects?: EditableProject[]
   additional_information: EditableAdditional[]
 }
 
@@ -387,6 +388,20 @@ function ai(o: unknown): EditableAdditional {
   }
 }
 
+function editableProject(row: DraftProject | ProfileProject): EditableProject {
+  return {
+    key: uid(), id: 'id' in row ? row.id : undefined, name: str(row.name), client: str(row.client),
+    main_contractor: str(row.main_contractor), project_role: str(row.project_role),
+    location: str(row.location), industry: str(row.industry), project_type: str(row.project_type),
+    start_date: row.start_date ?? null, end_date: row.end_date ?? null,
+    start_date_precision: row.start_date_precision, end_date_precision: row.end_date_precision,
+    scope: str(row.scope), responsibilities: str(row.responsibilities),
+    technologies: (row.technologies ?? []).join('\n'), equipment: (row.equipment ?? []).join('\n'),
+    achievements: (row.achievements ?? []).join('\n'),
+    work_experience_id: 'work_experience_id' in row ? row.work_experience_id : null,
+  }
+}
+
 const GCC_LOCATION =
   /\b(saudi|ksa|riyadh|jeddah|dammam|jubail|khobar|dhahran|yanbu|tabuk|neom|uae|united arab emirates|dubai|abu dhabi|sharjah|ajman|ras al khaimah|fujairah|al ain|qatar|doha|oman|muscat|sohar|salalah|kuwait|bahrain|manama)\b/i
 
@@ -414,6 +429,7 @@ function fromDraft(d: CareerProfileDraft): EditorData {
     linkedin_url: str(d.linkedin_url),
     professional_summary: str(d.professional_summary),
     work_experience: (d.work_experience ?? []).map(row => { const job = ws(row); return { ...job, end_date_unconfirmed: !job.end_date && !/\b(present|current|ongoing|to date)\b/i.test(String(row.end_date ?? '')) } }),
+    projects: d.projects?.map(editableProject),
     skills: (d.skills ?? []).map(sk),
     certifications: (d.certifications ?? []).map(ce),
     education: (d.education ?? []).map(ed),
@@ -457,6 +473,7 @@ function fromFull(p: CareerProfileFull): EditorData {
     arabic_level: str(p.arabic_level),
     field_visibility: { ...DEFAULT_FIELD_VISIBILITY, ...(p.field_visibility ?? {}) },
     work_experience: (p.work_experience ?? []).map(ws),
+    projects: p.projects?.map(editableProject),
     skills: (p.skills ?? []).map(sk),
     certifications: (p.certifications ?? []).map(ce),
     education: (p.education ?? []).map(ed),
@@ -478,11 +495,11 @@ function applyProposedEditorUpdate(editor: EditorData, update: ProposedProfileUp
   const values = accept ? update.after : update.before
   if (!update.table) return {...editor, ...values} as EditorData
   const table = update.table
-  const rows = editor[table].map(row => {
+  const rows = (editor[table] ?? []).map(row => {
     if (row.id !== update.rowId) return row
     const patch: Record<string, unknown> = {}
     for (const [field, value] of Object.entries(values)) {
-      patch[field] = field.endsWith('_precision') ? value : field === 'end_date_unconfirmed' ? value : field === 'highlights' ? (Array.isArray(value) ? value.join('\n') : str(value)) : value == null ? '' : typeof value === 'number' ? String(value) : value
+      patch[field] = field.endsWith('_precision') ? value : field === 'end_date_unconfirmed' ? value : ['highlights', 'technologies', 'equipment', 'achievements'].includes(field) ? (Array.isArray(value) ? value.join('\n') : str(value)) : value == null ? '' : typeof value === 'number' ? String(value) : value
     }
     for (const field of ['start_date','end_date','issue_date','expiry_date']) if (field in values) {
       const fact = editorDateFact(values[field], values[`${field}_precision`] as DatePrecision | null | undefined)
@@ -559,7 +576,7 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
       gcc_country: optNull(w.gcc_country),
       sort_order: i,
     }
-    if (typeof w.id === 'string' && w.id !== '') row.id = w.id
+    row.id = w.id ?? w.key
     return row
   })
 
@@ -600,7 +617,14 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
     return row
   })
 
-  return { ...parent, work_experience, skills, certifications, education, additional_information }
+  const projects = e.projects?.map(({ key, technologies, equipment, achievements, ...project }, sort_order) => {
+    const lines = (text: string) => text.split('\n').map(item => item.trim()).filter(Boolean)
+    const job = e.work_experience.find(row => (row.id ?? row.key) === project.work_experience_id)
+    return { ...project, sort_order, ...editorDatePayload('start_date', project.start_date ?? '', project.start_date_precision),
+      ...editorDatePayload('end_date', project.end_date ?? '', project.end_date_precision), technologies: lines(technologies), equipment: lines(equipment),
+      achievements: lines(achievements), work_experience_id: job ? job.id ?? job.key : null }
+  })
+  return { ...parent, ...(projects && { projects }), work_experience, skills, certifications, education, additional_information }
 }
 
 // ---------------------------------------------------------------------------
@@ -3417,6 +3441,11 @@ function ProfileScreen() {
         </CardSection>
 
         <CardSection {...sectionProps('sec_additional')} validationState={guidedState('sec_additional')} validationMessage={guidedMessage('sec_additional')} title="Specialist blocks & custom sections" helper="Projects, languages, awards, activities, research and professional links. Your original headings stay intact.">
+          <ProjectEditor projects={editor.projects ?? []} jobs={editor.work_experience.map(job => ({ ...job, key: job.id ?? job.key }))}
+            openKey={expandedRecordKey.projects ?? null} onToggle={key => toggleRecord('projects', key)}
+            onChange={(key, patch) => setField({ projects: (editor.projects ?? []).map(row => row.key === key ? { ...row, ...patch } : row) })}
+            onRemove={key => setField({ projects: (editor.projects ?? []).filter(row => row.key !== key) })}
+            onAdd={() => { const row = editableProject({ sort_order: 0 }); setField({ projects: [...editor.projects ?? [], row] }); toggleRecord('projects', row.key) }} />
           <ProfileBlockCategories reservedEntries={editor.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')} value={editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)')} onChange={(rows) => setEditor(e => e && ({ ...e, additional_information: [...rows, ...e.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')] }))} />
         </CardSection>
       </div>
@@ -3455,7 +3484,7 @@ function ProfileScreen() {
     { key: 'education', label: 'Qualifications', count: editor.education.filter((x) => (x.degree ?? '').trim() || (x.institution ?? '').trim()).length, unit: 'qualification', needsCheck: statusOf('sec_education') === 'attention' },
     { key: 'certifications', label: 'Certificates', count: editor.certifications.filter((c) => (c.name ?? '').trim()).length, unit: 'certificate', needsCheck: statusOf('sec_certifications') === 'attention' },
     { key: 'additional', label: 'Other sections', count: editor.additional_information.filter((a) => (a.value ?? '').trim()).length, unit: 'entry', unitPlural: 'entries', needsCheck: statusOf('sec_additional') === 'attention' },
-    { key: 'projects', label: 'Projects', count: 0, unit: 'project' },
+    { key: 'projects', label: 'Projects', count: editor.projects?.length ?? 0, unit: 'project' },
   ]
   /**
    * Only on a FIRST-TIME extraction review.

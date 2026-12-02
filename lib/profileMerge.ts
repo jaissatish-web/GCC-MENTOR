@@ -59,6 +59,8 @@ export function profileMergeRowKey(table: ChildTable, row: Row): string {
   switch (table) {
     case 'work_experience':
       return norm(row.role) + '|' + norm(row.company)
+    case 'projects':
+      return [row.name, row.client, row.location, matchDate(row, 'start_date')].map(norm).join('|')
     case 'education':
       return norm(row.degree) + '|' + norm(row.institution)
     case 'certifications':
@@ -110,6 +112,7 @@ export interface AmbiguousWorkMerge {
 }
 
 export type ChildTable =
+  | 'projects'
   | 'work_experience'
   | 'education'
   | 'certifications'
@@ -117,6 +120,7 @@ export type ChildTable =
   | 'additional_information'
 
 export const CHILD_TABLES: ChildTable[] = [
+  'projects',
   'work_experience',
   'education',
   'certifications',

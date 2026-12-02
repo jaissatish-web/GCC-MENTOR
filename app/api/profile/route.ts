@@ -15,6 +15,7 @@ import type {
   ProfileCertification,
   ProfileEducation,
   ProfileSkill,
+  ProfileProject,
   ProfileWorkExperience,
   TargetCountry,
 } from '@/types/careerProfile'
@@ -62,6 +63,7 @@ const CHILD_TABLES = [
   'profile_certifications',
   'profile_education',
   'profile_additional_information',
+  'profile_projects',
 ] as const
 
 /**
@@ -71,6 +73,7 @@ const CHILD_TABLES = [
  */
 const CHILD_DATE_FIELDS: Partial<Record<(typeof CHILD_TABLES)[number], readonly string[]>> = {
   profile_work_experience: ['start_date', 'end_date'],
+  profile_projects: ['start_date', 'end_date'],
   profile_certifications: ['issue_date', 'expiry_date'],
 }
 
@@ -277,6 +280,23 @@ function validateEducation(list: unknown): string | null {
   return null
 }
 
+function validateProjects(list: unknown): string | null {
+  if (list === undefined) return null
+  if (!Array.isArray(list)) return 'projects'
+  for (const row of list) {
+    if (!isObject(row) || typeof row.name !== 'string' || !row.name.trim()) return 'projects.name'
+    if (!Number.isInteger(row.sort_order)) return 'projects.sort_order'
+    for (const field of ['start_date', 'end_date']) {
+      if (invalidDatePair(row, field)) return 'projects.' + field
+    }
+    for (const field of ['technologies', 'equipment', 'achievements']) {
+      const value = row[field]
+      if (value != null && (!Array.isArray(value) || value.some(item => typeof item !== 'string'))) return 'projects.' + field
+    }
+  }
+  return null
+}
+
 function validateAdditional(list: unknown): string | null {
   const categoryError = validateCategoryEntries(list)
   if (categoryError) return categoryError
@@ -333,12 +353,13 @@ export async function GET(): Promise<NextResponse> {
     const fields = CHILD_DATE_FIELDS[table]
     return fields ? rows.map(row => projectPersistedDateRow(row, fields)) : rows
   }
-  const [work_experience, skills, certifications, education, additional_information] = await Promise.all([
+  const [work_experience, skills, certifications, education, additional_information, projects] = await Promise.all([
     fetchChildren('profile_work_experience'),
     fetchChildren('profile_skills'),
     fetchChildren('profile_certifications'),
     fetchChildren('profile_education'),
     fetchChildren('profile_additional_information'),
+    fetchChildren('profile_projects'),
   ])
 
   // Computed on read, never persisted — see lib/employmentGaps.ts's header
@@ -359,6 +380,7 @@ export async function GET(): Promise<NextResponse> {
     work_experience: work_experience as ProfileWorkExperience[],
     skills: skills as ProfileSkill[],
     certifications: certifications as ProfileCertification[],
+    projects: projects as ProfileProject[],
     education: education as ProfileEducation[],
     additional_information: additional_information as ProfileAdditionalInformation[],
     employment_gaps,
@@ -394,6 +416,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   }
   const childChecks: Array<[string, string | null]> = [
     ['work_experience', validateWorkExperience(body.work_experience)],
+    ['projects', validateProjects(body.projects)],
     ['skills', validateSkill(body.skills)],
     ['certifications', validateCertification(body.certifications)],
     ['education', validateEducation(body.education)],
@@ -467,6 +490,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     ['certifications', 'profile_certifications'],
     ['education', 'profile_education'],
     ['additional_information', 'profile_additional_information'],
+    ['projects', 'profile_projects'],
   ]
   const children: Record<string, Array<Record<string, unknown>>> = {}
   for (const [key, table] of childKeys) {
