@@ -28,6 +28,8 @@ export interface ProfileReviewWorkspaceProps {
   onCancel?: () => void
   recoveryNotice?: string | null
   changesSummary?: ReactNode
+  /** What the extraction found, shown above the editor (see ExtractionSummary). */
+  extractionSummary?: ReactNode
   source?: ReactNode
   sourceLabel?: string
   sourceNotice?: string
@@ -35,7 +37,7 @@ export interface ProfileReviewWorkspaceProps {
 }
 
 /** Presentation only: all values and writes belong to the existing canonical profile editor. */
-export function ProfileReviewWorkspace({ children, manualEntry = false, sections, activeSectionId, onSectionChange, unresolvedCount, onUnresolved, confirmed, onConfirm, busy = false, error, saveDisabled = false, onSave, onCancel, recoveryNotice, changesSummary, source, sourceLabel = 'Originally extracted details', sourceNotice, onSourceReattach }: ProfileReviewWorkspaceProps) {
+export function ProfileReviewWorkspace({ children, manualEntry = false, sections, activeSectionId, onSectionChange, unresolvedCount, onUnresolved, confirmed, onConfirm, busy = false, error, saveDisabled = false, onSave, onCancel, recoveryNotice, changesSummary, extractionSummary, source, sourceLabel = 'Originally extracted details', sourceNotice, onSourceReattach }: ProfileReviewWorkspaceProps) {
   const [sourceOpen, setSourceOpen] = useState(false)
   const [modal, setModal] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 1099px)').matches)
   const sourceRef = useRef<HTMLElement>(null)
@@ -92,6 +94,10 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
         <button ref={sourceTrigger} type="button" className={styles.secondary} aria-expanded={sourceOpen} aria-controls="v4-source-panel" onClick={() => setSourceOpen(open => !open)}>Compare with source</button>
       </div>
       {recoveryNotice ? <p className={styles.notice} role="status">{recoveryNotice}</p> : null}
+      {/* The ten-second summary sits directly under the header, so a first-time
+          user sees WHAT was extracted before any form field. Rendered by the page,
+          which owns the counts. */}
+      {extractionSummary ? <div className={styles.extractionSummary}>{extractionSummary}</div> : null}
     </header>
     <div className={`${styles.layout} ${sourceOpen ? styles.sourceIsOpen : ''}`}>
       <details className={styles.sectionJump}><summary>Jump to a section</summary><nav className={styles.navigation} aria-label="Review sections">
