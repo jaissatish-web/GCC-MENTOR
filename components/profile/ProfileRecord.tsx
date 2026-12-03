@@ -1,5 +1,6 @@
 'use client'
 
+import { useId } from 'react'
 import { ChevronDownIcon } from '@heroicons/react/24/outline'
 import { cn } from '@/lib/utils'
 import type { SectionStatus } from './ProfileOverview'
@@ -52,7 +53,7 @@ export function ProfileRecord({
   actions?: React.ReactNode
   children: React.ReactNode
 }) {
-  const panelId = `record-panel-${number ?? title.replace(/\W+/g, '-').toLowerCase()}`
+  const panelId = useId()
   const attention = status === 'attention' || status === 'missing'
 
   return (

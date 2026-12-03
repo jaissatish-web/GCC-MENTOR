@@ -77,6 +77,8 @@ import type { AtsScoreResult } from '@/lib/ai/atsScorePrompt'
 import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
+import { ProjectEditor, type EditableProject } from '@/components/profile/ProjectEditor'
+import type { DraftProject, ProfileProject } from '@/types/careerProfile'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { ExtractionSummary } from '@/components/profile/ExtractionSummary'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
@@ -122,10 +124,8 @@ function viewFromParams(params: { get: (key: string) => string | null }): Profil
 // profile so the PUT's upsert-by-id reconciliation keeps row identity.
 // ---------------------------------------------------------------------------
 
-let seq = 0
 function uid(): string {
-  seq += 1
-  return `row-${Date.now()}-${seq}`
+  return crypto.randomUUID()
 }
 
 /** Employment gap (GET /api/profile's computed `employment_gaps`, TASK-067). */
@@ -230,6 +230,7 @@ interface EditorData {
   skills: EditableSkill[]
   certifications: EditableCert[]
   education: EditableEdu[]
+  projects?: EditableProject[]
   additional_information: EditableAdditional[]
 }
 
@@ -387,6 +388,20 @@ function ai(o: unknown): EditableAdditional {
   }
 }
 
+function editableProject(row: DraftProject | ProfileProject): EditableProject {
+  return {
+    key: uid(), id: 'id' in row ? row.id : undefined, name: str(row.name), client: str(row.client),
+    main_contractor: str(row.main_contractor), project_role: str(row.project_role),
+    location: str(row.location), industry: str(row.industry), project_type: str(row.project_type),
+    start_date: row.start_date ?? null, end_date: row.end_date ?? null,
+    start_date_precision: row.start_date_precision, end_date_precision: row.end_date_precision,
+    scope: str(row.scope), responsibilities: str(row.responsibilities),
+    technologies: (row.technologies ?? []).join('\n'), equipment: (row.equipment ?? []).join('\n'),
+    achievements: (row.achievements ?? []).join('\n'),
+    work_experience_id: 'work_experience_id' in row ? row.work_experience_id : null,
+  }
+}
+
 const GCC_LOCATION =
   /\b(saudi|ksa|riyadh|jeddah|dammam|jubail|khobar|dhahran|yanbu|tabuk|neom|uae|united arab emirates|dubai|abu dhabi|sharjah|ajman|ras al khaimah|fujairah|al ain|qatar|doha|oman|muscat|sohar|salalah|kuwait|bahrain|manama)\b/i
 
@@ -414,6 +429,7 @@ function fromDraft(d: CareerProfileDraft): EditorData {
     linkedin_url: str(d.linkedin_url),
     professional_summary: str(d.professional_summary),
     work_experience: (d.work_experience ?? []).map(row => { const job = ws(row); return { ...job, end_date_unconfirmed: !job.end_date && !/\b(present|current|ongoing|to date)\b/i.test(String(row.end_date ?? '')) } }),
+    projects: d.projects?.map(editableProject),
     skills: (d.skills ?? []).map(sk),
     certifications: (d.certifications ?? []).map(ce),
     education: (d.education ?? []).map(ed),
@@ -457,6 +473,7 @@ function fromFull(p: CareerProfileFull): EditorData {
     arabic_level: str(p.arabic_level),
     field_visibility: { ...DEFAULT_FIELD_VISIBILITY, ...(p.field_visibility ?? {}) },
     work_experience: (p.work_experience ?? []).map(ws),
+    projects: p.projects?.map(editableProject),
     skills: (p.skills ?? []).map(sk),
     certifications: (p.certifications ?? []).map(ce),
     education: (p.education ?? []).map(ed),
@@ -478,11 +495,11 @@ function applyProposedEditorUpdate(editor: EditorData, update: ProposedProfileUp
   const values = accept ? update.after : update.before
   if (!update.table) return {...editor, ...values} as EditorData
   const table = update.table
-  const rows = editor[table].map(row => {
+  const rows = (editor[table] ?? []).map(row => {
     if (row.id !== update.rowId) return row
     const patch: Record<string, unknown> = {}
     for (const [field, value] of Object.entries(values)) {
-      patch[field] = field.endsWith('_precision') ? value : field === 'end_date_unconfirmed' ? value : field === 'highlights' ? (Array.isArray(value) ? value.join('\n') : str(value)) : value == null ? '' : typeof value === 'number' ? String(value) : value
+      patch[field] = field.endsWith('_precision') ? value : field === 'end_date_unconfirmed' ? value : ['highlights', 'technologies', 'equipment', 'achievements'].includes(field) ? (Array.isArray(value) ? value.join('\n') : str(value)) : value == null ? '' : typeof value === 'number' ? String(value) : value
     }
     for (const field of ['start_date','end_date','issue_date','expiry_date']) if (field in values) {
       const fact = editorDateFact(values[field], values[`${field}_precision`] as DatePrecision | null | undefined)
@@ -559,7 +576,8 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
       gcc_country: optNull(w.gcc_country),
       sort_order: i,
     }
-    if (typeof w.id === 'string' && w.id !== '') row.id = w.id
+    if (w.id) row.id = w.id
+    else if (e.projects?.some(project => project.work_experience_id === w.key)) row.id = w.key
     return row
   })
 
@@ -600,7 +618,14 @@ function buildPutBody(e: EditorData): Record<string, unknown> {
     return row
   })
 
-  return { ...parent, work_experience, skills, certifications, education, additional_information }
+  const projects = e.projects?.map(({ key, technologies, equipment, achievements, ...project }, sort_order) => {
+    const lines = (text: string) => text.split('\n').map(item => item.trim()).filter(Boolean)
+    const job = e.work_experience.find(row => (row.id ?? row.key) === project.work_experience_id)
+    return { ...project, sort_order, ...editorDatePayload('start_date', project.start_date ?? '', project.start_date_precision),
+      ...editorDatePayload('end_date', project.end_date ?? '', project.end_date_precision), technologies: lines(technologies), equipment: lines(equipment),
+      achievements: lines(achievements), work_experience_id: job ? job.id ?? job.key : null }
+  })
+  return { ...parent, ...(projects && { projects }), work_experience, skills, certifications, education, additional_information }
 }
 
 // ---------------------------------------------------------------------------
@@ -954,17 +979,7 @@ const SECTION_FIELDS: Record<string, readonly string[]> = {
  * only emits classes it can see literally in the source, and a template
  * literal here would compile to nothing at all.
  */
-const SECTION_ACCENT: Record<string, { text: string; chip: string; rule: string }> = {
-  sec_status: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_identity: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_license: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_summary: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_work_experience: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_education: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_skills: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_certifications: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-  sec_additional: { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' },
-}
+const SECTION_ACCENT = { text: 'text-ink', chip: 'bg-teal-soft text-teal', rule: 'border-l-teal/20' }
 
 const FORM_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'sec_status', label: 'Gulf Preferences & Availability' },
@@ -975,6 +990,7 @@ const FORM_SECTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'sec_education', label: 'Education & Qualifications' },
   { id: 'sec_skills', label: 'Skills & Tools' },
   { id: 'sec_certifications', label: 'Certifications & Training' },
+  { id: 'sec_projects', label: 'Projects' },
   { id: 'sec_additional', label: 'Specialist blocks & custom sections' },
 ]
 
@@ -1617,7 +1633,7 @@ function ProfileScreen() {
   )
   const sectionTag = useCallback((sectionId: string | undefined) => {
     const s = FORM_SECTIONS.find((x) => x.id === sectionId)
-    return s ? { id: s.id, label: s.label, chip: SECTION_ACCENT[s.id]?.chip ?? 'bg-canvas text-ink-muted' } : null
+    return s ? { id: s.id, label: s.label, chip: SECTION_ACCENT.chip } : null
   }, [])
   const improveMissing = useMemo(
     () => readiness.missing.map((m) => ({ ...m, section: sectionTag(sectionOfField(m.field)) })),
@@ -1779,6 +1795,8 @@ function ProfileScreen() {
             ? { status: 'missing', hint: 'Add certifications you hold — Gulf employers often ask for them by name.' }
             : { status: 'optional', hint: 'Add certifications if you hold any.' }
         }
+        case 'sec_projects':
+          return e.projects?.length ? { status: e.projects.some(row => !row.name.trim()) ? 'attention' : 'complete', hint: 'Named projects and your contributions.' } : { status: 'optional', hint: 'Add a named project when applicable.' }
         case 'sec_additional':
           return e.additional_information.some((x) => filled(x.value))
             ? { status: 'complete', hint: 'Additional information added.' }
@@ -1834,6 +1852,7 @@ function ProfileScreen() {
       sec_skills: { count: e.skills.filter((x) => filled(x.name)).length, unit: 'skill' },
       sec_certifications: { count: e.certifications.filter((x) => filled(x.name)).length, unit: 'certificate' },
       sec_license: { count: e.has_driving_license === null ? 0 : 1, unit: 'licence' },
+      sec_projects: { count: e.projects?.length ?? 0, unit: 'project' },
       sec_additional: { count: e.additional_information.filter((x) => filled(x.value)).length, unit: 'entry' },
     }
     return sectionStatuses.map((s) => ({
@@ -1980,7 +1999,7 @@ function ProfileScreen() {
         ...(reviewingImport ? {} : pointsFor(sectionId)),
         open: Boolean(openSections[sectionId]),
         onToggle: () => toggleSection(sectionId),
-        accent: SECTION_ACCENT[sectionId],
+        accent: SECTION_ACCENT,
         status: reviewingImport ? undefined : statusOf(sectionId),
         sourceState: reviewingImport ? (()=>{ const fields=SECTION_FIELDS[sectionId as keyof typeof SECTION_FIELDS] ?? []; const original=originalReviewRef.current; return original && editor && fields.some(field=>JSON.stringify(editor[field as keyof EditorData])!==JSON.stringify(original[field as keyof EditorData])) ? 'Edited by you' : importReview ? 'From resume' : 'Your draft' })() : undefined,
       }
@@ -2003,7 +2022,7 @@ function ProfileScreen() {
         ...s,
         step: i + 1,
         ...(sectionPoints[s.id] ?? { earned: 0, total: 0 }),
-        accent: SECTION_ACCENT[s.id],
+        accent: SECTION_ACCENT,
       })),
     [sectionStatuses, sectionPoints],
   )
@@ -2709,10 +2728,22 @@ function ProfileScreen() {
 
       {loadErrorBlock}
 
-      {false && showImportIssues && reviewingImport && !importProcessing ? <section ref={importIssueRef} tabIndex={-1} aria-labelledby="review-issues-title" className="mx-3 my-4 rounded-card border border-alert bg-alert-soft p-4 text-alert sm:mx-5">
-        <h2 id="review-issues-title" className="type-section">Some details still need attention</h2><p className="mt-2 type-helper">Fix invalid values, or save missing details for later.</p>
-        <div className="mt-3 flex flex-wrap gap-2"><Button variant="secondary" size="sm" onClick={guideToFirstIssue}>Next issue</Button><Button size="sm" disabled={submitting || reviewPlan.invalid.length > 0} onClick={() => saveChanges(true)}>Skip and save</Button></div>
-      </section> : null}
+      {reviewingImport && !importProcessing && reviewChecks.length > 0 && <details className="mx-3 my-4 rounded-card border border-line bg-white p-4 sm:mx-5">
+        <summary className="min-h-11 cursor-pointer type-label">Review extracted fields · {orderedIssues.length} need attention</summary>
+        {reviewChecks.map(check => {
+          const invalid = reviewPlan.invalid.some(item => item.id === check.id)
+          const status = invalid ? 'Correct value' : check.status === 'passed' ? 'Reviewed' : check.status === 'optional' ? 'Optional' : 'Needs review'
+          return <div key={check.id} className="border-t border-line py-3">
+            <p className="type-label">{check.title} <span className={invalid ? 'text-alert' : check.status === 'passed' ? 'text-teal' : check.status === 'optional' ? 'text-ink-muted' : 'text-gold-ink'}>{status}</span></p>
+            {check.value && <p className="break-words type-helper">{check.value}</p>}
+            <p className="type-helper text-ink-soft">{check.reason}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => goToReviewField(check.field)}>Edit {check.title}</Button>
+              {check.confirmable && check.status === 'attention' && check.value.trim() && <Button size="sm" onClick={() => void verifyReviewField(check.id)}>Confirm value</Button>}
+            </div>
+          </div>
+        })}
+      </details>}
       <fieldset disabled={submitting || importProcessing} className="min-w-0">
       {!reviewingImport ? <div className="page-gutter py-4"><Button variant="secondary" size="sm" onClick={() => { window.history.pushState(null, '', '/profile/import'); window.scrollTo({ top: 0 }) }}>Update from resume</Button></div> : null}
       {!reviewingImport && !importProcessing ? parseNotesBlock : null}
@@ -2739,7 +2770,7 @@ function ProfileScreen() {
           <p className="field-hint">Jump to any section below. Add specialist details only when they apply to you.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {PROFILE_BLOCKS.map((block, index) => {
-              const sections: Record<string, string> = { contact: 'sec_identity', summary: 'sec_summary', experience: 'sec_work_experience', education: 'sec_education', skills: 'sec_skills', training: 'sec_certifications', licences: 'sec_license', gulf: 'sec_status' }
+              const sections: Record<string, string> = { contact: 'sec_identity', summary: 'sec_summary', experience: 'sec_work_experience', education: 'sec_education', skills: 'sec_skills', training: 'sec_certifications', projects: 'sec_projects', licences: 'sec_license', gulf: 'sec_status' }
               return <button key={block.id} type="button" className="min-h-11 rounded-ctl border border-line px-3 py-2 text-left type-helper font-semibold text-ink hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal" onClick={() => goToProfilePart({ sectionId: sections[block.id] ?? 'sec_additional', categoryBlock: sections[block.id] ? undefined : block.id })}>{index + 1}. {block.title}</button>
             })}
           </div>
@@ -3416,6 +3447,13 @@ function ProfileScreen() {
           </div>
         </CardSection>
 
+        <CardSection {...sectionProps('sec_projects')} title="Projects" helper="Record the project scope, your work and the employer you worked for.">
+          <ProjectEditor projects={editor.projects ?? []} jobs={editor.work_experience.map(job => ({ ...job, key: job.id ?? job.key }))}
+            openKey={expandedRecordKey.projects ?? null} onToggle={key => toggleRecord('projects', key)}
+            onChange={(key, patch) => setField({ projects: (editor.projects ?? []).map(row => row.key === key ? { ...row, ...patch } : row) })}
+            onRemove={key => setField({ projects: (editor.projects ?? []).filter(row => row.key !== key) })}
+            onAdd={() => { const row = editableProject({ sort_order: 0 }); setField({ projects: [...editor.projects ?? [], row] }); toggleRecord('projects', row.key) }} />
+        </CardSection>
         <CardSection {...sectionProps('sec_additional')} validationState={guidedState('sec_additional')} validationMessage={guidedMessage('sec_additional')} title="Specialist blocks & custom sections" helper="Projects, languages, awards, activities, research and professional links. Your original headings stay intact.">
           <ProfileBlockCategories reservedEntries={editor.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')} value={editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)')} onChange={(rows) => setEditor(e => e && ({ ...e, additional_information: [...rows, ...e.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')] }))} />
         </CardSection>
@@ -3439,7 +3477,7 @@ function ProfileScreen() {
     else if (reviewPlan.invalid[0]) goToReviewField(reviewPlan.invalid[0].field)
     else guideToFirstIssue()
   }
-  const reviewOrder = ['sec_identity','sec_summary','sec_work_experience','sec_education','sec_certifications','sec_skills','sec_additional','sec_status']
+  const reviewOrder = ['sec_identity','sec_summary','sec_work_experience','sec_education','sec_certifications','sec_skills','sec_projects','sec_additional','sec_status']
   const reviewSections = reviewOrder.map(id=>FORM_SECTIONS.find(section=>section.id===id)!).map(section => ({id: section.id, title: section.label, summary: section.id === 'sec_work_experience' ? `${editor.work_experience.length} roles` : section.id === 'sec_certifications' ? `${editor.certifications.length} certificates` : undefined, status: statusOf(section.id) === 'attention' || statusOf(section.id) === 'missing' ? 'attention' as const : statusOf(section.id) === 'optional' ? 'optional' as const : 'complete' as const}))
 
   /**
@@ -3455,7 +3493,7 @@ function ProfileScreen() {
     { key: 'education', label: 'Qualifications', count: editor.education.filter((x) => (x.degree ?? '').trim() || (x.institution ?? '').trim()).length, unit: 'qualification', needsCheck: statusOf('sec_education') === 'attention' },
     { key: 'certifications', label: 'Certificates', count: editor.certifications.filter((c) => (c.name ?? '').trim()).length, unit: 'certificate', needsCheck: statusOf('sec_certifications') === 'attention' },
     { key: 'additional', label: 'Other sections', count: editor.additional_information.filter((a) => (a.value ?? '').trim()).length, unit: 'entry', unitPlural: 'entries', needsCheck: statusOf('sec_additional') === 'attention' },
-    { key: 'projects', label: 'Projects', count: 0, unit: 'project' },
+    { key: 'projects', label: 'Projects', count: editor.projects?.length ?? 0, unit: 'project' },
   ]
   /**
    * Only on a FIRST-TIME extraction review.

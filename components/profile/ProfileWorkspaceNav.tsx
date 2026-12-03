@@ -7,15 +7,11 @@ import {
   CheckCircleIcon,
   ClockIcon,
   GlobeAltIcon,
-  LanguageIcon,
-  LinkIcon,
-  MagnifyingGlassIcon,
   PaintBrushIcon,
   PencilSquareIcon,
   RectangleStackIcon,
   ShieldCheckIcon,
   SparklesIcon,
-  StarIcon,
   UserCircleIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/react/24/outline'
@@ -56,20 +52,16 @@ export interface WorkspaceSection {
 }
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  contact: UserCircleIcon,
-  summary: SparklesIcon,
-  experience: BriefcaseIcon,
-  education: AcademicCapIcon,
-  skills: WrenchScrewdriverIcon,
-  training: ShieldCheckIcon,
-  licences: RectangleStackIcon,
-  projects: PaintBrushIcon,
-  languages: LanguageIcon,
-  achievements: StarIcon,
-  activities: GlobeAltIcon,
-  research: MagnifyingGlassIcon,
-  links: LinkIcon,
-  gulf: ClockIcon,
+  sec_identity: UserCircleIcon,
+  sec_summary: SparklesIcon,
+  sec_work_experience: BriefcaseIcon,
+  sec_education: AcademicCapIcon,
+  sec_skills: WrenchScrewdriverIcon,
+  sec_certifications: ShieldCheckIcon,
+  sec_license: RectangleStackIcon,
+  sec_projects: PaintBrushIcon,
+  sec_additional: GlobeAltIcon,
+  sec_status: ClockIcon,
 }
 
 /** Status reads as a word AND a colour, so it never depends on colour alone. */

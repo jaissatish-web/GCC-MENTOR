@@ -1,6 +1,7 @@
 'use client'
 
 import { TrashIcon } from '@heroicons/react/24/outline'
+import type { DatePrecision } from '@/lib/profileDatePrecision'
 import { ProfileRecord } from './ProfileRecord'
 
 /**
@@ -38,12 +39,17 @@ export interface EditableProject {
   /** Server row id, present once the project has been saved. */
   id?: string
   name: string
+  technologies: string
+  equipment: string
+  achievements: string
   client: string
   main_contractor: string
   project_role: string
   location: string
   industry: string
   project_type: string
+  start_date_precision?: DatePrecision | null
+  end_date_precision?: DatePrecision | null
   start_date: string | null
   end_date: string | null
   scope: string
@@ -71,13 +77,9 @@ const label = 'field-label'
 
 /** How complete a project row is. Advisory only — never blocks saving. */
 function completeness(p: EditableProject): { status: 'complete' | 'attention'; label: string } {
-  const missing: string[] = []
-  if (!(p.name ?? '').trim()) missing.push('a name')
-  if (!(p.scope ?? '').trim() && !(p.responsibilities ?? '').trim()) missing.push('what you did')
-  if (!p.start_date) missing.push('dates')
-  return missing.length
-    ? { status: 'attention', label: `Add ${missing.join(' and ')}` }
-    : { status: 'complete', label: 'Complete' }
+  return p.name.trim()
+    ? { status: 'complete', label: 'Recorded' }
+    : { status: 'attention', label: 'Add a project name' }
 }
 
 export function ProjectEditor({
@@ -117,7 +119,7 @@ export function ProjectEditor({
                 aria-label={`Remove ${p.name || `project ${i + 1}`}`}
                 disabled={disabled}
                 onClick={() => onRemove(p.key)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-ctl px-2 type-caption font-semibold text-alert hover:bg-alert-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1 rounded-ctl px-2 type-caption font-semibold text-alert hover:bg-alert-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-50"
               >
                 <TrashIcon className="size-4" aria-hidden="true" />
                 Remove
@@ -129,6 +131,7 @@ export function ProjectEditor({
               <input
                 className={field}
                 disabled={disabled}
+                maxLength={200}
                 value={p.name ?? ''}
                 placeholder="e.g. NSRP Refinery — Utilities Package"
                 onChange={(e) => onChange(p.key, { name: e.target.value })}
@@ -179,7 +182,7 @@ export function ProjectEditor({
                   disabled={disabled}
                   value={p.start_date ?? ''}
                   placeholder="YYYY, YYYY-MM or YYYY-MM-DD"
-                  onChange={(e) => onChange(p.key, { start_date: e.target.value || null })}
+                  onChange={(e) => onChange(p.key, { start_date: e.target.value || null, start_date_precision: undefined })}
                 />
               </label>
               <label className="space-y-1">
@@ -189,7 +192,7 @@ export function ProjectEditor({
                   disabled={disabled}
                   value={p.end_date ?? ''}
                   placeholder="Leave blank if ongoing"
-                  onChange={(e) => onChange(p.key, { end_date: e.target.value || null })}
+                  onChange={(e) => onChange(p.key, { end_date: e.target.value || null, end_date_precision: undefined })}
                 />
               </label>
             </div>
@@ -222,6 +225,13 @@ export function ProjectEditor({
               </span>
             </label>
 
+            {(['location', 'industry', 'project_type', 'technologies', 'equipment', 'achievements'] as const).map(name => (
+              <label key={name} className="space-y-1">
+                <span className={label}>{name.replace('_', ' ')}{['technologies','equipment','achievements'].includes(name) ? ' (one per line)' : ''}</span>
+                <textarea className={field} rows={2} disabled={disabled} value={p[name]} onChange={event => onChange(p.key, { [name]: event.target.value })} />
+              </label>
+            ))}
+
             {/* Employment association. "Not linked" is a real answer — the source
                 often does not establish which job a project belonged to, and
                 guessing one is what the assignment forbids. */}
@@ -238,7 +248,7 @@ export function ProjectEditor({
                 }}
               >
                 <option value="">Not linked to a job</option>
-                {jobs.map((j, idx) => (
+                {jobs.map((j) => (
                   <option key={j.key} value={j.key}>
                     {(j.role || 'Role').trim()} — {(j.company || 'Employer').trim()}
                   </option>
