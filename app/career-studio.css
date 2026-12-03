@@ -437,7 +437,8 @@
 .studio-profile-identity h2 { overflow-wrap: anywhere; }
 /* Private saved profile, not export canvas or app navigation. */
 .app-type.internal-ui.career-studio .studio-profile-identity.saved-profile-intro {
-  background:radial-gradient(ellipse at top right,#195a61 0,transparent 52%),linear-gradient(135deg,#102b3d,#091e2c);
+  background-color:#102b3d;
+  background-image:radial-gradient(ellipse at top right,#195a61 0,transparent 52%),linear-gradient(135deg,#102b3d,#091e2c);
   color:#fff; padding:18px; border-bottom:0; border-radius:14px;
   box-shadow:inset 0 1px 0 #ffffff20,0 4px 15px #102b3d1a;
 }
