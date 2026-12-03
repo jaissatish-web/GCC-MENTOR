@@ -161,11 +161,16 @@ function serve(){
   const row=field.closest('article')
   const filled=row.querySelector('input[id$="_degree"]')
   const heading=row.querySelector('h3')
-  return [getComputedStyle(field).backgroundColor,getComputedStyle(filled).backgroundColor,getComputedStyle(field).boxShadow,heading.getBoundingClientRect().width/row.getBoundingClientRect().width]
+  return [getComputedStyle(field).backgroundColor,getComputedStyle(filled).backgroundColor,getComputedStyle(field).boxShadow,heading.getBoundingClientRect().width/row.getBoundingClientRect().width,
+    getComputedStyle(field.closest('[data-profile-editor-section]')?.querySelector('[data-profile-section-toggle]')).backgroundColor,
+    getComputedStyle(row).borderLeftWidth, field.getBoundingClientRect().left]
  })
  assert.notEqual(styles[0],styles[1],'empty and prefilled editable boxes have different fills')
  assert.notEqual(styles[2],'none','editable boxes have a subtle recessed edge')
  assert.ok(styles[3]>0.9,'mobile record titles keep their width beside multiple actions')
+ assert.notEqual(styles[0],styles[4],'editable fields and section headings have different surfaces')
+ assert.equal(styles[5],'0px','nested records use a divider rather than a second card border')
+ assert.ok(styles[6]<=30,'nested fields do not inherit a second phone gutter')
  await page.evaluate(()=>document.querySelector('input[id$="_institution"]:placeholder-shown')?.scrollIntoView({block:'center',behavior:'instant'}))
  await snap('specific-field-390')
  await click('Leave unconfirmed for now')
@@ -175,6 +180,26 @@ function serve(){
  await page.waitForSelector('[data-profile-review-saved]')
  await click('View Career Profile')
  await page.waitForSelector('.studio-profile-identity')
+ for (const width of [320,390,1440]) {
+  await page.setViewport({width,height:900,deviceScaleFactor:1})
+  const summary=await page.$eval('.studio-profile-identity',header=>{
+   const identity=header.firstElementChild
+   const title=identity.querySelector('h2')
+   const action=[...header.querySelectorAll('button')].find(button=>button.textContent.trim()==='Edit Career Profile')
+   const section=[...document.querySelectorAll('main li button')].find(button=>button.textContent.includes('Professional Licences'))
+   return {title: getComputedStyle(title).whiteSpace, actionHeight: action.getBoundingClientRect().height,
+    stacks: action.getBoundingClientRect().top >= identity.getBoundingClientRect().bottom - 1,
+    labelTruncates: [...(section?.querySelectorAll('span')??[])].some(span=>span.textContent.trim()==='Professional Licences & Approvals'&&getComputedStyle(span).textOverflow==='ellipsis'),
+    overflow:document.documentElement.scrollWidth>innerWidth+1}
+  })
+  assert.equal(summary.overflow,false,'Career Profile summary fits '+width)
+  assert.notEqual(summary.title,'nowrap','profile name can wrap rather than truncate')
+  assert.ok(summary.actionHeight>=44,'Edit remains a comfortable touch target')
+  assert.equal(summary.labelTruncates,false,'long section headings remain readable')
+  if(width<=390)assert.ok(summary.stacks,'identity gets a full row rather than sharing a row with Edit')
+  await snap('profile-summary-clean-'+width)
+ }
+ await page.setViewport({width:390,height:900,deviceScaleFactor:1})
  await click('Edit Career Profile')
  await page.waitForSelector('#profile-editor')
  checks.push({check:'mobile attention identifies a specific field, opens and focuses it, supports explicit defer and returns to editable saved profile'})

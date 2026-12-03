@@ -426,20 +426,21 @@
 }
 
 .app-type.internal-ui.career-studio .studio-profile-identity {
-  display: flex;
-  gap: var(--ui-space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  padding: var(--ui-space-4) 0 var(--ui-space-6);
+  gap: 12px;
+  padding: 4px 0 16px;
   border-bottom: 1px solid var(--ui-line);
 }
 
-.app-type.internal-ui.career-studio .studio-profile-identity>div {
-  min-width: 0;
-}
+.studio-profile-identity h2 { overflow-wrap: anywhere; }
+.studio-profile-identity [data-profile-identity-status] { grid-column: 1 / -1; }
 
-.app-type.internal-ui.career-studio .studio-profile-identity p {
-  color: var(--ui-muted);
-  margin-top: var(--ui-space-1);
+@media (min-width: 640px) {
+  .app-type.internal-ui.career-studio .studio-profile-identity {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 .app-type.internal-ui.career-studio .studio-profile-row {
@@ -1257,7 +1258,6 @@
 
 @media (max-width: 767px) {
   .app-type.internal-ui.career-studio .studio-profile-summary .studio-page-heading { margin-bottom: var(--ui-space-4); }
-  .app-type.internal-ui.career-studio .studio-profile-identity { padding-block: var(--ui-space-2) var(--ui-space-3); }
   .app-type.internal-ui.career-studio .studio-profile-row { padding-block: var(--ui-space-3); }
   .app-type.internal-ui.career-studio .studio-profile-row-details { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 }
@@ -1316,7 +1316,10 @@
 @media(max-width:400px) { .studio-personal-hero { flex-wrap:wrap; } .studio-personal-hero > div { flex-basis:calc(100% - 56px); } .studio-home-avatar { margin-left:52px; } }
 
 /* Profile overview: shared palette, responsive identity and local photo crop. */
-.app-type.internal-ui.career-studio .profile-overview-page.profile-overview-page {max-width:900px;margin-inline:auto;width:100%;min-width:0}
+.app-type.internal-ui.career-studio .profile-overview-page.profile-overview-page {max-width:1080px;margin-inline:auto;width:100%;min-width:0}
+@media (max-width: 639px) {
+  .app-type.internal-ui.career-studio .profile-overview-page.profile-overview-page { padding-inline: 12px; }
+}
 .app-type.internal-ui.career-studio .profile-overview-identity.profile-overview-identity {display:grid;grid-template-columns:112px minmax(0,1fr);align-items:start;gap:20px;padding:20px;border:1px solid var(--ui-line);border-radius:var(--ui-card-radius);background:var(--ui-surface)}
 .profile-overview-identity-text {min-width:0;padding-block:8px}
 .profile-overview-identity-text h2,.profile-overview-identity-text p {overflow-wrap:anywhere}
@@ -1328,11 +1331,11 @@
 .profile-overview-portrait img {width:100%;height:100%;object-fit:cover}
 .profile-overview-portrait>svg {width:48px;height:48px}
 .profile-overview-photo-control>button {width:100%;padding-inline:8px!important}
-.profile-overview-visibility {margin-top:20px;border:1px solid var(--ui-line);border-radius:var(--ui-card-radius);background:var(--ui-surface);overflow:hidden}
-.profile-overview-visibility>summary {display:flex;gap:12px;align-items:center;min-height:60px;padding:16px 20px;cursor:pointer;color:var(--ui-ink)}
-.profile-overview-visibility>summary::after {content:'+';margin-left:auto;color:var(--ui-brand)}
-.profile-overview-visibility[open]>summary::after {content:'−'}
-.profile-overview-visibility>summary::-webkit-details-marker {display:none}
+:is(.profile-overview-photo,.profile-overview-visibility) {margin-top:12px;border-bottom:1px solid var(--ui-line);background:var(--ui-surface)}
+:is(.profile-overview-photo,.profile-overview-visibility)>summary {display:flex;gap:12px;align-items:center;min-height:48px;padding:8px 12px;cursor:pointer;color:var(--ui-ink)}
+:is(.profile-overview-photo,.profile-overview-visibility)>summary::after {content:'+';margin-left:auto;color:var(--ui-brand)}
+:is(.profile-overview-photo,.profile-overview-visibility)[open]>summary::after {content:'−'}
+:is(.profile-overview-photo,.profile-overview-visibility)>summary::-webkit-details-marker {display:none}
 .profile-overview-actions {display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;align-items:start}
 .profile-overview-actions>* {flex:1 1 210px;min-width:0}
 .profile-overview-actions button {width:100%}

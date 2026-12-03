@@ -5,6 +5,7 @@ import {
   AcademicCapIcon,
   BriefcaseIcon,
   CheckCircleIcon,
+  ChevronRightIcon,
   ClockIcon,
   GlobeAltIcon,
   PaintBrushIcon,
@@ -26,13 +27,13 @@ import type { SectionStatus } from './ProfileOverview'
  * The full editor answers none of those quickly — its sections are long forms in a
  * single scroll, so "where do I fix my dates?" is a search, not a glance.
  *
- * This is a NAVIGATOR, not a second editor. It renders one card per section with:
+ * This is a NAVIGATOR, not a second editor. It renders one row per section with:
  *   icon · name · record count · review indicator · a link into the existing editor
  * Everything a card says is either counted from the editor state or omitted. It never
  * estimates, and it never claims a section is complete when nothing was recorded.
  *
  * IT ADDS NO DATA AND NO SAVE PATH. The canonical editor owns every value and the only
- * save. Every card calls onOpen(sectionId), which the page already uses to focus a
+ * save. Every row calls onOpen(sectionId), which the page already uses to focus a
  * section, so this cannot drift from the form it points at.
  *
  * REUSES lib/careerProfileBlocks — the existing block registry. No new taxonomy, no
@@ -65,11 +66,11 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
 }
 
 /** Status reads as a word AND a colour, so it never depends on colour alone. */
-const STATUS: Record<SectionStatus, { label: string; className: string; dot: string }> = {
-  complete: { label: 'Complete', className: 'bg-ok-soft text-ok', dot: 'bg-ok' },
-  attention: { label: 'Check', className: 'bg-gold-soft text-gold-ink', dot: 'bg-gold' },
-  missing: { label: 'Empty', className: 'bg-alert-soft text-alert', dot: 'bg-alert' },
-  optional: { label: 'Optional', className: 'border border-line-strong bg-white text-ink-muted', dot: 'bg-line-strong' },
+const STATUS: Record<SectionStatus, { label: string; className: string }> = {
+  complete: { label: 'Complete', className: 'bg-ok-soft text-ok' },
+  attention: { label: 'Check', className: 'bg-gold-soft text-gold-ink' },
+  missing: { label: 'Empty', className: 'bg-alert-soft text-alert' },
+  optional: { label: 'Optional', className: 'border border-line-strong bg-white text-ink-muted' },
 }
 
 function tally(count: number, unit?: string) {
@@ -124,25 +125,26 @@ export function ProfileWorkspaceNav({
           Replacing the header without carrying the class over broke both — the
           tests were right to fail, and renaming their selector to suit me would
           have been the wrong fix. */}
-      <header className="studio-profile-identity rounded-card border border-line bg-white p-4 sm:p-5">
-        <div className="flex items-start gap-4">
-          <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-canvas">
+      <header className="studio-profile-identity">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-soft sm:size-14">
             {photoUrl
               // eslint-disable-next-line @next/next/no-img-element -- a signed, short-lived URL; next/image cannot cache it
               ? <img src={photoUrl} alt="" className="size-full object-cover" />
               : <span className="font-display text-xl text-ink-muted">{initials || '—'}</span>}
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-display text-lg text-ink">{displayName?.trim() || 'Your name goes here'}</h2>
-            <p className="truncate type-helper text-ink-soft">{headline?.trim() || 'Add your professional title'}</p>
-            {location?.trim() ? <p className="mt-0.5 truncate type-caption text-ink-muted">{location}</p> : null}
+            <h2 className="break-words font-display text-lg text-ink">{displayName?.trim() || 'Your name goes here'}</h2>
+            <p className="break-words type-helper text-ink-soft">{headline?.trim() || 'Add your professional title'}</p>
+            {location?.trim() ? <p className="break-words type-caption text-ink-muted">{location}</p> : null}
             <p className="mt-2 type-caption text-ink-muted">
               {recorded} of {sections.length} sections have information
             </p>
           </div>
         </div>
 
-        <button type="button" onClick={onEdit} className="mt-4 inline-flex min-h-11 items-center rounded-ctl bg-teal px-4 type-label font-semibold text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2">
+        <button type="button" onClick={onEdit} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-ctl bg-teal px-4 type-caption font-medium text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2">
+          <PencilSquareIcon className="size-4" aria-hidden="true" />
           Edit Career Profile
         </button>
 
@@ -151,7 +153,8 @@ export function ProfileWorkspaceNav({
           <button
             type="button"
             onClick={onReview}
-            className="mt-4 flex w-full min-h-11 items-center justify-between gap-3 rounded-ctl border border-gold/40 bg-gold-soft px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+            data-profile-identity-status
+            className="flex w-full min-h-11 items-center justify-between gap-3 rounded-ctl bg-gold-soft px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <PencilSquareIcon className="size-5 shrink-0 text-gold-ink" aria-hidden="true" />
@@ -165,7 +168,7 @@ export function ProfileWorkspaceNav({
             <span className="shrink-0 type-caption font-semibold text-gold-ink">Review</span>
           </button>
         ) : (
-          <p className="mt-4 flex items-center gap-2 rounded-ctl border border-line bg-canvas px-3.5 py-2.5 type-helper text-ink-soft">
+          <p data-profile-identity-status className="flex items-center gap-2 type-helper text-ink-soft">
             <CheckCircleIcon className="size-4 shrink-0 text-ok" aria-hidden="true" />
             Nothing is waiting for confirmation.
           </p>
@@ -174,7 +177,7 @@ export function ProfileWorkspaceNav({
 
       {/* ---- All Sections / Needs Review ------------------------------------- */}
       <div className="flex flex-wrap items-center gap-2">
-        <div data-workspace-light role="group" aria-label="Show sections" className="inline-flex rounded-ctl border border-line bg-white p-0.5">
+        <div data-workspace-light role="group" aria-label="Show sections" className="inline-flex gap-1">
           {([['all', 'All sections'], ['review', 'Needs review']] as const).map(([key, label]) => (
             <button
               key={key}
@@ -182,13 +185,8 @@ export function ProfileWorkspaceNav({
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
               className={cn(
-                // NOT type-helper here. app/ui-system.css line 970 gives
-                // `.app-type .type-helper { color: var(--ui-ink-soft) !important }`,
-                // which beat .text-white, !text-white and [data-workspace-light]
-                // alike — the active tab really did render rgb(71,85,105) on teal.
-                // type-caption carries the same size scale without that colour rule.
-                'min-h-9 rounded-[7px] px-3 type-caption font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal',
-                filter === key ? 'bg-teal text-white' : 'text-ink-soft',
+                'min-h-11 rounded-ctl px-2.5 type-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal',
+                filter === key ? 'bg-teal-soft text-teal' : 'text-ink-soft',
               )}
             >
               {label}{key === 'review' && needsReview > 0 ? ` (${needsReview})` : ''}
@@ -198,7 +196,7 @@ export function ProfileWorkspaceNav({
         <button
           type="button"
           onClick={onAddSection}
-          className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-ctl border border-line bg-white px-3 type-helper font-semibold text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+          className="ml-auto inline-flex min-h-11 items-center gap-1.5 px-2 type-caption text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
         >
           + Add section
         </button>
@@ -206,45 +204,39 @@ export function ProfileWorkspaceNav({
 
       {/* ---- One card per section -------------------------------------------- */}
       {shown.length === 0 ? (
-        <p className="rounded-card border border-line bg-white p-5 type-helper text-ink-soft">
+        <p className="border-t border-line px-2 py-4 type-helper text-ink-soft">
           Nothing needs checking. Switch to <span className="font-semibold text-ink">All sections</span> to see everything.
         </p>
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <ul className="grid border-t border-line sm:grid-cols-2 sm:gap-x-6">
           {shown.map((section) => {
             const Icon = ICONS[section.id] ?? RectangleStackIcon
             const meta = STATUS[section.status]
             return (
-              /* min-w-0 on the <li> AND on every flex child below it. A grid/flex
-                 item defaults to min-width:auto, so it refuses to shrink below its
-                 content: without these the cards measured 578px inside a 320px
-                 viewport (54 overflowing elements) and CI failed on
-                 ".studio-profile-summary 320 horizontal overflow". truncate on the
-                 title only works when every ancestor can actually shrink. */
-              <li key={section.id} className="min-w-0">
+              <li key={section.id} className="min-w-0 border-b border-line">
                 <button
                   type="button"
                   onClick={() => onOpen(section.id)}
-                  className="flex h-full w-full min-w-0 min-h-16 items-center gap-3 rounded-card border border-line bg-white p-3 text-left transition-colors hover:border-teal/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+                  className="flex h-full w-full min-w-0 min-h-16 items-center gap-2.5 px-2 py-2.5 text-left transition-colors hover:bg-teal-soft/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
                 >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-ctl bg-canvas text-teal">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-ctl bg-teal-soft text-teal">
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate type-label font-semibold text-ink">{section.title}</span>
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="min-w-0 break-words type-label text-ink">{section.title}</span>
                       {section.status === 'attention' ? (
                         <span className={cn('shrink-0 rounded-full px-2 py-0.5 type-caption font-semibold', meta.className)}>
                           {meta.label}
                         </span>
                       ) : null}
                     </span>
-                    <span className="mt-0.5 block min-w-0 truncate type-caption text-ink-muted">
+                    <span className="mt-0.5 block min-w-0 break-words type-caption text-ink-muted">
                       {tally(section.count, section.unit)}
                       {section.hint ? ` · ${section.hint}` : ''}
                     </span>
                   </span>
-                  <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', meta.dot)} />
+                  <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />
                 </button>
               </li>
             )

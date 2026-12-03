@@ -57,7 +57,7 @@ export function ProfileRecord({
   const attention = status === 'attention' || status === 'missing'
 
   return (
-    <article className="min-w-0 overflow-hidden rounded-card border border-line bg-white">
+    <article data-profile-record className="min-w-0 border-b border-line">
       <div className="flex flex-col xl:flex-row xl:items-start xl:gap-2">
         <h3 className="w-full min-w-0 xl:flex-1">
           <button
@@ -65,7 +65,7 @@ export function ProfileRecord({
             aria-expanded={open}
             aria-controls={panelId}
             onClick={onToggle}
-            className="flex min-h-16 w-full items-start gap-3 p-3 text-left hover:bg-teal-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:p-3.5"
+            className="flex min-h-16 w-full items-start gap-2 px-1 py-3 text-left hover:bg-teal-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
           >
             {typeof number === 'number' ? (
               <span aria-hidden="true" className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-teal-soft type-caption font-semibold text-teal">
@@ -74,7 +74,7 @@ export function ProfileRecord({
             ) : null}
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 break-words type-card font-semibold text-ink">{title}</span>
+                <span className="min-w-0 break-words type-card text-ink">{title}</span>
                 {attention ? (
                   <span className="shrink-0 rounded-full bg-gold-soft px-2 py-0.5 type-caption font-semibold text-gold-ink">
                     {statusLabel ?? 'Check'}
@@ -100,9 +100,9 @@ export function ProfileRecord({
         </h3>
         {/* Row actions live OUTSIDE the toggle: nesting a button inside a button
             is invalid HTML and would swallow the click. */}
-        {actions ? <div className="min-w-0 px-3 pb-3 xl:shrink-0 xl:pl-0 xl:pr-2 xl:pt-3">{actions}</div> : null}
+        {actions ? <div className="min-w-0 pb-2 xl:shrink-0 xl:pt-2">{actions}</div> : null}
       </div>
-      <div id={panelId} hidden={!open} className="border-t border-line p-3 sm:p-4">
+      <div id={panelId} hidden={!open} className="pb-4">
         <div className="flex flex-col gap-3">{children}</div>
       </div>
     </article>
