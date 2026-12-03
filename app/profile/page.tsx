@@ -818,12 +818,9 @@ function CardSection({
     <Card
       id={id}
       data-guided-validation={validationState}
+      data-profile-editor-section
       tone="light"
-      className={cn(
-        'flex scroll-mt-24 flex-col overflow-hidden border-l-[3px] p-0 transition-colors',
-        accent?.rule ?? 'border-l-line',
-        open && 'border-teal/40',
-      )}
+      className="flex scroll-mt-24 flex-col overflow-hidden p-0"
     >
       <h2>
         <button
@@ -832,7 +829,7 @@ function CardSection({
           aria-expanded={open}
           aria-controls={panelId}
           data-profile-section-toggle
-          className="ui-panel-padding flex w-full items-center gap-3 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:p-5"
+          className="flex w-full items-center gap-2.5 px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal sm:px-4"
         >
           {/* Step marker — a tick once the block is complete, so progress is
               readable from the numbers column alone without reading any text. */}
@@ -856,7 +853,7 @@ function CardSection({
             <span className="flex flex-wrap items-center gap-2">
               <span
                 className={cn(
-                  'type-card',
+                  'type-card break-words',
                   // Open, the title is plain graphite — you are reading the
                   // block, not looking for it. Closed, it is its own colour so
                   // you can find it again.
@@ -918,7 +915,7 @@ function CardSection({
       {validationState ? <p role="status" className={cn('px-4 pb-3 type-helper', validationState === 'attention' ? 'text-alert' : 'text-ok')}>{validationState === 'resolved' ? 'The highlighted checks are resolved.' : validationMessage}</p> : null}
 
       {open ? (
-        <div id={panelId} className="ui-panel-padding border-t border-line p-4 sm:p-5">
+        <div id={panelId} data-profile-editor-panel className="px-3 py-4 sm:px-4">
           {action ? <div className="ui-action-group mb-4">{action}</div> : null}
           {children}
         </div>
@@ -2668,7 +2665,7 @@ function ProfileScreen() {
        passes: what we extracted, what needs confirming, and where to edit.
        Unlike the old block, the cards are NOT gated on `hasSavedProfile` — a first
        import must be able to see its own shape before anything is saved. */
-    return <main data-ui-service="profile" className="studio-page studio-profile-summary profile-overview-page">
+    return <main data-ui-service="profile" data-workspace-light className="studio-page studio-profile-summary profile-overview-page">
       {loadErrorBlock}
       <ProfileWorkspaceNav
         displayName={editor.full_name}
@@ -2682,8 +2679,8 @@ function ProfileScreen() {
         onReview={() => showView('details')}
         onAddSection={() => showView('details')}
       />
-      <details className="mt-4 rounded-card border border-line bg-white">
-        <summary className="min-h-11 cursor-pointer px-4 py-3 type-label font-semibold text-ink">Profile photo</summary>
+      <details className="profile-overview-photo">
+        <summary className="type-label">Profile photo</summary>
         <div className="px-4 pb-4">
           {/* The picker owns crop, zoom and validation. It uploads nothing on its
               own — the existing "Save changes" action does, exactly as before. */}
@@ -2691,7 +2688,7 @@ function ProfileScreen() {
         </div>
       </details>
       <details className="mt-4 profile-overview-visibility">
-        <summary className="type-label font-semibold">Resume visibility settings</summary>
+        <summary className="type-label">Resume visibility settings</summary>
         <fieldset className="min-w-0" disabled={submitting}>
           {visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}
         </fieldset>
@@ -2781,7 +2778,7 @@ function ProfileScreen() {
               <span className="font-semibold text-ink">
                 {doneCount} of {keyCount} key sections done.
               </span>{' '}
-              Open a step to fill it in. Your work is kept as you move between them.
+              Open a section to edit. Changes stay here until you save.
             </>
           )}
         </p>
@@ -2797,7 +2794,7 @@ function ProfileScreen() {
         </nav></details>
 
         </> : null}
-        {!reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo — optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
+        {!reviewingImport ? <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
 
         {/* IDENTITY & CONTACT — the card header opens Profile settings, the
             per-field "what appears on your CV" screen (was /profile/visibility). */}
@@ -3479,7 +3476,7 @@ function ProfileScreen() {
         </CardSection>
       </div>
 
-      {reviewingImport ? <details open={!reviewingImport || undefined} className="rounded-card border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-label">Profile photo — optional</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
+      {reviewingImport ? <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
       <details id="profile-visibility" className="mx-3 my-4 rounded-card border border-line bg-white sm:mx-5" open={searchParams.get('view') === 'settings'}><summary className="min-h-11 cursor-pointer p-4 type-label font-semibold text-ink">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
       </fieldset>
       {!reviewingImport ? saveBar : null}
