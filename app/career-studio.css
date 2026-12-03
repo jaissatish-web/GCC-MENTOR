@@ -435,7 +435,23 @@
 }
 
 .studio-profile-identity h2 { overflow-wrap: anywhere; }
-.app-type.internal-ui.career-studio .studio-profile-identity.saved-profile-intro { background:var(--ui-signal-soft,#e8f3f1); padding:16px; border-bottom:0; }
+/* Private saved profile, not export canvas or app navigation. */
+.app-type.internal-ui.career-studio .studio-profile-identity.saved-profile-intro {
+  background:radial-gradient(ellipse at top right,#195a61 0,transparent 52%),linear-gradient(135deg,#102b3d,#091e2c);
+  color:#fff; padding:18px; border-bottom:0; border-radius:14px;
+  box-shadow:inset 0 1px 0 #ffffff20,0 4px 15px #102b3d1a;
+}
+.app-type.internal-ui.career-studio .saved-profile-identity-copy { --ui-ink:#fff; --ui-ink-soft:#d3e7e6; color:#fff; }
+.app-type.internal-ui.career-studio .saved-profile-identity-copy h2 { color:var(--ui-ink); }
+.app-type.internal-ui.career-studio .saved-profile-identity-copy .type-caption { color:var(--ui-ink-soft); }
+.saved-experience-timeline { margin:4px 0 8px 7px; padding:0 0 0 15px; border-inline-start:2px solid #c6d8df; list-style:none; display:grid; gap:9px; }
+.saved-experience-entry { position:relative; min-width:0; overflow-wrap:anywhere; padding:10px 12px; border-radius:9px; border:1px solid #dce6ea; background:linear-gradient(#fff,#f8fafb); box-shadow:0 2px 5px #102b3d0b; }
+.saved-experience-entry::before { content:""; position:absolute; inset-inline-start:-23px; top:17px; width:12px; height:12px; border-radius:50%; background:#087f76; border:2px solid #fff; }
+.saved-experience-date { color:#465e72; }
+.saved-experience-entry [data-role-title] { color:#132f47; }
+.saved-experience-details summary { display:flex; gap:5px; min-height:44px; width:fit-content; align-items:center; color:#056d65; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
+.saved-experience-details:not([open]) .saved-collapse,.saved-experience-details[open] .saved-expand { display:none; }
+.saved-experience-details[open] summary svg { transform:rotate(180deg); }
 
 @media (min-width: 640px) {
   .app-type.internal-ui.career-studio .studio-profile-identity {

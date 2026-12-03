@@ -93,20 +93,27 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
     if (!confirmed) { focusConfirmation(); return }
     onSave()
   }
+  const blocking = issues.filter(issue => issue.required)
+  const optional = issues.filter(issue => !issue.required)
   return <main className={styles.workspace} data-profile-review-v4="true">
     <header className={styles.header}>
       <h1>{manualEntry ? 'Enter your career details' : 'Review your Career Profile'}</h1>
       <p>{manualEntry ? 'Add what you know. You can fill in the rest later.' : 'Check what we pulled from your resume. Tap a section to edit it.'}</p>
       <div className={styles.headerActions}>
         {unresolvedCount > issues.length ? <button type="button" className={styles.attention} onClick={onUnresolved}>{unresolvedCount} {unresolvedCount === 1 ? 'detail needs' : 'details need'} checking</button> : null}
-        <button ref={sourceTrigger} type="button" className={styles.secondary} aria-expanded={sourceOpen} aria-controls="v4-source-panel" onClick={() => setSourceOpen(open => !open)}>Compare with source</button>
+        <button ref={sourceTrigger} type="button" className={styles.quietAction} aria-expanded={sourceOpen} aria-controls="v4-source-panel" onClick={() => setSourceOpen(open => !open)}>Compare with source</button>
       </div>
-      {issues.length ? <section className={styles.issuePanel} aria-labelledby="v4-attention-title">
-        <h2 id="v4-attention-title">What needs your attention</h2>
-        <p>Fix invalid entries before saving. If a fact is missing or uncertain, you can leave it unconfirmed and come back later.</p>
-        <ul className={styles.issueList}>{issues.slice(0, 3).map(issue => <IssueRow key={issue.id} issue={issue} />)}</ul>
-        {issues.length > 3 ? <details className={styles.moreIssues}><summary>Show {issues.length - 3} more {issues.length === 4 ? 'item' : 'items'}</summary><ul className={styles.issueList}>{issues.slice(3).map(issue => <IssueRow key={issue.id} issue={issue} />)}</ul></details> : null}
-        {!saveDisabled && issues.some(issue => !issue.required) ? <button type="button" className={styles.secondary} onClick={focusConfirmation}>Leave unconfirmed for now</button> : null}
+      {issues.length ? <section className={styles.reviewNotices} aria-labelledby="v4-attention-title">
+        <h2 id="v4-attention-title" className="sr-only">What needs your attention</h2>
+        {blocking.length ? <div className={styles.blockingChecks}>
+          <h3>{blocking.length === 1 ? '1 item to fix before saving' : `${blocking.length} items to fix before saving`}</h3>
+          <ul className={styles.issueList}>{blocking.map(issue => <IssueRow key={issue.id} issue={issue} />)}</ul>
+        </div> : null}
+        {optional.length ? <details data-optional-review className={styles.optionalChecks}>
+          <summary>{optional.length === 1 ? '1 item you can check later' : `${optional.length} items you can check later`}</summary>
+          <ul className={styles.issueList}>{optional.map(issue => <IssueRow key={issue.id} issue={issue} />)}</ul>
+          {!saveDisabled ? <button type="button" className={styles.quietAction} onClick={focusConfirmation}>Leave unconfirmed for now</button> : null}
+        </details> : null}
       </section> : null}
       {recoveryNotice ? <p className={styles.notice} role="status">{recoveryNotice}</p> : null}
     </header>
@@ -123,7 +130,7 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
       <label className={styles.acknowledgement}><input ref={confirmation} id="v4-profile-confirm" type="checkbox" checked={confirmed} disabled={busy} onChange={event => onConfirm(event.target.checked)} /><span>I have checked the details I supplied. Missing or uncertain information will remain unconfirmed.</span></label>
     </section>
     <div className={styles.saveBar}>
-      <div role={error ? 'alert' : 'status'} aria-live={error ? 'assertive' : 'polite'} className={error ? styles.error : styles.saveStatus}>{error ?? (busy ? 'Saving your Career Profile…' : 'You’ll return to Home after saving.')}</div>
+      <div data-has-message={Boolean(error || busy) || undefined} role={error ? 'alert' : 'status'} aria-live={error ? 'assertive' : 'polite'} className={error ? styles.error : styles.saveStatus}>{error ?? (busy ? 'Saving your Career Profile…' : '')}</div>
       <div className={styles.saveActions}>{onCancel ? <button type="button" className={styles.secondary} disabled={busy} onClick={onCancel}>Cancel</button> : null}<button type="button" className={styles.primary} disabled={busy || saveDisabled} onClick={save}>{busy ? 'Saving…' : 'Save Career Profile'}</button></div>
     </div>
   </main>
@@ -132,6 +139,6 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
 function IssueRow({ issue }: { issue: ReviewWorkspaceIssue }) {
   return <li className={styles.issueRow} data-required={issue.required || undefined}>
     <div><span className={styles.issueStatus}>{issue.required ? 'Fix to save' : 'Can add or check later'}</span><h3>{issue.title}</h3><p>{issue.reason}</p></div>
-    <button type="button" data-review-edit={issue.field} aria-label={`Edit ${issue.title}`} className={styles.secondary} onClick={issue.onEdit}>Edit field</button>
+    <button type="button" data-review-edit={issue.field} aria-label={`Edit ${issue.title}`} className={styles.quietAction} onClick={issue.onEdit}>Edit field</button>
   </li>
 }
