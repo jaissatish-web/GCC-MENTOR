@@ -99,7 +99,7 @@ assert.ok(missingLetter.includes('Continue your interview') && missingLetter.inc
 const otherJob = renderToStaticMarkup(React.createElement(HomeNextStep,{action:{...followAction,state:'job_needs_qa',href:'/interview-qa?package=other-job',cta:'Prepare answers'},packages:[{...followJob,updated_at:'2026-10-17'},{...followJob,id:'other-job',target_job_title:'Other role',mock_in_progress:false}],ready:true,error:false,onRetry:()=>{}}))
 assert.ok(otherJob.includes('Next suggested step · Other role') && otherJob.includes('href="/mock-interview?package=active-job"'),'Secondary actions for a different workspace must identify that job')
 const firstHtml = renderToStaticMarkup(React.createElement(HomeNextStep,{action:computeNextAction(null,[],0),packages:[],ready:true,error:false,onRetry:()=>{}}))
-assert.ok(firstHtml.includes('Start here') && firstHtml.includes('href="/profile?import=upload"'))
+assert.ok(firstHtml.includes('Start here') && firstHtml.includes('href="/profile/import"'))
 const dateProps={packages:[followJob],loading:false,error:false,onRetry:()=>{},now:new Date(2026,9,17,10)}
 const datesHtml=renderToStaticMarkup(React.createElement(HomeUpcomingDates,dateProps))
 assert.ok(datesHtml.includes('<details id="home-reminders"') && datesHtml.includes('<summary') && !datesHtml.includes(' open=""'), 'Reminders are a native, initially collapsed disclosure')
@@ -148,11 +148,3 @@ assert.ok(draftPriority.includes('Review imported resume') && !draftPriority.inc
 if (cssExtension) require.extensions['.css'] = cssExtension
 else delete require.extensions['.css']
 console.log('PASS: reference Home actual totals, unknown documents, reminder dates, stale/error states and pending-import/interview priority')
-
-const { shouldOfferFirstResume } = require('../lib/firstResumeOnboarding')
-const emptyAccount = { pendingDraftAbsent:true,ready:true,error:false,profileExists:false,profileLoaded:true,profileError:false,packagesLoaded:true,packagesError:false,packageCount:0,overviewLoading:false,overviewError:false,resumeCount:0,nextActionState:'no_profile' }
-assert.equal(shouldOfferFirstResume(emptyAccount),true,'Offer guidance after confirmed empty reads')
-for(const override of [{pendingDraftAbsent:false},{pendingDraftAbsent:undefined},{ready:false},{profileLoaded:false},{packagesLoaded:false},{overviewLoading:true},{error:true},{profileError:true},{packagesError:true},{overviewError:true},{resumeCount:undefined},{resumeCount:1},{packageCount:1},{profileExists:true},{nextActionState:'draft_waiting'}]) {
- assert.equal(shouldOfferFirstResume({...emptyAccount,...override}),false,`No onboarding interruption for ${JSON.stringify(override)}`)
-}
-console.log('PASS: first-resume popup only for a confirmed empty account; loading/error/pending/existing work remains protected')

@@ -23,7 +23,7 @@ const makeReview=()=>({version:1,id:'fixture-review-'+scenario,createdAt:'2026-1
 const freshDraft=()=>({...structuredClone(fixture),id:undefined,user_id:undefined,full_name:'Nina Sample',professional_summary:reviewBefore,additional_information:[{label:'English',value:'Working language',level:'Professional',category_name:'Languages'}],work_experience:fixture.work_experience.map(w=>({...w,id:undefined})),skills:fixture.skills.map(s=>({...s,id:undefined})),education:fixture.education.map(e=>({...e,id:undefined})),certifications:fixture.certifications.map(c=>({...c,id:undefined}))})
 
 async function bundle(){
- writeFileSync(dir+'/entry.jsx',`import React from'react';import{createRoot}from'react-dom/client';import{AppShell}from${JSON.stringify(root+'/components/layout/AppShell.tsx')};import Profile from${JSON.stringify(root+'/app/profile/page.tsx')};createRoot(document.getElementById('root')).render(<AppShell><Profile/></AppShell>);`)
+ writeFileSync(dir+'/entry.jsx',`import React from'react';import{createRoot}from'react-dom/client';import{AppShell}from${JSON.stringify(root+'/components/layout/AppShell.tsx')};import Profile from${JSON.stringify(root+'/app/profile/page.tsx')};import Dashboard from${JSON.stringify(root+'/app/dashboard/page.tsx')};import{usePathname}from'next/navigation';function App(){const path=usePathname();return <AppShell>{path==='/dashboard'?<Dashboard/>:<Profile/>}</AppShell>}createRoot(document.getElementById('root')).render(<App/>);`)
  writeFileSync(dir+'/navigation.js',`import{useSyncExternalStore,useMemo}from'react';const sub=fn=>{addEventListener('popstate',fn);addEventListener('fixture-location',fn);return()=>{removeEventListener('popstate',fn);removeEventListener('fixture-location',fn)}};for(const key of ['pushState','replaceState']){const fn=history[key].bind(history);history[key]=(...a)=>{fn(...a);dispatchEvent(new Event('fixture-location'))}}export function usePathname(){return useSyncExternalStore(sub,()=>location.pathname)}export function useSearchParams(){const search=useSyncExternalStore(sub,()=>location.search);return useMemo(()=>new URLSearchParams(search),[search])}const router={push:u=>{history.pushState(null,'',u)},replace:u=>{history.replaceState(null,'',u)},refresh:()=>location.reload()};export function useRouter(){return router}`)
  writeFileSync(dir+'/link.js',`import React from'react';export default function Link({prefetch,replace,scroll,...props}){return React.createElement('a',props)}`)
  writeFileSync(dir+'/footer.js',`export function AppFooter(){return null}`)
@@ -40,7 +40,7 @@ function serve(){
   const url=new URL(req.url,'http://fixture'),p=url.pathname
   const send=(body,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body))}
   if(p==='/__scenario'){
-   scenario=url.searchParams.get('state')||'saved';profileWritten=false;holdProfileLookup=false;profileLookupReply=null;profile=['new-import','guided-review','retry-import','incomplete-import','invalid-import','manual','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?null:structuredClone(fixture);writes=[];failPhoto=scenario==='photo-error';failProfileOnce=scenario==='retry-import';pending=['new-import','guided-review','retry-import','existing-import','incomplete-import','invalid-import','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?{draft:freshDraft(),report:{review:makeReview()}}:null
+   scenario=url.searchParams.get('state')||'saved';profileWritten=false;holdProfileLookup=false;profileLookupReply=null;profile=['new-import','guided-review','retry-import','incomplete-import','invalid-import','manual','processing-new','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?null:structuredClone(fixture);writes=[];failPhoto=scenario==='photo-error';failProfileOnce=scenario==='retry-import';pending=['new-import','guided-review','retry-import','existing-import','incomplete-import','invalid-import','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?{draft:freshDraft(),report:{review:makeReview()}}:null
    if(scenario==='guided-review')pending.draft.education[0].institution=''
    if(scenario==='incomplete-import')Object.assign(pending.draft,{full_name:'',email:'',phone:'',whatsapp:'',work_experience:[{company:'Fictional employer',role:'Engineer',start_date:null,end_date:null,description:'Maintained equipment.',highlights:[]}],education:[],skills:[],certifications:[]})
    if(scenario==='existing-import'){pending.draft.full_name='Nina From New Resume';pending.draft.work_experience[1].description='Newly supplied reception responsibilities.'}
@@ -79,7 +79,7 @@ function serve(){
     const chunks=[];for await(const chunk of req)chunks.push(chunk)
     const raw=Buffer.concat(chunks).toString();let body={};try{body=JSON.parse(raw)}catch{}
     writes.push({path:p,method:req.method,body,...(p==='/api/profile/photo'?{croppedJpeg:raw.includes('Content-Type: image/jpeg')}: {})})
-    if(['/api/parse/text','/api/parse/upload'].includes(p)&&scenario==='processing-import'){resumeImportReply=send;return}
+    if(['/api/parse/text','/api/parse/upload'].includes(p)&&['processing-import','processing-new'].includes(scenario)){resumeImportReply=send;return}
     if(p==='/api/profile'&&req.method==='PUT'&&failProfileOnce){failProfileOnce=false;return send({error:'Temporary save failure. Please try again.'},503)}
     if(p==='/api/profile'&&req.method==='PUT'&&scenario==='save-conflict')return send({error:'Fictional stale profile conflict. Reload before saving.'},409)
     if(p==='/api/profile'&&req.method==='PUT'){profileWritten=true;profile={...fixture,...profile,...body,id:fixture.id,updated_at:'2026-10-25T20:00:00Z'};return send({updated_at:profile.updated_at})}
@@ -97,6 +97,8 @@ function serve(){
     return send({error:'External writes disabled'},409)
    }
    if(p==='/api/profile'){if(scenario==='refetch-failure'&&profileWritten)return send({error:'Fictional post-save refetch failure'},503);if(holdProfileLookup){profileLookupReply=send;return}return profile?send(profile):send({error:'No profile'},404)}
+   if(p==='/api/packages')return send({packages:[],nextCursor:null})
+   if(p==='/api/dashboard/overview')return send({stages:{},resume_count:0})
    if(p==='/api/profile/pending-draft')return send({pending})
    if(p==='/api/profile/import-review')return send({review:pending?.report?.review??null})
    if(p==='/api/parse/recreate-status')return send({allowed:true,remaining:3,limit:3,used:0})
@@ -146,12 +148,17 @@ function serve(){
  const save=async()=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await confirmAcknowledgement();await page.waitForFunction(()=>document.querySelector('#v4-profile-confirm')?.checked);await click('Save Career Profile')}
  const snap=async name=>{const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});checks.push({check:'screenshot',name,width:await page.evaluate(()=>innerWidth),path})}
  await page.setViewport({width:390,height:900,deviceScaleFactor:1})
+ await state('manual')
+ await page.goto(origin+'/dashboard',{waitUntil:'domcontentloaded'})
+ await page.waitForSelector('a[href="/profile/import"]')
+ assert.equal(await page.$$eval('main[aria-label="Career dashboard"] a[href="/profile/import"]',links=>links.filter(link=>link.textContent.trim()==='Build my Career Profile').length),1,'Home shows one clear first-profile CTA')
+ assert.equal(await page.$('[role="dialog"]'),null,'Home does not interrupt first-time users')
  await state('guided-review')
  await go()
  const attention='[aria-labelledby="v4-attention-title"]'
  await page.waitForSelector(attention,{visible:true,timeout:5000})
- await page.waitForSelector('#extraction-summary-heading',{visible:true})
  assert.match(await page.$eval(attention,element=>element.textContent),/awarding institution|school, college or institution/i)
+ assert.equal(await page.$('[data-profile-review-v4] [aria-label="Career Profile stages"]'),null,'review does not show a redundant multi-step wizard')
  await clickSelector(attention+' button[data-review-edit="education.0.institution"]')
  await page.waitForFunction(()=>/^f_education_.+_institution$/.test(document.activeElement?.id||''))
  assert.equal(await page.evaluate(()=>document.activeElement.value),'')
@@ -177,19 +184,23 @@ function serve(){
  await page.waitForFunction(()=>document.activeElement?.id==='v4-profile-confirm')
  assert.equal((await allWrites()).length,0,'deferring review must not write or confirm any fact')
  await save()
- await page.waitForSelector('[data-profile-review-saved]')
- await click('View Career Profile')
+ await page.waitForFunction(()=>location.pathname==='/dashboard')
+ await page.waitForFunction(()=>[...document.querySelectorAll('[role=status]')].some(node=>node.textContent==='Career Profile saved.'))
+ const viewProfile=await page.$('main[aria-label="Career dashboard"] a[href="/profile"]')
+ assert.ok(viewProfile,'Home offers a link to the saved profile')
+ await viewProfile.click()
  await page.waitForSelector('.studio-profile-identity')
+ assert.ok((await page.$eval('[data-saved-profile-section="sec_work_experience"]',node=>node.innerText)).includes('Example Care Services'),'the saved profile shows employer facts without opening the editor')
  for (const width of [320,390,1440]) {
   await page.setViewport({width,height:900,deviceScaleFactor:1})
   const summary=await page.$eval('.studio-profile-identity',header=>{
    const identity=header.firstElementChild
    const title=identity.querySelector('h2')
    const action=[...header.querySelectorAll('button')].find(button=>button.textContent.trim()==='Edit Career Profile')
-   const section=[...document.querySelectorAll('main li button')].find(button=>button.textContent.includes('Professional Licences'))
+   const section=document.querySelector('[data-saved-profile-section="sec_license"] h3')
    return {title: getComputedStyle(title).whiteSpace, actionHeight: action.getBoundingClientRect().height,
     stacks: action.getBoundingClientRect().top >= identity.getBoundingClientRect().bottom - 1,
-    labelTruncates: [...(section?.querySelectorAll('span')??[])].some(span=>span.textContent.trim()==='Professional Licences & Approvals'&&getComputedStyle(span).textOverflow==='ellipsis'),
+    labelTruncates: getComputedStyle(section).textOverflow==='ellipsis',
     overflow:document.documentElement.scrollWidth>innerWidth+1}
   })
   assert.equal(summary.overflow,false,'Career Profile summary fits '+width)
@@ -221,7 +232,7 @@ function serve(){
  const projectDate=await page.evaluate(()=>document.activeElement.id)
  await set('#'+projectDate,'2025-08')
  await save()
- await page.waitForSelector('[data-profile-review-saved]')
+ await page.waitForFunction(()=>location.pathname==='/dashboard')
  const projectPayload=(await allWrites()).find(write=>write.path==='/api/profile').body.projects
  assert.equal(projectPayload[0].start_date,null,'unknown project date stays blank')
  assert.equal(projectPayload[1].start_date,'2025-08','typed date keeps month precision')
@@ -269,6 +280,7 @@ function serve(){
  assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'refused upload or switching input cannot update a profile')
  checks.push({check:'refused upload offers direct paste and manual alternatives without saving'})
 
+ await state('processing-new');await page.goto(origin+'/profile/import',{waitUntil:'domcontentloaded'});await page.waitForSelector('[data-resume-import]');await click('Paste text');await page.type('#resume-import-text','Fictional Gulf CV: Nina Sample, Operations Coordinator at Example Care Services. Coordinated appointment schedules.');await click('Read this text');await page.waitForSelector('[data-processing-inline]');assert.equal(new URL(page.url()).pathname,'/profile/import','processing stays on the intake page');for(let i=0;i<30 && !(await allWrites()).some(write=>write.path==='/api/parse/text');i++)await new Promise(resolve=>setTimeout(resolve,50));assert.equal((await fetch(origin+'/__resolve-import?outcome=success')).ok,true);await page.waitForSelector('[data-profile-review-v4]');assert.equal(new URL(page.url()).pathname,'/profile/review','successful reading opens review without an intermediate step');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0);await save();await page.waitForFunction(()=>location.pathname==='/dashboard');checks.push({check:'first paste stays on one processing page, then opens review and returns to Home'})
  for(const width of [320,360,390,768,1024,1440]){
   await page.setViewport({width,height:900,deviceScaleFactor:1});await state('new-import');await go();await page.waitForSelector('#f_full_name')
   assert.equal(await page.$eval('#f_full_name',input=>input.value),'Nina Sample','extraction opens editable canonical facts without an extra review route')
@@ -303,7 +315,7 @@ function serve(){
  await click('Save Career Profile');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'unacknowledged save cannot write');assert.equal(await page.evaluate(()=>document.activeElement?.id),'v4-profile-confirm')
  await clickSelector('#v4-profile-confirm');await set(firstStart,'2021-07-17');await page.waitForFunction(()=>!document.querySelector('#v4-profile-confirm').checked)
  assert.equal(await page.$eval(firstStart,input=>input.value),'2021-07-17','full day remains editable')
- await save();await page.waitForSelector('[data-profile-review-saved]');await snap('saved-390')
+ await save();await page.waitForFunction(()=>location.pathname==='/dashboard');await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'});await page.waitForSelector('[data-saved-profile-content]');await snap('saved-390')
  const body=(await allWrites()).find(write=>write.path==='/api/profile').body
  assert.equal(body.work_experience[0].start_date,'2021-07-17');assert.equal(body.work_experience[0].start_date_precision,'day');assert.equal(body.work_experience[0].end_date,'2023-06');assert.equal(body.work_experience[0].end_date_precision,'month');assert.equal(body.certifications[0].issue_date,'2019');assert.equal(body.certifications[0].issue_date_precision,'year');assert.equal(body.certifications[0].expiry_date,'2025-06-17');assert.equal(body.certifications[0].expiry_date_precision,'day')
  assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,1,'one atomic profile request')
@@ -312,26 +324,26 @@ function serve(){
  await state('new-import');await go();await set('#f_full_name','Nina Locally Corrected');await clickSelector('#v4-profile-confirm');await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('[data-profile-review-v4]');await page.waitForFunction(()=>document.querySelector('#f_full_name')?.value==='Nina Locally Corrected')
  assert.equal(await page.$eval('#v4-profile-confirm',input=>input.checked),false,'restoration resets acknowledgement');assert.equal((await allWrites()).length,0,'same-tab recovery never reruns extraction or writes')
  checks.push({check:'same-tab corrected draft recovery and acknowledgement reset'})
+ await state('new-import');await go();await page.waitForSelector('#f_full_name',{visible:true});await click('Confirm section');await page.waitForFunction(()=>document.querySelector('#sec_identity [data-profile-section-toggle]')?.textContent.includes('Confirmed'));await set('#f_full_name','Nina Edited');await page.waitForFunction(()=>!document.querySelector('#sec_identity [data-profile-section-toggle]')?.textContent.includes('Confirmed'));assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'a section check never writes the profile');checks.push({check:'inline confirmation is scoped to unchanged section data'})
  await state('invalid-import');await go();await page.waitForSelector('#f_email');await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Save Career Profile')?.disabled)
  const correction=await page.evaluateHandle(()=>[...document.querySelectorAll('a,button')].find(element=>/Correct.*invalid/i.test(element.textContent)));assert.ok(correction.asElement(),'invalid disabled save has a focusable correction action');await correction.asElement().click();await page.waitForFunction(()=>document.activeElement?.id==='f_email');assert.equal((await allWrites()).length,0)
- await set('#f_email','nina.corrected@example.com');await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Save Career Profile')?.disabled);await save();await page.waitForSelector('[data-profile-review-saved]');checks.push({check:'invalid supplied value disabled save, focusable correction, local repair and save'})
+ await set('#f_email','nina.corrected@example.com');await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(button=>button.textContent.trim()==='Save Career Profile')?.disabled);await save();await page.waitForFunction(()=>location.pathname==='/dashboard');checks.push({check:'invalid supplied value disabled save, focusable correction, local repair and save'})
  for(const name of ['retry-import','save-conflict','refetch-failure']){
   await state(name);await go();await set('#f_full_name','Nina Failure Draft');await save()
   const expected=name==='retry-import'?'Temporary save failure':name==='save-conflict'?'Fictional stale profile conflict':'saved'
   await page.waitForFunction(text=>document.body.innerText.toLowerCase().includes(text.toLowerCase()),{},expected)
-  assert.equal(await page.$('[data-profile-review-saved]'),null,name+' never claims ordinary success')
+  assert.equal(new URL(page.url()).pathname,'/profile/review',name+' never claims ordinary success')
   if(name!=='refetch-failure')assert.equal(await page.$eval('#f_full_name',input=>input.value),'Nina Failure Draft',name+' retains corrections')
-  if(name==='retry-import'){await click('Save Career Profile');await page.waitForSelector('[data-profile-review-saved]');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,2,'failed save retries same explicit request')}
+  if(name==='retry-import'){await click('Save Career Profile');await page.waitForFunction(()=>location.pathname==='/dashboard');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,2,'failed save retries same explicit request')}
   checks.push({check:'truthful '+name})
  }
  await state('cleanup-failure');await go();await save();await page.waitForFunction(()=>/saved/i.test(document.body.innerText)&&/reading|cleanup/i.test(document.body.innerText));assert.equal((await(await fetch(origin+'/__profile')).json()).full_name,'Nina Sample','cleanup failure does not erase successful profile save');assert.ok(await page.evaluate(()=>/could not|failed|again|remain/i.test(document.body.innerText)),'cleanup failure remains visible and actionable');checks.push({check:'post-save pending-reading cleanup failure is honest and factual save retained'})
- await state('new-import');await go('/profile/review?blockReviewStorage=1');await page.waitForFunction(()=>/keep this tab open/i.test(document.body.textContent));await set('#f_full_name','Nina Storage Unavailable');assert.equal((await allWrites()).length,0,'blocked checkpoint storage never causes auto-save');await save();await page.waitForSelector('[data-profile-review-saved]');checks.push({check:'blocked session recovery warns honestly and explicit save still works'})
+ await state('new-import');await go('/profile/review?blockReviewStorage=1');await page.waitForFunction(()=>/keep this tab open/i.test(document.body.textContent));await set('#f_full_name','Nina Storage Unavailable');assert.equal((await allWrites()).length,0,'blocked checkpoint storage never causes auto-save');await save();await page.waitForFunction(()=>location.pathname==='/dashboard');checks.push({check:'blocked session recovery warns honestly and explicit save still works'})
  await state('existing-import');await page.goto(origin+'/profile/review',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>[...document.querySelectorAll('button span')].some(span=>span.textContent.trim()==='Review what this resume adds'));await page.evaluate(()=>[...document.querySelectorAll('button span')].find(span=>span.textContent.trim()==='Review what this resume adds').closest('button').click());await page.waitForSelector('[data-profile-review-v4]');await page.waitForSelector('#f_full_name')
  assert.equal(await page.$eval('#f_full_name',input=>input.value),'Nina Sample','Add keeps saved scalar facts')
  await page.evaluate(()=>document.querySelector('#v4-proposed-updates details').open=true)
- const chooseName=async()=>{const handle=await page.evaluateHandle(()=>[...document.querySelectorAll('label')].find(label=>label.textContent.includes('Use resume value for Full name'))?.querySelector('input'));assert.ok(handle.asElement());await handle.asElement().click();await handle.dispose()}
+ const chooseName=async()=>{const handle=await page.waitForFunction(()=>[...document.querySelectorAll('#v4-proposed-updates label')].find(label=>label.textContent.includes('Use resume value for Full name'))?.querySelector('input:enabled'));assert.ok(handle.asElement());await clickHandle(handle.asElement());await handle.dispose()}
  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('#v4-proposed-updates input[type=checkbox]')].every(input=>input.disabled)),'Add cannot overwrite saved fields')
- await page.click('input[name="v4-import-mode"]:nth-of-type(1)').catch(()=>{})
  await page.evaluate(()=>document.querySelectorAll('input[name="v4-import-mode"]')[1].click());await chooseName();await page.waitForFunction(()=>document.querySelector('#f_full_name')?.value==='Nina From New Resume')
  await page.evaluate(()=>document.querySelectorAll('input[name="v4-import-mode"]')[0].click());await page.waitForFunction(()=>document.querySelector('#f_full_name')?.value==='Nina Sample')
  await page.evaluate(()=>document.querySelectorAll('input[name="v4-import-mode"]')[1].click());await chooseName();await click('Keep saved role');await section('Work');await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
@@ -341,9 +353,9 @@ function serve(){
  assert.ok(await page.evaluate(()=>document.body.textContent.includes('Saved role kept; incoming entry not added.')),'restored ambiguity choice')
  await set('#f_current_location','Manually corrected location');await page.evaluate(()=>document.querySelectorAll('input[name="v4-import-mode"]')[0].click());await page.waitForFunction(()=>document.querySelector('#f_full_name')?.value==='Nina Sample');assert.equal(await page.$eval('#f_current_location',input=>input.value),'Manually corrected location','switching Add only clears staged overwrite facts, preserving unrelated manual correction')
  checks.push({check:'existing profile Add/update isolation, explicit repeated-role choice, reload mode/choices and manual-edit preservation'})
- await state('incomplete-import');await go();await save();await page.waitForSelector('[data-profile-review-saved]');const incomplete=(await allWrites()).find(write=>write.path==='/api/profile').body;assert.equal(incomplete.full_name,'');assert.equal(incomplete.email,'');assert.ok(!incomplete.work_experience[0].start_date);assert.equal(incomplete.work_experience[0].end_date_unconfirmed,true,'saving an incomplete timeline cannot invent current employment');checks.push({check:'incomplete permitted facts save explicitly without inventing dates/current status'})
- await state('linkedin-import');await go();await save();await page.waitForSelector('[data-profile-review-saved]');assert.equal((await allWrites()).find(write=>write.path==='/api/profile').body.linkedin_url,'javascript:alert(1)');assert.equal(await page.$$eval('a[href^="javascript:"],a[href^="data:"]',links=>links.length),0,'optional advisory never becomes executable markup');checks.push({check:'optional LinkedIn advisory remains supplied text and does not block save'})
- await state('manual');await page.goto(origin+'/profile/import',{waitUntil:'domcontentloaded'});await page.waitForSelector('[data-resume-import]');await click('Type it myself');await page.waitForSelector('#profile-editor');await page.evaluate(()=>{const nav=document.querySelector('nav[aria-label="Career Profile blocks"]');nav.closest('details').open=true;[...nav.querySelectorAll('button')].find(button=>button.textContent.includes('Personal & Contact')).click()});await page.waitForSelector('#f_full_name');await set('#f_full_name','Nina Manual Entry');await click('Save changes');await page.waitForSelector('[data-profile-review-v4]');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'manual entry joins review before the factual write');assert.ok(await page.evaluate(()=>document.querySelector('[aria-label="Career Profile stages"]').textContent.includes('Manual entry')),'manual path does not claim an AI extraction');await save();await page.waitForSelector('[data-profile-review-saved]');checks.push({check:'manual input joins the canonical V4 acknowledgement/save without invented extraction'})
+ await state('incomplete-import');await go();await save();await page.waitForFunction(()=>location.pathname==='/dashboard');const incomplete=(await allWrites()).find(write=>write.path==='/api/profile').body;assert.equal(incomplete.full_name,'');assert.equal(incomplete.email,'');assert.ok(!incomplete.work_experience[0].start_date);assert.equal(incomplete.work_experience[0].end_date_unconfirmed,true,'saving an incomplete timeline cannot invent current employment');checks.push({check:'incomplete permitted facts save explicitly without inventing dates/current status'})
+ await state('linkedin-import');await go();await save();await page.waitForFunction(()=>location.pathname==='/dashboard');assert.equal((await allWrites()).find(write=>write.path==='/api/profile').body.linkedin_url,'javascript:alert(1)');assert.equal(await page.$$eval('a[href^="javascript:"],a[href^="data:"]',links=>links.length),0,'optional advisory never becomes executable markup');checks.push({check:'optional LinkedIn advisory remains supplied text and does not block save'})
+ await state('manual');await page.goto(origin+'/profile/import',{waitUntil:'domcontentloaded'});await page.waitForSelector('[data-resume-import]');await click('Type it myself');await page.waitForSelector('[data-profile-review-v4]');assert.equal(new URL(page.url()).pathname,'/profile/review');await page.waitForSelector('#f_full_name',{visible:true});await set('#f_full_name','Nina Manual Entry');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'manual entry never writes before final save');await save();await page.waitForFunction(()=>location.pathname==='/dashboard');checks.push({check:'manual starts in the same inline editor and saves straight to Home'})
  assert.deepEqual(errors,[],'no application runtime errors');assert.deepEqual(external,[],'no external requests')
  writeFileSync(output+'/results.json',JSON.stringify({checks,errors,external,limitations:['Synthetic APIs verify browser orchestration; real Postgres atomic behavior is covered separately.','No real assistive-technology audit, physical virtual-keyboard test or production-authenticated operation.']},null,2))
  console.log('PASS V4 real profile page: '+checks.length+' responsive/functional checks; canonical inline editing, source/focus/no-write, single acknowledgement, precision payload/refetch/recovery/errors with synthetic APIs only')

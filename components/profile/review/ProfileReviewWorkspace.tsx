@@ -38,8 +38,6 @@ export interface ProfileReviewWorkspaceProps {
   onCancel?: () => void
   recoveryNotice?: string | null
   changesSummary?: ReactNode
-  /** What the extraction found, shown above the editor (see ExtractionSummary). */
-  extractionSummary?: ReactNode
   source?: ReactNode
   sourceLabel?: string
   sourceNotice?: string
@@ -47,7 +45,7 @@ export interface ProfileReviewWorkspaceProps {
 }
 
 /** Presentation only: all values and writes belong to the existing canonical profile editor. */
-export function ProfileReviewWorkspace({ children, manualEntry = false, sections, activeSectionId, onSectionChange, unresolvedCount, onUnresolved, issues = [], confirmed, onConfirm, busy = false, error, saveDisabled = false, onSave, onCancel, recoveryNotice, changesSummary, extractionSummary, source, sourceLabel = 'Originally extracted details', sourceNotice, onSourceReattach }: ProfileReviewWorkspaceProps) {
+export function ProfileReviewWorkspace({ children, manualEntry = false, sections, activeSectionId, onSectionChange, unresolvedCount, onUnresolved, issues = [], confirmed, onConfirm, busy = false, error, saveDisabled = false, onSave, onCancel, recoveryNotice, changesSummary, source, sourceLabel = 'Originally extracted details', sourceNotice, onSourceReattach }: ProfileReviewWorkspaceProps) {
   const [sourceOpen, setSourceOpen] = useState(false)
   const [modal, setModal] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 1099px)').matches)
   const sourceRef = useRef<HTMLElement>(null)
@@ -97,12 +95,8 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
   }
   return <main className={styles.workspace} data-profile-review-v4="true">
     <header className={styles.header}>
-      <p className={styles.eyebrow}>YOUR CAREER, ACCURATELY CAPTURED</p>
-      <h1>Review your Career Profile</h1>
-      <p>Check the items below, then save your profile. You can edit it anytime.</p>
-      <ol className={styles.stages} aria-label="Career Profile stages">
-        {['Add information', manualEntry ? 'Manual entry' : 'AI extraction', 'Review and edit', 'Confirm and save'].map((label, index) => <li key={label} aria-current={index === 2 ? 'step' : undefined}><span aria-hidden="true">{index < 2 ? '✓' : index + 1}</span>{label}</li>)}
-      </ol>
+      <h1>{manualEntry ? 'Enter your career details' : 'Review your Career Profile'}</h1>
+      <p>{manualEntry ? 'Add what you know. You can fill in the rest later.' : 'Check what we pulled from your resume. Tap a section to edit it.'}</p>
       <div className={styles.headerActions}>
         {unresolvedCount > issues.length ? <button type="button" className={styles.attention} onClick={onUnresolved}>{unresolvedCount} {unresolvedCount === 1 ? 'detail needs' : 'details need'} checking</button> : null}
         <button ref={sourceTrigger} type="button" className={styles.secondary} aria-expanded={sourceOpen} aria-controls="v4-source-panel" onClick={() => setSourceOpen(open => !open)}>Compare with source</button>
@@ -115,10 +109,6 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
         {!saveDisabled && issues.some(issue => !issue.required) ? <button type="button" className={styles.secondary} onClick={focusConfirmation}>Leave unconfirmed for now</button> : null}
       </section> : null}
       {recoveryNotice ? <p className={styles.notice} role="status">{recoveryNotice}</p> : null}
-      {/* The ten-second summary sits directly under the header, so a first-time
-          user sees WHAT was extracted before any form field. Rendered by the page,
-          which owns the counts. */}
-      {extractionSummary ? <div className={styles.extractionSummary}>{extractionSummary}</div> : null}
     </header>
     <div className={`${styles.layout} ${sourceOpen ? styles.sourceIsOpen : ''}`}>
       <details className={styles.sectionJump}><summary>Jump to a section</summary><nav className={styles.navigation} aria-label="Review sections">
@@ -133,7 +123,7 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
       <label className={styles.acknowledgement}><input ref={confirmation} id="v4-profile-confirm" type="checkbox" checked={confirmed} disabled={busy} onChange={event => onConfirm(event.target.checked)} /><span>I have checked the details I supplied. Missing or uncertain information will remain unconfirmed.</span></label>
     </section>
     <div className={styles.saveBar}>
-      <div role={error ? 'alert' : 'status'} aria-live={error ? 'assertive' : 'polite'} className={error ? styles.error : styles.saveStatus}>{error ?? (busy ? 'Saving your Career Profile…' : 'Your changes are not saved yet')}</div>
+      <div role={error ? 'alert' : 'status'} aria-live={error ? 'assertive' : 'polite'} className={error ? styles.error : styles.saveStatus}>{error ?? (busy ? 'Saving your Career Profile…' : 'You’ll return to Home after saving.')}</div>
       <div className={styles.saveActions}>{onCancel ? <button type="button" className={styles.secondary} disabled={busy} onClick={onCancel}>Cancel</button> : null}<button type="button" className={styles.primary} disabled={busy || saveDisabled} onClick={save}>{busy ? 'Saving…' : 'Save Career Profile'}</button></div>
     </div>
   </main>
@@ -141,11 +131,7 @@ export function ProfileReviewWorkspace({ children, manualEntry = false, sections
 
 function IssueRow({ issue }: { issue: ReviewWorkspaceIssue }) {
   return <li className={styles.issueRow} data-required={issue.required || undefined}>
-    <div><span className={styles.issueStatus}>{issue.required ? 'Fix to save' : 'Can check later'}</span><h3>{issue.title}</h3><p>{issue.reason}</p></div>
+    <div><span className={styles.issueStatus}>{issue.required ? 'Fix to save' : 'Can add or check later'}</span><h3>{issue.title}</h3><p>{issue.reason}</p></div>
     <button type="button" data-review-edit={issue.field} aria-label={`Edit ${issue.title}`} className={styles.secondary} onClick={issue.onEdit}>Edit field</button>
   </li>
-}
-
-export function ReviewSavedSuccess({ preview, onView, onEdit }: { preview: ReactNode; onView: () => void; onEdit: () => void }) {
-  return <main className={`${styles.workspace} ${styles.success}`} data-profile-review-saved="true"><span className={styles.successIcon} aria-hidden="true">✓</span><p className={styles.eyebrow}>YOUR MASTER PROFILE</p><h1>Career Profile saved</h1><p role="status">Your saved details are ready to use. Missing and uncertain facts remain unconfirmed.</p><div className={styles.successActions}><button type="button" className={styles.primary} onClick={onView}>View Career Profile</button><button type="button" className={styles.secondary} onClick={onEdit}>Edit Career Profile</button>{preview}</div></main>
 }

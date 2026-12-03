@@ -253,6 +253,20 @@ export function ResumeImport({
         ) : null}
       </div>
 
+              <input
+                ref={fileInput}
+                type="file"
+                accept=".pdf,.docx"
+                aria-label="Choose a resume file"
+                tabIndex={-1}
+                className="sr-only"
+                onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                  const selected = e.target.files?.[0] ?? null
+                  e.target.value = '' // Selecting the same file again must trigger onChange.
+                  chooseFile(selected)
+                }}
+              />
+
       {parsing ? (
         <ProcessingInline
           className="mt-3"
@@ -288,6 +302,7 @@ export function ResumeImport({
               onClick={() => {
                 setError(null)
                 setMode('upload')
+                fileInput.current?.click()
               }}
               aria-pressed={mode === 'upload'}
               className={cn(buttonVariants({ variant: 'progress', size: 'sm' }), 'w-full justify-center')}
@@ -341,17 +356,6 @@ export function ResumeImport({
                 chooseFile(e.dataTransfer.files[0] ?? null)
               }}
             >
-              <input
-                ref={fileInput}
-                type="file"
-                accept=".pdf,.doc,.docx"
-                className="sr-only"
-                onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                  const selected = e.target.files?.[0] ?? null
-                  e.target.value = '' // Selecting the same file again must trigger onChange.
-                  chooseFile(selected)
-                }}
-              />
               <p className="type-helper text-ink-soft">Drop your resume here, or</p>
               <button
                 type="button"

@@ -435,7 +435,7 @@
 }
 
 .studio-profile-identity h2 { overflow-wrap: anywhere; }
-.studio-profile-identity [data-profile-identity-status] { grid-column: 1 / -1; }
+.app-type.internal-ui.career-studio .studio-profile-identity.saved-profile-intro { background:var(--ui-signal-soft,#e8f3f1); padding:16px; border-bottom:0; }
 
 @media (min-width: 640px) {
   .app-type.internal-ui.career-studio .studio-profile-identity {

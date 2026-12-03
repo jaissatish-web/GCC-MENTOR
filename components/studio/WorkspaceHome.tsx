@@ -3,8 +3,6 @@
 import { CTA, NAMES } from '@/lib/serviceLabels'
 
 import Link from 'next/link'
-import { FirstResumeDialog } from '@/components/dashboard/FirstResumeDialog'
-import { shouldOfferFirstResume } from '@/lib/firstResumeOnboarding'
 import Image from 'next/image'
 import { useEffect, useState } from 'react'
 import { ArrowRightIcon, ChevronRightIcon, ChatBubbleLeftRightIcon, DocumentTextIcon, EnvelopeIcon, QuestionMarkCircleIcon, SparklesIcon, PencilSquareIcon, CalendarDaysIcon, ArrowTopRightOnSquareIcon, MapPinIcon, GlobeAltIcon, IdentificationIcon } from '@heroicons/react/24/outline'
@@ -22,7 +20,7 @@ import type { CareerProfileFull } from '@/types/careerProfile'
 import type { GulfReadinessResult } from '@/lib/gulfReadiness/types'
 
 type Props = {
-  pendingDraftAbsent?: boolean
+  profileJustSaved?: boolean
   profile: CareerProfileFull | null; profileLoaded: boolean; profileError: boolean
   score: number; missing: string[]; gulf: GulfReadinessResult | null
   packages: PackageSummary[]; packagesLoaded: boolean; packagesError: boolean
@@ -64,21 +62,20 @@ export function WorkspaceHome(p: Props) {
   const actions = [
     { label: CTA.addTargetJob, detail: 'Use your saved Career Profile', href: '/optimize/target', Icon: SparklesIcon },
     { label: NAMES.library, detail: 'Open your saved resumes', href: '/dashboard/library', Icon: DocumentTextIcon },
-    { label: 'Edit Career Profile', detail: 'Keep your details current', href: '/profile?view=details', Icon: PencilSquareIcon },
+    ...(available ? [{ label: 'Edit Career Profile', detail: 'Keep your details current', href: '/profile?view=details', Icon: PencilSquareIcon }] : []),
     { label: 'Start interview practice', detail: 'Practise for your next role', href: '/mock-interview', Icon: ChatBubbleLeftRightIcon },
   ]
-  const offerFirstResume = shouldOfferFirstResume({pendingDraftAbsent:p.pendingDraftAbsent === true,ready:p.ready,error:p.error,profileExists:Boolean(p.profile),profileLoaded:p.profileLoaded,profileError:p.profileError,packagesLoaded:p.packagesLoaded,packagesError:p.packagesError,packageCount:p.packages.length,overviewLoading:p.overviewLoading,overviewError:p.overviewError,resumeCount:p.overview?.resume_count,nextActionState:p.nextAction.state})
   return <main className={`studio-page studio-home ${styles.dashboard}`} aria-label="Career dashboard">
-    <FirstResumeDialog eligible={offerFirstResume} />
+    {p.profileJustSaved && available ? <div className={styles.notice}><span role="status">Career Profile saved.</span>{' '}<Link className={styles.textLink} href="/profile">View profile<ArrowRightIcon aria-hidden="true" /></Link></div> : null}
     <header className={styles.profile} aria-busy={!p.profileLoaded} data-dashboard-section="profile">
       <div className={styles.avatar}>{available && p.profile?.photo_url ? <Image src={p.profile.photo_url} width={56} height={56} unoptimized alt="" /> : <span aria-hidden="true">{p.profileLoaded && !p.profileError ? initials : '—'}</span>}</div>
       <div className={styles.identity}>
         <h1>{!p.profileLoaded ? 'Loading your profile…' : p.profileError ? 'Your Career Profile' : p.profile?.full_name || 'Welcome to GCC Mentor'}</h1>
         {available ? <p className={`type-helper ${styles.role}`}>{p.profile?.target_job_title || latestRole || 'Your Career Profile'}</p> : null}
         {available && p.profile?.current_location ? <p className={`type-caption ${styles.location}`}><MapPinIcon aria-hidden="true" />{p.profile.current_location}</p> : null}
-        {p.profileError ? <button type="button" onClick={retry} className={styles.textLink}>Profile unavailable · Try again</button> : p.profileLoaded && !p.profile ? <Link className={styles.textLink} href="/profile?view=details">Create Career Profile<ArrowRightIcon aria-hidden="true" /></Link> : null}
+        {p.profileError ? <button type="button" onClick={retry} className={styles.textLink}>Profile unavailable · Try again</button> : null}
       </div>
-      <Link className={styles.profileLink} href={available ? '/profile' : '/profile?view=details'} aria-label={available ? 'View Career Profile' : 'Create Career Profile'}><ChevronRightIcon aria-hidden="true" /></Link>
+      {available ? <Link className={styles.profileLink} href="/profile" aria-label="View Career Profile"><ChevronRightIcon aria-hidden="true" /></Link> : null}
     </header>
 
     <section className={styles.readiness} aria-label="Readiness overview" aria-busy={!p.profileLoaded} data-dashboard-section="readiness">
@@ -102,7 +99,6 @@ export function WorkspaceHome(p: Props) {
       </div>
       {p.ready && savedInterview?.saved != null && savedInterview.total > 0 ? <progress max={savedInterview.total} value={savedInterview.saved} aria-label="Saved interview answers" /> : null}
       {p.error ? <button type="button" onClick={retry} className={buttonVariants({variant:'primary',size:'sm'})}>Try again</button> : p.ready ? <Link href={href} className={buttonVariants({variant:'primary',size:'sm'})}>{ongoing ? 'Continue practice' : p.nextAction.cta}<ArrowRightIcon aria-hidden="true" /></Link> : null}
-      {p.ready && !ongoing && p.nextAction.state === 'no_profile' ? <div className={styles.inlineLinks}><Link href="/profile?import=paste">Paste resume</Link><Link href="/profile?view=details">Enter details</Link></div> : null}
       {!p.overviewError && (p.overview?.mock_in_progress_count ?? 0) > 0 && !ongoing ? <Link href="/mock-interview" className={styles.textLink}>{p.overview!.mock_in_progress_count} saved interviews in progress<ArrowRightIcon aria-hidden="true" /></Link> : null}
     </section>
 
