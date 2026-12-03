@@ -7,7 +7,8 @@ import { REVIEW_RECOVERY_KEY, reviewSource, reviewStorage, readReviewRecovery, w
 import { validProfileEmail, validProfilePhone, validProfileLinkedIn } from '@/lib/profileFieldValidity'
 import { rebaseImportField } from '@/lib/resumeParse/reviewPlan'
 import { INTAKE_KEY, contextFromProfile } from '@/lib/careerIntake/shared'
-import { ProfileReviewWorkspace, ReviewSavedSuccess } from '@/components/profile/review/ProfileReviewWorkspace'
+import { ProfileReviewWorkspace, ReviewSavedSuccess, type ReviewWorkspaceIssue } from '@/components/profile/review/ProfileReviewWorkspace'
+import profileFormStyles from '@/components/profile/review/ProfileReviewWorkspace.module.css'
 import { PrecisionDateField } from '@/components/profile/review/PrecisionDateField'
 import { RowActions } from '@/components/profile/review/RowActions'
 import { editorDateFact, editorDatePayload, editorDateInvalid } from '@/lib/profileEditorDates'
@@ -512,8 +513,8 @@ function applyProposedEditorUpdate(editor: EditorData, update: ProposedProfileUp
 
 function invalidEditorDates(e: EditorData): Array<{field: string; sectionId: string}> {
   return [
-    ...e.work_experience.flatMap(row => (['start_date','end_date'] as const).filter(field => editorDateInvalid(row[field], row[`${field}_precision`])).map(field => ({field: `work_${field === 'start_date' ? 'start' : 'end'}_${row.key}`, sectionId: 'sec_work_experience'}))),
-    ...e.certifications.flatMap(row => (['issue_date','expiry_date'] as const).filter(field => editorDateInvalid(row[field], row[`${field}_precision`])).map(field => ({field: `cert_${field === 'issue_date' ? 'issue' : 'expiry'}_${row.key}`, sectionId: 'sec_certifications'}))),
+    ...e.work_experience.flatMap((row, index) => (['start_date','end_date'] as const).filter(field => editorDateInvalid(row[field], row[`${field}_precision`])).map(field => ({field: `work_experience.${index}.${field}`, sectionId: 'sec_work_experience'}))),
+    ...e.certifications.flatMap((row, index) => (['issue_date','expiry_date'] as const).filter(field => editorDateInvalid(row[field], row[`${field}_precision`])).map(field => ({field: `certifications.${index}.${field}`, sectionId: 'sec_certifications'}))),
   ]
 }
 
@@ -1682,6 +1683,12 @@ function ProfileScreen() {
       const sectionId = target.sectionId ?? (target.field ? sectionOfField(target.field) ?? (target.field.startsWith('work_experience') ? 'sec_work_experience' : target.field.startsWith('education') ? 'sec_education' : target.field.startsWith('skills') ? 'sec_skills' : target.field.startsWith('certifications') ? 'sec_certifications' : 'sec_additional') : undefined)
       const roleIndex = target.field?.match(/^work_experience\.(\d+)/)?.[1]
       if (roleIndex !== undefined && editor?.work_experience[Number(roleIndex)]) setExpandedWorkKey(editor.work_experience[Number(roleIndex)].key)
+      const record = target.field?.match(/^(education|certifications)\.(\d+)\./)
+      if (record && editor) {
+        const group = record[1] as 'education' | 'certifications'
+        const row = editor[group][Number(record[2])]
+        if (row) setExpandedRecordKey(previous => ({ ...previous, [group]: row.key }))
+      }
       if (sectionId) {
         setActiveReviewSection(sectionId)
         setOpenSections((prev) => ({ ...prev, [sectionId]: true }))
@@ -1718,7 +1725,7 @@ function ProfileScreen() {
     const nestedField = nested?.[3] === 'date_order' ? (nested[1] === 'education' ? 'end_year' : 'end_date') : nested?.[3] === 'current_status' ? 'end_date' : nested?.[3]?.startsWith('highlights') ? 'highlights' : nested?.[3]
     const nestedId = row && nested ? `f_${nested[1]}_${row.key}_${nestedField}` : null
     const legacyWorkId = row && nested?.[1] === 'work_experience' ? `f_work_${nestedField === 'start_date' ? 'start' : nestedField === 'end_date' ? 'end' : nestedField}_${row.key}` : null
-    const legacyCertId = row && nested?.[1] === 'certifications' ? `f_cert_${nestedField === 'issue_date' ? 'issue' : 'expiry'}_${row.key}` : null
+    const legacyCertId = row && nested?.[1] === 'certifications' && ['issue_date', 'expiry_date'].includes(nestedField ?? '') ? `f_cert_${nestedField === 'issue_date' ? 'issue' : 'expiry'}_${row.key}` : null
     const input = pendingFocus.field ? (byId(`f_${pendingFocus.field}`) ?? byId(`f_${pendingFocus.field}_number`) ?? (nestedId ? byId(nestedId) : null) ?? (legacyWorkId ? byId(legacyWorkId) : null) ?? (legacyCertId ? byId(legacyCertId) : null)) : null
     const target = input ?? (pendingFocus.sectionId ? byId(pendingFocus.sectionId) : null)
     setPendingFocus(null)
@@ -1728,7 +1735,8 @@ function ProfileScreen() {
     let disclosure = target.closest('details')
     while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest('details') ?? null }
     target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: input ? 'center' : 'start' })
-    if (input) input.focus({ preventScroll: true })
+    const focusTarget = input ?? target.querySelector<HTMLElement>('h2 button[aria-expanded]')
+    focusTarget?.focus({ preventScroll: true })
   }, [pendingFocus, view, editor])
 
   // ---- Section status (2026-09-23) -------------------------------------------
@@ -2411,13 +2419,13 @@ function ProfileScreen() {
           className="mt-6 rounded-card border-2 border-teal bg-white p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
         >
           <span className="flex items-center gap-2">
-            <span className="type-label font-semibold text-ink">Add it to my profile</span>
+            <span className="type-label font-semibold text-ink">Review what this resume adds</span>
             <span className="rounded-[5px] bg-teal-soft px-1.5 py-0.5 type-caption font-semibold uppercase tracking-wider text-teal">
               Recommended
             </span>
           </span>
           <span className="mt-1.5 block type-helper leading-relaxed text-ink-soft">
-            Keeps everything you already have. Adds{' '}
+            Keeps your saved profile unchanged until you save. Review{' '}
             <strong className="text-ink">
               {addedTotal} new {addedTotal === 1 ? 'entry' : 'entries'}
             </strong>{' '}
@@ -2592,7 +2600,7 @@ function ProfileScreen() {
     </main>
   }
 
-  if (reviewSaved) return <ReviewSavedSuccess preview={<CareerProfileResumeButton label="Preview my resume" showHint={false} />} onEdit={() => {setReviewSaved(false); router.replace('/profile?view=details')}} />
+  if (reviewSaved) return <ReviewSavedSuccess onView={() => {setReviewSaved(false); router.replace('/profile')}} preview={<CareerProfileResumeButton label="Preview my resume" showHint={false} />} onEdit={() => {setReviewSaved(false); router.replace('/profile?view=details')}} />
 
   if (isReviewRoute && !reviewingImport) return <main className={MAIN_CLASS}><div className="page-gutter py-8"><h1 className="type-title text-ink">Resume Review</h1><p className="mt-3 type-body text-ink-soft">No resume reading is waiting for confirmation. Your saved profile is unchanged.</p><Link className={buttonVariants({ variant: 'secondary' })+' mt-4'} href="/profile">Open Career Profile</Link></div></main>
 
@@ -2663,7 +2671,8 @@ function ProfileScreen() {
         photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)}
         needsReview={unresolvedFieldCount}
         sections={workspaceSections}
-        onOpen={() => showView('details')}
+        onOpen={id => goToProfilePart({ sectionId: id })}
+        onEdit={() => showView('details')}
         onReview={() => showView('details')}
         onAddSection={() => showView('details')}
       />
@@ -2684,7 +2693,6 @@ function ProfileScreen() {
       {isDirty || saveError ? saveBar : null}
       <div className="profile-overview-actions">
         {hasSavedProfile ? isDirty ? <div><Button variant="secondary" size="sm" disabled>Preview resume</Button><p className="mt-1 type-helper text-ink-muted">Save changes before previewing.</p></div> : <CareerProfileResumeButton label="Preview resume" showHint={false} /> : null}
-        <Button size="sm" disabled={submitting} onClick={() => showView('details')}>Edit Career Profile</Button>
       </div>
       <div className="mt-4"><ReferralWorkspaceLink /></div>
     </main>
@@ -2723,7 +2731,7 @@ function ProfileScreen() {
   // ---- The full profile (view === 'details') --------------------------------
   const EditorContainer = reviewingImport ? 'div' : 'main'
   const editorContent = (
-    <><EditorContainer data-ui-service="profile" data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} className={MAIN_CLASS}>
+    <><EditorContainer data-ui-service="profile" data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} className={cn(MAIN_CLASS, profileFormStyles.profileFields)}>
       {!reviewingImport ? <ViewHeader eyebrow="Career Profile" title="Edit Career Profile" description="Update your information here, then save your changes." onBack={cancelEditing} backLabel="Career Profile" /> : null}
 
       {loadErrorBlock}
@@ -3275,7 +3283,7 @@ function ProfileScreen() {
               >
                 <Input id={`f_education_${x.key}_degree`} tone="light" label="Degree" placeholder="e.g. B.Tech" value={x.degree} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { degree: e.target.value }) }))} />
                 <Input id={`f_education_${x.key}_institution`} tone="light" label="Institution" placeholder="e.g. UPTU" value={x.institution} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { institution: e.target.value }) }))} />
-                <Input tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
+                <Input id={`f_education_${x.key}_field_of_study`} tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <Input id={`f_education_${x.key}_start_year`} tone="light" label="Start year" inputMode="numeric" placeholder="2005" value={x.start_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: e.target.value }) }))} />
                   <Input id={`f_education_${x.key}_end_year`} tone="light" label="End year" inputMode="numeric" placeholder="2009" value={x.end_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: e.target.value }) }))} />
@@ -3356,7 +3364,7 @@ function ProfileScreen() {
                 actions={rowActions('certifications', c.key, c.name || `Certificate ${i + 1}`, i)}
               >
                 <Input id={`f_certifications_${c.key}_name`} tone="light" label="Name" placeholder="e.g. Functional Safety (IEC 61511)" value={c.name} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { name: e.target.value }) }))} />
-                <Input tone="light" label="Issuer" placeholder="e.g. TÜV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
+                <Input id={`f_certifications_${c.key}_issuer`} tone="light" label="Issuer" placeholder="e.g. TÜV Rheinland" value={c.issuer} onChange={(e) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issuer: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <PrecisionDateField id={`f_cert_issue_${c.key}`} label="Issued" value={c.issue_date} precision={c.issue_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { issue_date: value, issue_date_precision: precision }) }))} />
                   <PrecisionDateField id={`f_cert_expiry_${c.key}`} label="Expires" value={c.expiry_date} precision={c.expiry_date_precision} onChange={(value, precision) => setEditor((s) => s && ({ ...s, certifications: updateList(s.certifications, c.key, { expiry_date: value, expiry_date_precision: precision }) }))} />
@@ -3477,6 +3485,18 @@ function ProfileScreen() {
     else if (reviewPlan.invalid[0]) goToReviewField(reviewPlan.invalid[0].field)
     else guideToFirstIssue()
   }
+  const issueItems = new Map<string, ReviewWorkspaceIssue>()
+  for (const item of [...reviewPlan.invalid, ...orderedIssues]) {
+    if (!issueItems.has(item.field)) issueItems.set(item.field, { id: item.id, field: item.field, title: item.title, reason: item.reason, required: reviewPlan.invalid.some(check => check.id === item.id), onEdit: () => goToReviewField(item.field) })
+  }
+  for (const date of dateErrors) {
+    if (issueItems.get(date.field)?.required) continue
+    const parts = date.field.split('.')
+    const label = parts[0] === 'certifications' ? editor.certifications[Number(parts[1])]?.name : editor.work_experience[Number(parts[1])]?.role
+    const fieldLabel = { start_date: 'Start date', end_date: 'End date', issue_date: 'Issue date', expiry_date: 'Expiry date' }[parts[2]] ?? 'Date'
+    issueItems.set(date.field, { id: date.field, field: date.field, title: label ? `${label} · ${fieldLabel}` : fieldLabel, reason: 'Enter a valid year, month or full date, or clear the value if you don’t know it.', required: true, onEdit: () => goToReviewField(date.field) })
+  }
+  const reviewIssues = [...issueItems.values()].sort((a, b) => Number(b.required) - Number(a.required))
   const reviewOrder = ['sec_identity','sec_summary','sec_work_experience','sec_education','sec_certifications','sec_skills','sec_projects','sec_additional','sec_status']
   const reviewSections = reviewOrder.map(id=>FORM_SECTIONS.find(section=>section.id===id)!).map(section => ({id: section.id, title: section.label, summary: section.id === 'sec_work_experience' ? `${editor.work_experience.length} roles` : section.id === 'sec_certifications' ? `${editor.certifications.length} certificates` : undefined, status: statusOf(section.id) === 'attention' || statusOf(section.id) === 'missing' ? 'attention' as const : statusOf(section.id) === 'optional' ? 'optional' as const : 'complete' as const}))
 
@@ -3495,22 +3515,9 @@ function ProfileScreen() {
     { key: 'additional', label: 'Other sections', count: editor.additional_information.filter((a) => (a.value ?? '').trim()).length, unit: 'entry', unitPlural: 'entries', needsCheck: statusOf('sec_additional') === 'attention' },
     { key: 'projects', label: 'Projects', count: editor.projects?.length ?? 0, unit: 'project' },
   ]
-  /**
-   * Only on a FIRST-TIME extraction review.
-   *
-   * Two paths are deliberately excluded:
-   *
-   *  - manual entry: nothing was extracted, so "your CV has been read" would be
-   *    a lie.
-   *  - an additional import (importReview set): that path already shows "Your
-   *    saved profile stays in control" with the Add / Review-proposed-updates
-   *    choice and its own per-field confirmation. Rendering a second summary
-   *    above it duplicated the counts AND, verified by test, broke the
-   *    import-mode interaction — verify-v4-profile-ui.mjs failed at the
-   *    "Review proposed updates" step until the summary was confined to the
-   *    first-time path. One summary per screen, on the screen that needs it.
-   */
-  const showExtractionSummary = !manualEntry && !importReview
+  // A first import can include a review report. The report's presence does not
+  // make it a re-import; the existence of a saved profile does.
+  const showExtractionSummary = !manualEntry && !hasSavedProfile && !mergeOrigin
   const extractionSummary = showExtractionSummary ? (
     <ExtractionSummary
       counts={extractionCounts}
@@ -3519,7 +3526,7 @@ function ProfileScreen() {
       onEdit={() => { const first = reviewOrder.find((id) => statusOf(id) === 'attention' || statusOf(id) === 'missing'); goToProfilePart({ sectionId: first ?? 'sec_identity' }) }}
     />
   ) : undefined
-  return <ProfileReviewWorkspace candidateName={editor.full_name} sections={reviewSections} activeSectionId={activeReviewSection} manualEntry={manualEntry && !importReview} onSectionChange={id => goToProfilePart({sectionId: id})} unresolvedCount={unresolved} onUnresolved={focusInvalid} confirmed={importConfirmed} onConfirm={setImportConfirmed} busy={submitting} error={saveError ?? loadError} saveDisabled={Boolean(loadError) || invalidCount > 0 || unresolvedAmbiguities.length > 0} onSave={() => saveChanges(true)} onCancel={cancelEditing} recoveryNotice={recoveryNotice} extractionSummary={extractionSummary} changesSummary={<>{unresolvedAmbiguities.length ? <button type="button" className="min-h-11 underline" onClick={()=>document.getElementById('v4-proposed-updates')?.focus()}>Resolve {unresolvedAmbiguities.length} possible repeated roles</button> : null}<p>Only the details shown in this workspace will be saved. Missing and uncertain facts stay unconfirmed.</p>{invalidCount ? <button type="button" className="min-h-11 underline" onClick={focusInvalid}>Correct {invalidCount} invalid {invalidCount === 1 ? 'value' : 'values'}</button> : null}{rowNotice ? <p role="status">{rowNotice}</p> : null}{removedRowRef.current ? <button type="button" className="min-h-11 underline" onClick={() => {const removed=removedRowRef.current; if(removed)setEditor(previous=>{if(!previous)return previous;const rows=[...previous[removed.table]];if(!rows.some(row=>row.key===removed.row.key))rows.splice(Math.min(removed.index,rows.length),0,removed.row);return {...previous,[removed.table]:rows}}); removedRowRef.current=null; setRowNotice('Removal undone.')}}>Undo last removal</button> : null}<button type="button" className="min-h-11 underline" onClick={() => {if (originalReviewRef.current && window.confirm('Undo your review edits and restore the original extracted draft?')) setEditor(originalReviewRef.current)}}>Undo review edits</button></>} source={source} sourceLabel={reviewSourceFile ? reviewSourceKind === 'reference' ? 'Reference file' : 'Original resume' : manualEntry && !importReview ? 'Your starting draft' : 'Originally extracted details'} sourceNotice={reviewSourceKind === 'reference' ? 'This file could not be matched to the original source. Use it as a reference only.' : !reviewSourceFile && manualEntry && !importReview ? 'This is your starting manual draft. No resume file was used.' : !reviewSourceFile ? 'These are the originally extracted fields, not the original PDF. Reattach the original file to compare.' : 'This source is separate from your edits. It does not automatically confirm any fact.'} onSourceReattach={() => reattachSourceRef.current?.click()}>
+  return <ProfileReviewWorkspace candidateName={editor.full_name} sections={reviewSections} activeSectionId={activeReviewSection} manualEntry={manualEntry && !importReview} onSectionChange={id => goToProfilePart({sectionId: id})} unresolvedCount={unresolved} onUnresolved={focusInvalid} issues={reviewIssues} confirmed={importConfirmed} onConfirm={setImportConfirmed} busy={submitting} error={saveError ?? loadError} saveDisabled={Boolean(loadError) || invalidCount > 0 || unresolvedAmbiguities.length > 0} onSave={() => saveChanges(true)} onCancel={cancelEditing} recoveryNotice={recoveryNotice} extractionSummary={extractionSummary} changesSummary={<>{unresolvedAmbiguities.length ? <button type="button" className="min-h-11 underline" onClick={()=>document.getElementById('v4-proposed-updates')?.focus()}>Resolve {unresolvedAmbiguities.length} possible repeated roles</button> : null}<p>Only the details shown in this workspace will be saved. Missing and uncertain facts stay unconfirmed.</p>{invalidCount ? <button type="button" className="min-h-11 underline" onClick={focusInvalid}>Correct {invalidCount} invalid {invalidCount === 1 ? 'value' : 'values'}</button> : null}{rowNotice ? <p role="status">{rowNotice}</p> : null}{removedRowRef.current ? <button type="button" className="min-h-11 underline" onClick={() => {const removed=removedRowRef.current; if(removed)setEditor(previous=>{if(!previous)return previous;const rows=[...previous[removed.table]];if(!rows.some(row=>row.key===removed.row.key))rows.splice(Math.min(removed.index,rows.length),0,removed.row);return {...previous,[removed.table]:rows}}); removedRowRef.current=null; setRowNotice('Removal undone.')}}>Undo last removal</button> : null}<button type="button" className="min-h-11 underline" onClick={() => {if (originalReviewRef.current && window.confirm('Undo your review edits and restore the original extracted draft?')) setEditor(originalReviewRef.current)}}>Undo review edits</button></>} source={source} sourceLabel={reviewSourceFile ? reviewSourceKind === 'reference' ? 'Reference file' : 'Original resume' : manualEntry && !importReview ? 'Your starting draft' : 'Originally extracted details'} sourceNotice={reviewSourceKind === 'reference' ? 'This file could not be matched to the original source. Use it as a reference only.' : !reviewSourceFile && manualEntry && !importReview ? 'This is your starting manual draft. No resume file was used.' : !reviewSourceFile ? 'These are the originally extracted fields, not the original PDF. Reattach the original file to compare.' : 'This source is separate from your edits. It does not automatically confirm any fact.'} onSourceReattach={() => reattachSourceRef.current?.click()}>
     <input hidden ref={reattachSourceRef} type="file" accept=".pdf,.docx,.txt" onChange={async event => {const file=event.target.files?.[0]; if(!file)return; setReviewSourceFile(file); try {const bytes=new Uint8Array(await file.arrayBuffer()); const identity={digest:await digestSource(bytes),size:bytes.byteLength}; setReviewSourceKind(identifyReattachedSource(reviewSourceIdentity,identity))} catch {setReviewSourceKind('reference')} event.target.value=''}} />
     {mergePanel}
     {editorContent}

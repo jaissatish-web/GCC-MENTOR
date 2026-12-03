@@ -33,9 +33,9 @@ try {
   await page.goto(`${APP}/profile/review`, { waitUntil: 'domcontentloaded', timeout: 60000 })
   await new Promise((r) => setTimeout(r, 5000))
 
-  // Choose "Add it to my profile" — the recommended, non-destructive merge.
+  // Choose "Review what this resume adds" — the recommended, non-destructive merge.
   const clicked = await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button')].find((x) => /Add it to my profile/i.test(x.textContent || ''))
+    const b = [...document.querySelectorAll('button')].find((x) => /Review what this resume adds/i.test(x.textContent || ''))
     if (b) { b.click(); return true }
     return false
   })
