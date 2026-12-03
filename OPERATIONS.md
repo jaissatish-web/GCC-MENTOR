@@ -29,3 +29,5 @@ Migrations 083–085 were applied together to isolated testing and then producti
 PR #177 connects extracted and manual projects to the profile editor, additional-import comparison, and atomic save. A missing collection preserves stored projects. A user deleting their last record sends an explicit empty collection. New jobs receive a client UUID in the payload only when a project links to them. The existing field-review checks now offer individual confirmation and editing.
 
 The compatible pre-release deployment is `dpl_GuMw1mhPhxnYLNfJzsoHekNCtfRL`, commit `e19ee7242cfeeec3adedf44ecbeac0c7108c6bf9`. Application rollback can retain the additive schema and saved projects. The hosted authenticated UI journey and live-model benchmark require separate release evidence.
+
+Production released PR #177 as 35670b6. The output adapter projects recorded project facts into the existing additional-information format for resume documents and preparation services. This read-only conversion preserves legacy projects and does not write derived rows into the profile.

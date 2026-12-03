@@ -11,6 +11,7 @@ import type {
   CareerProfile,
   CareerProfileFull,
   ProfileAdditionalInformation,
+  ProfileProject,
   ProfileCertification,
   ProfileEducation,
   ProfileSkill,
@@ -36,6 +37,7 @@ const CHILD_TABLES = [
   'profile_certifications',
   'profile_education',
   'profile_additional_information',
+  'profile_projects',
 ] as const
 
 export type RenderPackageResult =
@@ -88,13 +90,14 @@ export async function renderPackagePdf(opts: {
     const { data } = await supabase.from(table).select('*').eq('profile_id', pkg.profile_id)
     return (data as unknown[] | null) ?? []
   }
-  const [work_experience, skills, certifications, education, additional_information] = await Promise.all(CHILD_TABLES.map(fetchChildren))
+  const [work_experience, skills, certifications, education, additional_information, projects] = await Promise.all(CHILD_TABLES.map(fetchChildren))
   const profile: CareerProfileFull = {
     ...(profileRow as CareerProfile),
     work_experience: work_experience as ProfileWorkExperience[],
     skills: skills as ProfileSkill[],
     certifications: certifications as ProfileCertification[],
     education: education as ProfileEducation[],
+    projects: projects as ProfileProject[],
     additional_information: additional_information as ProfileAdditionalInformation[],
   }
 

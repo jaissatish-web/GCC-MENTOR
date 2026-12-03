@@ -1,3 +1,4 @@
+import { projectOutput } from '@/lib/projectOutput'
 import { readPrecisionDate, type DatePrecision } from '@/lib/profileDatePrecision'
 import { employmentEndLabel } from '@/lib/employmentStatus'
 import { stripIdNumbers } from '@/lib/idNumbers'
@@ -369,7 +370,7 @@ export function buildResumeDocument({
 
   // ---- Additional information and custom categories ----------------------
   const additional: ResumeAdditionalItem[] = visible(fv, 'additional_information')
-    ? (profile.additional_information ?? [])
+    ? projectOutput(profile.additional_information ?? [], profile.projects)
         .filter(entry => !isHeadlineEntry(entry) && entry.show_on_resume !== false && Boolean(entry.label?.trim() || entry.value?.trim()))
         .slice()
         .sort((a, b) => a.sort_order - b.sort_order)

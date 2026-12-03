@@ -1,9 +1,11 @@
+import { projectOutput } from '@/lib/projectOutput'
 import { projectPersistedDateRow, readPrecisionDate, type DatePrecision } from '@/lib/profileDatePrecision'
 import type { createClient } from '@/lib/supabase/server'
 import type {
   CareerProfile,
   CareerProfileFull,
   ProfileAdditionalInformation,
+  ProfileProject,
   ProfileCertification,
   ProfileEducation,
   ProfileSkill,
@@ -18,6 +20,7 @@ const CHILD_TABLES = [
   'profile_certifications',
   'profile_education',
   'profile_additional_information',
+  'profile_projects',
 ] as const
 
 /**
@@ -66,7 +69,7 @@ export async function loadCareerProfileFull(
       return data as unknown[]
     }),
   )
-  const [work_experience, skills, certifications, education, additional_information] = results
+  const [work_experience, skills, certifications, education, additional_information, projects] = results
 
   return {
     ...(profileRow as CareerProfile),
@@ -74,6 +77,7 @@ export async function loadCareerProfileFull(
     skills: skills as ProfileSkill[],
     certifications: (certifications as ProfileCertification[]).map(row => {const projected=projectPersistedDateRow(row, ['issue_date', 'expiry_date']); return {...projected,issue_date:readPrecisionDate(projected.issue_date,projected.issue_date_precision as DatePrecision|null),expiry_date:readPrecisionDate(projected.expiry_date,projected.expiry_date_precision as DatePrecision|null)} }),
     education: education as ProfileEducation[],
-    additional_information: additional_information as ProfileAdditionalInformation[],
+    projects: projects as ProfileProject[],
+    additional_information: projectOutput(additional_information as ProfileAdditionalInformation[], projects as ProfileProject[]),
   }
 }
