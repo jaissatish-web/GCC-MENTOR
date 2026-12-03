@@ -86,6 +86,7 @@ export function ProfileWorkspaceNav({
   photoUrl,
   needsReview,
   onOpen,
+  onEdit,
   onReview,
   onAddSection,
 }: {
@@ -97,6 +98,7 @@ export function ProfileWorkspaceNav({
   /** How many fields the extraction flagged for confirmation. */
   needsReview: number
   onOpen: (id: string) => void
+  onEdit: () => void
   onReview: () => void
   onAddSection: () => void
 }) {
@@ -139,6 +141,10 @@ export function ProfileWorkspaceNav({
             </p>
           </div>
         </div>
+
+        <button type="button" onClick={onEdit} className="mt-4 inline-flex min-h-11 items-center rounded-ctl bg-teal px-4 type-label font-semibold text-white hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2">
+          Edit Career Profile
+        </button>
 
         {/* The one thing that must never be missed. */}
         {needsReview > 0 ? (

@@ -3,6 +3,7 @@
 import { TrashIcon } from '@heroicons/react/24/outline'
 import type { DatePrecision } from '@/lib/profileDatePrecision'
 import { ProfileRecord } from './ProfileRecord'
+import { PrecisionDateField } from './review/PrecisionDateField'
 
 /**
  * The structured project editor (2026-12-02).
@@ -131,6 +132,7 @@ export function ProjectEditor({
               <input
                 className={field}
                 disabled={disabled}
+                id={`f_projects_${p.key}_name`}
                 maxLength={200}
                 value={p.name ?? ''}
                 placeholder="e.g. NSRP Refinery — Utilities Package"
@@ -175,26 +177,10 @@ export function ProjectEditor({
             </label>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
-                <span className={label}>Start</span>
-                <input
-                  className={field}
-                  disabled={disabled}
-                  value={p.start_date ?? ''}
-                  placeholder="YYYY, YYYY-MM or YYYY-MM-DD"
-                  onChange={(e) => onChange(p.key, { start_date: e.target.value || null, start_date_precision: undefined })}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className={label}>End</span>
-                <input
-                  className={field}
-                  disabled={disabled}
-                  value={p.end_date ?? ''}
-                  placeholder="Leave blank if ongoing"
-                  onChange={(e) => onChange(p.key, { end_date: e.target.value || null, end_date_precision: undefined })}
-                />
-              </label>
+              <PrecisionDateField id={`f_projects_${p.key}_start_date`} label="Project start date" value={p.start_date ?? ''} precision={p.start_date_precision} disabled={disabled}
+                onChange={(value, precision) => onChange(p.key, { start_date: value || null, start_date_precision: precision })} />
+              <PrecisionDateField id={`f_projects_${p.key}_end_date`} label="Project end date" value={p.end_date ?? ''} precision={p.end_date_precision} disabled={disabled}
+                onChange={(value, precision) => onChange(p.key, { end_date: value || null, end_date_precision: precision })} />
             </div>
 
             <label className="space-y-1">

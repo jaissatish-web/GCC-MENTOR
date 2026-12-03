@@ -58,8 +58,8 @@ export function ProfileRecord({
 
   return (
     <article className="min-w-0 overflow-hidden rounded-card border border-line bg-white">
-      <div className="flex items-start gap-2">
-        <h3 className="min-w-0 flex-1">
+      <div className="flex flex-col xl:flex-row xl:items-start xl:gap-2">
+        <h3 className="w-full min-w-0 xl:flex-1">
           <button
             type="button"
             aria-expanded={open}
@@ -100,7 +100,7 @@ export function ProfileRecord({
         </h3>
         {/* Row actions live OUTSIDE the toggle: nesting a button inside a button
             is invalid HTML and would swallow the click. */}
-        {actions ? <div className="shrink-0 pr-2 pt-3">{actions}</div> : null}
+        {actions ? <div className="min-w-0 px-3 pb-3 xl:shrink-0 xl:pl-0 xl:pr-2 xl:pt-3">{actions}</div> : null}
       </div>
       <div id={panelId} hidden={!open} className="border-t border-line p-3 sm:p-4">
         <div className="flex flex-col gap-3">{children}</div>

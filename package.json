@@ -27,7 +27,7 @@
     "test:clear-path": "node scripts/verify-clear-path-ui.mjs",
     "test:cta": "node scripts/verify-cta-alignment.mjs",
     "test:studio": "node scripts/verify-career-studio.mjs",
-    "test:review": "node scripts/verify-deferred-review-ui.mjs"
+    "test:review": "node scripts/verify-deferred-review-ui.mjs && node scripts/verify-v4-profile-ui.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",

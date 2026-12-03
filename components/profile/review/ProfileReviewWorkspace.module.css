@@ -60,3 +60,33 @@
 .editor>[data-ui-service="profile"] { width:100%;max-width:none;background:transparent; }
 @media(min-width:1100px) { .sectionJump {position:sticky;top:24px;} .sectionJump>summary {display:none;} .sectionJump:not([open])>.navigation {display:grid;} .sectionJump[open]>.navigation {margin-top:0;} }
 @media(max-width:767px) { .header {margin-bottom:16px;} .stages {margin:16px 0;} .headerActions {gap:8px;} .primary,.secondary,.attention {padding:8px 10px;} .saveBar {gap:8px;padding:10px;} }
+
+.issuePanel { margin-top:16px; padding:16px; border:1px solid #ecd3a2; border-radius:14px; background:#fffaf0; }
+.issuePanel h2 { margin:0; font-size:var(--ui-card-title-size,18px); line-height:var(--ui-label-line,1.4); font-weight:var(--ui-weight-title,700); }
+.issuePanel p { margin:4px 0 0; color:var(--review-muted); font-size:var(--ui-helper-size,13px); }
+.issueList { list-style:none; padding:0; margin:12px 0; display:grid; gap:8px; }
+.issueRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-width:0; padding:12px; border:1px solid #ecd3a2; border-inline-start:3px solid #aa7319; border-radius:10px; background:white; }
+.issueRow > div { flex:1 1 220px; min-width:0; }
+.issueRow h3 { margin:2px 0 0; font-size:var(--ui-label-size,14px); font-weight:var(--ui-weight-title,700); }
+.issueStatus { color:#84500b; font-size:var(--ui-caption-size,12px); font-weight:var(--ui-weight-title,700); }
+.issueRow[data-required] { border-color:#db9ba0; border-inline-start-color:#a32936; }
+.issueRow[data-required] .issueStatus { color:#a32936; }
+.moreIssues > summary { min-height:44px; width:fit-content; padding-block:10px; cursor:pointer; color:#84500b; font-weight:var(--ui-weight-heading,600); }
+
+/* Both review and later edits use the same visual language, without changing
+   fields on other GCC Mentor pages or the exported resume. */
+.profileFields :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"], :disabled, [readonly]) {
+  background-color:#f4faf9; border-color:#68958f; box-shadow:inset 0 1px 2px #102b3d0f; min-height:44px;
+}
+.profileFields :is(input, textarea)[placeholder]:placeholder-shown:not(:focus, :disabled, [readonly]) { background-color:#edf8f5; box-shadow:inset 0 1px 3px #0a59441a; }
+.profileFields :is(input, textarea)::placeholder { color:#526277; }
+.profileFields :is(input, textarea, select)[aria-invalid="true"] { background-color:#fff4f4; border-color:#a32936; }
+.profileFields :is(input, textarea, select):focus-visible { outline:2px solid #087f76; outline-offset:2px; }
+
+
+/* Section headings are controls, not workspace marketing cards. Keep text and
+   surface paired in all states without affecting navigation or other tools. */
+.profileFields [data-profile-section-toggle] { background-color:#f3f7fa; color:#18283d; }
+.profileFields [data-profile-section-toggle][aria-expanded="true"] { background-color:#e7f3f0; }
+.profileFields [data-profile-section-toggle]:is(:hover,:focus-visible) { background-color:#e0eeea; color:#18283d; }
+.profileFields [data-profile-section-toggle]:active { background-color:#d5e8e3; }

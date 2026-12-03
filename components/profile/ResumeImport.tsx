@@ -390,6 +390,10 @@ export function ResumeImport({
       {error ? (
         <div role="alert" className="mt-3 rounded-ctl border border-alert/40 bg-alert-soft px-3.5 py-2.5 text-[12px] text-alert">
           <p>{error}</p>
+          {!checkSaved && mode === 'upload' ? <div className="mt-2 flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={() => { setError(null); setMode('paste') }}>Paste text instead</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={onFillManually}>{recreating ? 'Edit profile manually' : 'Enter details manually'}</Button>
+          </div> : null}
           {mode === 'upload' && selectedFile && !checkSaved ? <button type="button" disabled={parsing} onClick={() => chooseFile(selectedFile)} className="mt-2 inline-block min-h-11 font-semibold underline">Try the selected file again</button> : null}
           {checkSaved ? <button type="button" onClick={() => window.location.assign('/profile')} className="mt-2 inline-block font-semibold underline">Refresh and check saved resume</button> : null}
         </div>
