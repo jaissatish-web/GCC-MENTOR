@@ -82,3 +82,11 @@
 .profileFields :is(input, textarea)::placeholder { color:#526277; }
 .profileFields :is(input, textarea, select)[aria-invalid="true"] { background-color:#fff4f4; border-color:#a32936; }
 .profileFields :is(input, textarea, select):focus-visible { outline:2px solid #087f76; outline-offset:2px; }
+
+
+/* Section headings are controls, not workspace marketing cards. Keep text and
+   surface paired in all states without affecting navigation or other tools. */
+.profileFields [data-profile-section-toggle] { background-color:#f3f7fa; color:#18283d; }
+.profileFields [data-profile-section-toggle][aria-expanded="true"] { background-color:#e7f3f0; }
+.profileFields [data-profile-section-toggle]:is(:hover,:focus-visible) { background-color:#e0eeea; color:#18283d; }
+.profileFields [data-profile-section-toggle]:active { background-color:#d5e8e3; }
