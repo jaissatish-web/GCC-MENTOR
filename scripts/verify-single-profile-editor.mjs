@@ -255,8 +255,8 @@ try{
   assert.equal(await page.$('nav[aria-label="Career Profile blocks"]'),null,'Input choices have no section finder underneath');
   assert.equal(await page.$$eval('main input:not([type="file"]), main textarea',els=>els.length),0,'Unselected intake shows no unrelated typing boxes');
   await sharedShell('Resume input '+width);await reflow('Resume input '+width);await page.screenshot({path:output+'/input-choice-'+width+'.png',fullPage:false});
-  await click('Type it myself');await canonical();
-  assert.equal(new URL(page.url()).pathname,'/profile','Manual choice opens the one existing profile editor');
+  await click('Type it myself');await page.waitForSelector('[data-profile-review-v4]');await page.waitForSelector('#f_full_name',{visible:true});
+  assert.equal(new URL(page.url()).pathname,'/profile/review','Manual choice opens the same editable review');
   assert.equal(new URL(page.url()).searchParams.get('manual'),'1','Manual intent is explicit and refreshable');
   assert.equal(await page.$('[data-resume-import]'),null,'Manual editor does not mount import choices above its fields');
   assert.equal((await allWrites()).length,0,'Choosing manual input creates no profile or import writes');
@@ -335,7 +335,7 @@ try{
  await click('Update from resume');await click('Upload resume');
  // Transport fixture only: actual PDF/DOCX parsing is covered by the separate intake browser suite.
  writeFileSync(dir+'/synthetic-resume.pdf','%PDF-1.4\nSynthetic local transport fixture\n%%EOF')
- await (await page.$('input[type="file"][accept=".pdf,.doc,.docx"]')).uploadFile(dir+'/synthetic-resume.pdf');
+ await (await page.$('input[type="file"][accept=".pdf,.docx"]')).uploadFile(dir+'/synthetic-resume.pdf');
  await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
  await fetch(origin+'/__resolve-import?outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Try the selected file again'));
  assert.equal(await page.$('[data-profile-save-bar]'),null,'Refused file import stays in focused input/retry screen')

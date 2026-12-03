@@ -143,17 +143,13 @@ export function computeNextAction(
     }
   }
 
-  // A brand-new user is told to CREATE A RESUME, not to "complete a Career
-  // Profile". They signed up to make a CV; "Career Profile" is our internal
-  // name for the data behind it, and leading with it points a first-time
-  // visitor at an empty form using a term they have never seen.
   if (!profile) {
     return {
       state: 'no_profile',
-      title: 'Create your first resume',
-      body: 'Upload your resume, paste the text, or type it in. We read it and build your profile from it.',
-      cta: 'Add your resume',
-      href: '/profile?import=upload',
+      title: 'Build your Career Profile',
+      body: 'Upload your resume, paste its text, or enter your details.',
+      cta: 'Build my Career Profile',
+      href: '/profile/import',
     }
   }
 

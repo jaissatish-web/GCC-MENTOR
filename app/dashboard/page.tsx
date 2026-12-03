@@ -29,7 +29,14 @@ export default function DashboardPage() {
   // A CV reading kept on the server until the user decides (migration 047).
   // When there is one, it is the next step above everything else.
   const [hasPendingDraft, setHasPendingDraft] = useState(false)
-  const [pendingDraftAbsent, setPendingDraftAbsent] = useState(false)
+  const [profileJustSaved, setProfileJustSaved] = useState(false)
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('profile') !== 'saved') return
+    setProfileJustSaved(true)
+    url.searchParams.delete('profile')
+    window.history.replaceState(null, '', url)
+  }, [])
   const [loadError, setLoadError] = useState(false)
   const didInit = useRef(false)
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
@@ -75,7 +82,6 @@ export default function DashboardPage() {
       .then((res) => (res.ok ? res.json().catch(() => null) : null))
       .then((data) => {
         setHasPendingDraft(Boolean(data?.pending))
-        setPendingDraftAbsent(Boolean(data && Object.prototype.hasOwnProperty.call(data, 'pending') && data.pending === null))
       })
       .catch(() => {
         /* non-fatal */
@@ -131,5 +137,5 @@ export default function DashboardPage() {
   const nextAction = dashboardNextAction(computeNextAction(profile, packages, score, missing.length, hasPendingDraft))
 
   const ready = profileLoaded && packagesLoaded && !loadError
-  return <WorkspaceHome pendingDraftAbsent={pendingDraftAbsent} profile={profile} profileLoaded={profileLoaded} profileError={profileError} score={score} missing={missing.map(item => item.label)} gulf={gulf} packages={packages} packagesLoaded={packagesLoaded} packagesError={packagesError} overview={overview} overviewLoading={overviewLoading} overviewError={overviewError} nextAction={nextAction} ready={ready} error={loadError} now={clock} onRetryOverview={() => void loadOverview()} />
+  return <WorkspaceHome profileJustSaved={profileJustSaved} profile={profile} profileLoaded={profileLoaded} profileError={profileError} score={score} missing={missing.map(item => item.label)} gulf={gulf} packages={packages} packagesLoaded={packagesLoaded} packagesError={packagesError} overview={overview} overviewLoading={overviewLoading} overviewError={overviewError} nextAction={nextAction} ready={ready} error={loadError} now={clock} onRetryOverview={() => void loadOverview()} />
 }
