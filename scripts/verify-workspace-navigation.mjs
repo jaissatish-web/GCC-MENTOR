@@ -117,7 +117,7 @@ mkdirSync('artifacts/workspace-navigation',{recursive:true})
       await page.goto('https://interview.test/dashboard',{waitUntil:'networkidle0'})
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
       assert.equal(await page.$$eval('.studio-readiness progress',els=>els.every(el=>!el.hasAttribute('value') && el.getAttribute('aria-valuetext')==='Unavailable')),true,'Unavailable scores must not look like real zeroes')
-      if(scenario==='new') assert.ok(await page.$('.studio-continue a[href="/profile?import=upload"]'),'Missing profile has one clear primary creation action')
+      if(scenario==='new') assert.ok(await page.$('.studio-continue a[href="/profile/import"]'),'Missing profile has one clear primary creation action')
       await page.screenshot({path:`artifacts/workspace-navigation/dashboard-${scenario}-${width}.webp`,type:'webp',fullPage:true})
     }
   }
