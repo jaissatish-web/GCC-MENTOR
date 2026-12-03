@@ -52,6 +52,7 @@ function serve(){
    assert.ok(pendingDeleteReply,'A pending-reading deletion must be waiting')
    pending=null;const respond=pendingDeleteReply;pendingDeleteReply=null;respond({ok:true});return send({resolved:true})
   }
+  if(p==='/__import-state')return send({waiting:!!resumeImportReply})
   if(p==='/__resolve-import'){
    assert.ok(resumeImportReply,'A synthetic import request must be pending before resolution')
    const respond=resumeImportReply;resumeImportReply=null
@@ -112,6 +113,10 @@ try{
  const click=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===t&&b.getClientRects().length),{},text);await page.evaluate(t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===t&&b.getClientRects().length).click(),text)}
  const openContact=async()=>{await page.evaluate(()=>{const nav=document.querySelector('nav[aria-label="Career Profile blocks"]');const disclosure=nav.closest('details');if(disclosure&&!disclosure.open)disclosure.querySelector('summary').click();[...nav.querySelectorAll('button')].find(b=>b.textContent.includes('Personal & Contact Details')).click()});await page.waitForSelector('#f_full_name')}
  const type=async(selector,text)=>{if(!await page.$(selector))await openContact();await page.$eval(selector,(el,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}))},text)}
+ const resolveImport=async query=>{
+  await page.waitForFunction(async()=> (await(await fetch('/__import-state')).json()).waiting)
+  assert.equal((await fetch(origin+'/__resolve-import?'+query)).ok,true)
+ }
  const allWrites=async()=>await(await fetch(origin+'/__writes')).json()
  const openReviewCard=async id=>{
   await page.waitForSelector('nav[aria-label="Resume review sections"]');
@@ -302,7 +307,7 @@ try{
   assert.ok(await page.$eval('[data-processing-inline]',el=>el.getBoundingClientRect().height<=520),'Inline import wait is compact enough for mobile')
   assert.ok(await page.$eval('[data-processing-steps] li:last-child',el=>{const row=el.getBoundingClientRect(),nav=document.querySelector('[data-mobile-navigation]');const floor=nav&&getComputedStyle(nav).display!=='none'?nav.getBoundingClientRect().top:innerHeight;return row.top>=70&&row.bottom<floor}),'All actual workflow rows remain visible above navigation')
   await page.evaluate(()=>{for(const animation of document.querySelector('[data-processing-inline]').getAnimations({subtree:true})){if(Number.isFinite(animation.effect?.getComputedTiming().endTime)){try{animation.finish()}catch{}}}});await lightContrast('Processing text '+width,['[data-processing-inline] > div > p','[data-processing-state="active"] > span:nth-child(2)','[data-processing-notes] p[aria-hidden="false"]']);await page.screenshot({path:output+'/import-processing-'+width+'.png',fullPage:false})
-  await fetch(origin+'/__resolve-import?outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
+  await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Refused parsing remains in the dedicated retry screen')
   assert.equal(await page.$('#profile-editor'),null,'A parsing error does not expose the profile form below intake')
   assert.equal(await page.$eval('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',el=>el.value),resumeText,'Import refusal preserves pasted input')
@@ -315,10 +320,10 @@ try{
   await click('Update from resume');await click('Paste text');
   await page.type('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',resumeText);
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
-  await fetch(origin+'/__resolve-import?outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
+  await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
   assert.equal(await page.$eval('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',el=>el.value),resumeText,'A repeated failure preserves pasted input for explicit retry');
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');
-  await fetch(origin+'/__resolve-import?outcome=success&holdProfile=1');
+  await resolveImport('outcome=success&holdProfile=1');
   await page.waitForFunction(async()=>{const response=await fetch('/__handoff-state');return(await response.json()).pending});
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Save/status remain absent after parsing while the saved-profile handoff is pending')
@@ -337,11 +342,11 @@ try{
  writeFileSync(dir+'/synthetic-resume.pdf','%PDF-1.4\nSynthetic local transport fixture\n%%EOF')
  await (await page.$('input[type="file"][accept=".pdf,.docx"]')).uploadFile(dir+'/synthetic-resume.pdf');
  await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
- await fetch(origin+'/__resolve-import?outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Try the selected file again'));
+ await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Try the selected file again'));
  assert.equal(await page.$('[data-profile-save-bar]'),null,'Refused file import stays in focused input/retry screen')
  assert.equal(await page.$('#profile-editor'),null,'No form fields appear below the file retry')
  await click('Try the selected file again');await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
- await fetch(origin+'/__resolve-import?outcome=success');await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
+ await resolveImport('outcome=success');await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
  assert.equal((await allWrites()).filter(w=>w.path==='/api/parse/upload').length,2,'File retry reuses the selected buffered upload only after explicit action')
  assert.equal((await allWrites()).filter(w=>w.path==='/api/profile').length,0,'File transport never implicitly saves profile facts')
  await page.evaluate(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent.includes('Keep my profile as it is')).click());await page.waitForSelector('.studio-profile-summary');

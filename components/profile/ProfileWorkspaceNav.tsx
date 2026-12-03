@@ -1,7 +1,53 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { LockClosedIcon, PencilSquareIcon } from '@heroicons/react/24/outline'
+import { ChevronDownIcon, LockClosedIcon, PencilSquareIcon } from '@heroicons/react/24/outline'
+
+import { employmentEndLabel } from '@/lib/employmentStatus'
+
+interface TimelineRole {
+  key: string
+  role: string
+  company: string
+  location: string
+  start_date: string
+  end_date: string
+  end_date_unconfirmed?: boolean
+  description: string
+  highlights: string
+}
+
+function readableDate(value: string) {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value)
+  if (!match) return value
+  const month = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(match[2]) - 1]
+  if (!month) return value
+  return [match[3] ? Number(match[3]) : '', month, match[1]].filter(Boolean).join(' ')
+}
+
+/** Sort once for presentation in the caller, and preserve all saved text behind a disclosure. */
+export function ExperienceTimeline({ roles }: { roles: readonly TimelineRole[] }) {
+  const entries = roles.filter(role => [role.role, role.company, role.location, role.start_date, role.end_date, role.description, role.highlights].some(value => value.trim()))
+  if (!entries.length) return <p className="type-helper text-ink-muted">Nothing added yet</p>
+  return <ul className="saved-experience-timeline" aria-label="Experience, newest first">
+    {entries.map(role => {
+      const end = role.start_date || role.end_date ? employmentEndLabel(role, readableDate) : ''
+      const dates = role.start_date ? `${readableDate(role.start_date)} – ${end}` : end ? `Until ${end}` : 'Dates not provided'
+      const context = [role.company, role.location].filter(value => value.trim()).join(' · ')
+      const highlights = role.highlights.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+      return <li key={role.key} className="saved-experience-entry">
+        <span className="saved-experience-date type-caption">{dates}</span>
+        <p data-role-title className="type-label">{role.role.trim() || 'Role not provided'}</p>
+        {context ? <p className="type-helper text-ink-soft">{context}</p> : null}
+        {role.description.trim() || highlights.length ? <details className="saved-experience-details">
+          <summary className="type-helper" aria-label={`Details for ${role.role || role.company || 'this role'}`}><span className="saved-expand">Show details</span><span className="saved-collapse">Hide details</span><ChevronDownIcon className="size-4" aria-hidden="true" /></summary>
+          {role.description.trim() ? <p className="whitespace-pre-wrap type-body text-ink-soft">{role.description}</p> : null}
+          {highlights.length ? <ul className="mb-2 mt-1 list-disc space-y-1 pl-5 type-body text-ink-soft">{highlights.map((highlight, index) => <li key={index}>{highlight}</li>)}</ul> : null}
+        </details> : null}
+      </li>
+    })}
+  </ul>
+}
 
 export interface WorkspaceSection {
   id: string
@@ -30,11 +76,11 @@ export function ProfileWorkspaceNav({ sections, displayName, headline, location,
               ? <img src={photoUrl} alt="" className="size-full object-cover" />
               : <span className="font-display text-xl text-teal">{initials || '—'}</span>}
           </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="break-words text-xl font-medium text-ink">{displayName?.trim() || 'Your Career Profile'}</h2>
-            {headline?.trim() ? <p className="break-words type-body text-ink-soft">{headline}</p> : null}
-            {location?.trim() ? <p className="break-words type-helper text-ink-muted">{location}</p> : null}
-            <p className="mt-1 flex items-center gap-1.5 type-caption text-ink-muted"><LockClosedIcon className="size-4" aria-hidden="true" />Private profile</p>
+          <div className="saved-profile-identity-copy min-w-0 flex-1">
+            <h2 className="break-words text-xl font-medium">{displayName?.trim() || 'Your Career Profile'}</h2>
+            {headline?.trim() ? <p className="break-words type-body">{headline}</p> : null}
+            {location?.trim() ? <p className="break-words type-helper">{location}</p> : null}
+            <p className="mt-1 flex items-center gap-1.5 type-caption"><LockClosedIcon className="size-4" aria-hidden="true" />Private profile</p>
           </div>
         </div>
         <button type="button" onClick={onEdit} className="inline-flex min-h-11 w-fit items-center gap-2 rounded-ctl border border-teal bg-white px-3 type-helper font-medium text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
@@ -47,8 +93,8 @@ export function ProfileWorkspaceNav({ sections, displayName, headline, location,
             <section aria-labelledby={`saved-${section.id}`}>
               <div className="flex items-center justify-between gap-3">
                 <h3 id={`saved-${section.id}`} className="min-w-0 break-words type-card font-medium text-ink">{section.title}</h3>
-                <button type="button" onClick={() => onOpen(section.id)} aria-label={`Edit ${section.title}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-ctl text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
-                  <PencilSquareIcon className="size-5" aria-hidden="true" />
+                <button type="button" onClick={() => onOpen(section.id)} aria-label={`Edit ${section.title}`} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
+                  <PencilSquareIcon className="size-4" aria-hidden="true" />Edit
                 </button>
               </div>
               {section.content ?? <p className="type-helper text-ink-muted">Nothing added yet</p>}

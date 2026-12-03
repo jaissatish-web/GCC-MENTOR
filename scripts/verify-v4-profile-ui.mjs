@@ -49,6 +49,8 @@ function serve(){
    if(scenario==='linkedin-warning')profile.linkedin_url='not a LinkedIn address'
    if(scenario==='missing')profile.email=''
    if(scenario==='with-photo')profile.photo_url='/fixture-photo.png'
+   if(scenario==='long-timeline') profile.work_experience=Array.from({length:9},(_,i)=>({...fixture.work_experience[0],id:'long-role-'+i,role:'Commissioning Engineer '+i,start_date:String(2008+i*2),end_date:String(2009+i*2),start_date_precision:'year',end_date_precision:'year',description:'Fictional commissioning responsibilities. '.repeat(24)}))
+   if(scenario==='unsorted-saved')profile.work_experience.reverse()
    if(scenario==='long-identity')Object.assign(profile,{full_name:'Maya Alexandra Thomas Engineering and Commissioning Professional',target_job_title:'Senior Instrumentation and Control Commissioning Engineer',current_location:'Ras Al Khair Industrial City, Eastern Province, Saudi Arabia'})
    if(['held-discard','failed-discard'].includes(scenario))pending={draft:freshDraft(),report:{review:makeReview()}}
    pendingDeleteReply=null;failDeleteOnce=scenario==='failed-discard'
@@ -148,6 +150,27 @@ function serve(){
  const save=async()=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await confirmAcknowledgement();await page.waitForFunction(()=>document.querySelector('#v4-profile-confirm')?.checked);await click('Save Career Profile')}
  const snap=async name=>{const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});checks.push({check:'screenshot',name,width:await page.evaluate(()=>innerWidth),path})}
  await page.setViewport({width:390,height:900,deviceScaleFactor:1})
+ await state('unsorted-saved')
+ await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'})
+ await page.waitForSelector('[data-saved-profile-section="sec_work_experience"]')
+ assert.deepEqual(await page.$$eval('[data-saved-profile-section="sec_work_experience"] [data-role-title]', entries=>entries.map(e=>e.textContent)),['Operations Coordinator','Reception Coordinator'],'saved profile shows newest role first even when returned out of order')
+ const roleDetails='[data-saved-profile-section="sec_work_experience"] details'
+ assert.equal(await page.$$eval(roleDetails,rows=>rows.length),2,'every role with text has a detail control')
+ assert.ok(await page.$$eval(roleDetails,rows=>rows.every(row=>!row.open)),'long responsibilities are collapsed by default')
+ await clickSelector(roleDetails+' summary')
+ assert.match(await page.$eval(roleDetails+'[open]',row=>row.innerText),/Coordinated appointment schedules/,'opening details shows the original description')
+ assert.deepEqual((await(await fetch(origin+'/__profile')).json()).work_experience.map(row=>row.role),['Reception Coordinator','Operations Coordinator'],'ordering the profile display must not mutate saved data')
+ checks.push({check:'saved profile orders roles newest first without changing data'})
+ await state('long-timeline');await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'});await page.waitForSelector('[data-role-title]')
+ assert.equal(await page.$$eval('[data-role-title]',rows=>rows.length),9)
+ assert.equal(await page.$eval('[data-role-title]',row=>row.textContent),'Commissioning Engineer 8')
+ assert.equal(await page.$$eval(roleDetails+'[open]',rows=>rows.length),0,'long profile keeps all roles visible without expanding descriptions')
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'nine-role mobile timeline has no sideways clipping')
+ assert.ok(await page.$$eval('.saved-profile-identity-copy :is(h2,p)', nodes=>nodes.every(node=>{
+   const channels=getComputedStyle(node).color.match(/\d+/g).slice(0,3).map(Number)
+   return Math.min(...channels)>=205
+ })), 'profile name and metadata remain light against the dark hero')
+ await snap('approved-saved-timeline-390')
  await state('manual')
  await page.goto(origin+'/dashboard',{waitUntil:'domcontentloaded'})
  await page.waitForSelector('a[href="/profile/import"]')
@@ -157,8 +180,11 @@ function serve(){
  await go()
  const attention='[aria-labelledby="v4-attention-title"]'
  await page.waitForSelector(attention,{visible:true,timeout:5000})
- assert.match(await page.$eval(attention,element=>element.textContent),/awarding institution|school, college or institution/i)
  assert.equal(await page.$('[data-profile-review-v4] [aria-label="Career Profile stages"]'),null,'review does not show a redundant multi-step wizard')
+ assert.ok(await page.$('[data-optional-review]:not([open])'),'optional checks start collapsed')
+ await snap('approved-review-390')
+ await clickSelector('[data-optional-review] > summary')
+ assert.match(await page.$eval(attention,element=>element.textContent),/awarding institution|school, college or institution/i)
  await clickSelector(attention+' button[data-review-edit="education.0.institution"]')
  await page.waitForFunction(()=>/^f_education_.+_institution$/.test(document.activeElement?.id||''))
  assert.equal(await page.evaluate(()=>document.activeElement.value),'')
@@ -224,6 +250,7 @@ function serve(){
  await set(projectRows+':nth-of-type(2) input[maxlength="200"]','Gas plant commissioning')
  await set(projectRows+':nth-of-type(2) input[placeholder="YYYY, YYYY-MM or YYYY-MM-DD"]','2026-02-30')
  const projectIssue='[data-review-edit="projects.1.start_date"]'
+ assert.ok(await page.$eval(projectIssue,button=>button.getClientRects().length),'invalid values stay visible outside optional checks')
  await page.waitForSelector(projectIssue,{visible:true,timeout:5000})
  assert.match(await page.$eval(projectIssue,el=>el.closest('li').textContent),/Gas plant commissioning.*Start date/i)
  await clickSelector(projectIssue)
@@ -307,9 +334,11 @@ function serve(){
   checks.push({check:'exact-width canonical review/source/save reflow',width})
  }
  await page.setViewport({width:390,height:844,deviceScaleFactor:1});await state('new-import');await go();await expandWork()
- await set('input[id^="f_work_role_"]','Operations Coordinator revised');await clickSelector('button[aria-label="Undo changes to Operations Coordinator revised"]');await page.waitForFunction(()=>document.querySelector('input[id^="f_work_role_"]')?.value==='Operations Coordinator')
- await clickSelector('button[aria-label="Move Operations Coordinator down"]');await page.waitForFunction(()=>document.querySelector('#sec_work_experience h3 button')?.textContent.includes('Reception Coordinator'));await clickSelector('button[aria-label="Move Operations Coordinator up"]');await page.waitForFunction(()=>document.querySelector('#sec_work_experience h3 button')?.textContent.includes('Operations Coordinator'))
- await clickSelector('button[aria-label="Remove Operations Coordinator"]');await page.waitForFunction(()=>document.querySelectorAll('#sec_work_experience h3 button').length===1);await click('Undo last removal');await page.waitForFunction(()=>document.querySelectorAll('#sec_work_experience h3 button').length===2)
+ const actions = async (name,label)=>{await clickSelector(`button[aria-label="Actions for ${name}"]`);await clickSelector(`button[aria-label="${label}"]`)}
+ assert.equal(await page.$eval('button[aria-label="Move Operations Coordinator down"]',button=>button.getClientRects().length),0,'repeated action buttons are hidden until opened')
+ await set('input[id^="f_work_role_"]','Operations Coordinator revised');await actions('Operations Coordinator revised','Undo changes to Operations Coordinator revised');await page.waitForFunction(()=>document.querySelector('input[id^="f_work_role_"]')?.value==='Operations Coordinator')
+ await actions('Operations Coordinator','Move Operations Coordinator down');await page.waitForFunction(()=>document.querySelector('#sec_work_experience h3 button')?.textContent.includes('Reception Coordinator'));await actions('Operations Coordinator','Move Operations Coordinator up');await page.waitForFunction(()=>document.querySelector('#sec_work_experience h3 button')?.textContent.includes('Operations Coordinator'))
+ await actions('Operations Coordinator','Remove Operations Coordinator');await page.waitForFunction(()=>document.querySelectorAll('#sec_work_experience h3 button').length===1);await click('Undo last removal');await page.waitForFunction(()=>document.querySelectorAll('#sec_work_experience h3 button').length===2)
  assert.equal((await allWrites()).length,0,'row undo/move/remove/restore never write before Save');checks.push({check:'repeatable row edit undo, keyboard-targetable move, remove/restore, stable local record state'})
  await expandWork()
  await click('Save Career Profile');assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0,'unacknowledged save cannot write');assert.equal(await page.evaluate(()=>document.activeElement?.id),'v4-profile-confirm')

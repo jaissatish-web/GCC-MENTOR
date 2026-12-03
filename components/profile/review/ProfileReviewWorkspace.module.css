@@ -103,3 +103,39 @@
 .workspace .header .notice[role="status"] { background:#eef6f4; color:#264642; border:0; box-shadow:none; }
 .workspace .sectionJump > summary { border:0; border-bottom:1px solid var(--review-line); border-radius:0; padding-inline:0; color:#087f76; }
 .workspace .editor [data-profile-editor-section] { border-radius:0; }
+
+/* Use colour as a cue, not the only way to distinguish checks, sections and fields. */
+.header { margin-bottom:14px; }
+.workspace .header h1 { color:#102b3d; font-size:var(--ui-section-size,22px); margin-bottom:4px; }
+.quietAction,.confirmSection {
+  display:inline-flex; align-items:center; min-height:44px; color:#056d65;
+  text-decoration:underline; text-underline-offset:3px; text-align:left;
+}
+.reviewNotices { display:grid; gap:8px; margin-top:6px; }
+.reviewNotices :is(p,h3) { margin:0; }
+.optionalChecks,.blockingChecks { padding:0 10px; border-radius:9px; }
+.optionalChecks { background:#fff2d9; color:#734407; }
+.optionalChecks summary { min-height:44px; padding:10px 0; cursor:pointer; font-size:var(--ui-label-size,14px); }
+.blockingChecks { background:#fff2f3; color:#842332; padding-block-start:8px; }
+.reviewNotices .issueList { margin:0; gap:0; }
+.reviewNotices .issueRow { padding:5px 0; border:0; border-top:1px solid #b59a803c; border-radius:0; background:transparent; gap:4px 10px; }
+.reviewNotices .issueRow p { font-size:var(--ui-helper-size,13px); color:#526277; }
+.reviewNotices .issueStatus { display:none; }
+.saveStatus:empty { display:none; }
+.saveBar { padding:7px; }
+.confirmation { padding:12px 4px; border:0; border-top:1px solid var(--review-line); border-radius:0; }
+.confirmation h2 { margin-bottom:4px; }
+.changes { margin-bottom:7px; }
+.workspace .editor [data-profile-editor-section] { border-width:0 0 1px; border-color:#dce7ed; }
+.profileFields [data-profile-section-toggle] .type-card { color:#173550; }
+.workspace .editor [data-profile-section-toggle],.profileFields [data-profile-section-toggle] { background:#f0f4f7; }
+.workspace .editor [data-profile-section-toggle][aria-expanded="true"],.profileFields [data-profile-section-toggle][aria-expanded="true"] { background:#dceaf5; }
+.workspace .editor [data-profile-section-toggle]:is(:hover,:focus-visible),.profileFields [data-profile-section-toggle]:is(:hover,:focus-visible) { background:#d7e8f2; color:#173550; }
+.profileFields.profileFields :is(input,textarea,select):not([type="checkbox"],[type="radio"],[type="file"],[type="hidden"],[type="range"],:disabled,[readonly]) {
+  background-color:#eef8f4; border-color:#6c9088; box-shadow:inset 0 1px 3px #133b3818;
+}
+.profileFields.profileFields :is(input,textarea)[placeholder]:placeholder-shown:not(:focus,:disabled,[readonly]) { background-color:#ddf1e9; box-shadow:inset 0 1px 3px #133b3829; }
+.profileFields.profileFields :is(input,textarea,select)[aria-invalid="true"] { background-color:#fff2f3; border-color:#a32936; }
+.profileFields label { color:#3a5269; }
+.profileFields [data-skill-edit-row] > [data-profile-row-actions] { display:contents; }
+.profileFields [data-skill-edit-row] [data-profile-row-action-list] { grid-column:2 / -1; }

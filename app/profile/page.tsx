@@ -78,7 +78,7 @@ import type { ArabicLevel, CareerProfileDraft, CareerProfileFull, FieldVisibilit
 import type { AtsScoreResult } from '@/lib/ai/atsScorePrompt'
 import type { ParseWarning } from '@/lib/resumeParse/check'
 import { ParseNotes } from '@/components/profile/ParseNotes'
-import { ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
+import { ExperienceTimeline, ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
 import { ProjectEditor, type EditableProject } from '@/components/profile/ProjectEditor'
 import type { DraftProject, ProfileProject } from '@/types/careerProfile'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
@@ -864,7 +864,7 @@ function CardSection({
               >
                 {title}
               </span>
-              {sourceState ? <span className="rounded-full border border-line bg-white px-2 py-1 type-caption font-normal text-ink-soft">{sourceState}</span> : null}
+              {sourceState ? <span className="rounded-full bg-ok-soft px-2 py-1 type-caption font-medium text-ok">{sourceState}</span> : null}
               {badge ? (
                 <span className="rounded-[5px] bg-canvas px-1.5 py-0.5 type-caption font-semibold uppercase tracking-wider text-ink-soft">
                   {badge}
@@ -917,10 +917,10 @@ function CardSection({
       {validationState ? <p role="status" className={cn('px-4 pb-3 type-helper', validationState === 'attention' ? 'text-alert' : 'text-ok')}>{validationState === 'resolved' ? 'The highlighted checks are resolved.' : validationMessage}</p> : null}
 
       {open ? (
-        <div id={panelId} data-profile-editor-panel className="px-3 py-4 sm:px-4">
+        <div id={panelId} data-profile-editor-panel className="px-3 py-3 sm:px-4">
           {action ? <div className="ui-action-group mb-4">{action}</div> : null}
           {children}
-          {onConfirmSection ? <Button type="button" variant="secondary" size="sm" className="mt-4 w-full sm:w-auto" onClick={onConfirmSection}>{sourceState === 'Confirmed' ? 'Section confirmed' : 'Confirm section'}</Button> : null}
+          {onConfirmSection ? <Button type="button" variant="secondary" size="sm" className={profileFormStyles.confirmSection} onClick={onConfirmSection}>{sourceState === 'Confirmed' ? 'Section confirmed' : 'Confirm section'}</Button> : null}
         </div>
       ) : null}
     </Card>
@@ -2630,7 +2630,7 @@ function ProfileScreen() {
     const skills = editor.skills.filter(row => row.name.trim())
     const sections: WorkspaceSection[] = [
       { id: 'sec_summary', title: 'About', content: text(editor.professional_summary) },
-      { id: 'sec_work_experience', title: 'Experience', content: records(editor.work_experience.map(row => ({key: row.key, title: row.role, details: [row.company, row.location, period(row.start_date, row.end_date)], lines: [row.description, row.highlights]}))) },
+      { id: 'sec_work_experience', title: 'Experience', content: <ExperienceTimeline roles={sortedWorkRoles(editor.work_experience)} /> },
       { id: 'sec_projects', title: 'Projects', content: records((editor.projects ?? []).map(row => ({key: row.key, title: row.name, details: [row.client && `Client: ${row.client}`, row.main_contractor && `Main contractor: ${row.main_contractor}`, row.project_role, row.location, row.industry, row.project_type, period(row.start_date, row.end_date)], lines: [row.scope, row.responsibilities, row.technologies, row.equipment, row.achievements]}))) },
       { id: 'sec_education', title: 'Education', content: records(editor.education.map(row => ({key: row.key, title: row.degree, details: [row.institution, row.field_of_study, period(row.start_year, row.end_year)]}))) },
       { id: 'sec_certifications', title: 'Certifications', content: records(editor.certifications.map(row => ({key: row.key, title: row.name, details: [row.issuer, row.issue_date && `Issued: ${row.issue_date}`, row.expiry_date && `Expires: ${row.expiry_date}`]}))) },
@@ -2698,7 +2698,7 @@ function ProfileScreen() {
   const rowActions = (table: 'work_experience' | 'education' | 'skills' | 'certifications', key: string, name: string, index: number) => <RowActions name={name} index={index} count={editor[table].length} onMove={direction => {
     setEditor(previous => { if (!previous) return previous; const rows=[...previous[table]]; const from=rows.findIndex(row => row.key===key); const to=from+direction; if(from<0||to<0||to>=rows.length)return previous; [rows[from],rows[to]]=[rows[to],rows[from]]; return {...previous,[table]:rows} })
     setRowNotice(`${name} moved ${direction === -1 ? 'up' : 'down'}.`)
-    requestAnimationFrame(() => {document.querySelector<HTMLButtonElement>(`[aria-label="Move ${CSS.escape(name)} ${direction===-1?'up':'down'}"]`)?.focus()})
+    requestAnimationFrame(() => {document.querySelector<HTMLButtonElement>(`[aria-label="Actions for ${CSS.escape(name)}"]`)?.focus()})
   }} onRemove={() => {removedRowRef.current={table,row:editor[table].find(row=>row.key===key)!,index}; setEditor(previous => previous && ({...previous,[table]:previous[table].filter(row=>row.key!==key)})); setRowNotice(`${name} removed. You can undo this removal before saving.`)}} onUndo={() => { const baseline=originalReviewRef.current?.[table].find(row=>row.key===key || ('id' in row && row.id && editor[table].find(current=>current.key===key)?.id===row.id)); if(baseline)setEditor(previous=>previous && ({...previous,[table]:previous[table].map(row=>row.key===key?{...baseline,key}:row)})); setRowNotice(`Changes to ${name} undone.`) }} />
 
   // Keep same-tab review decisions alive while the canonical editor is open.
@@ -2716,7 +2716,7 @@ function ProfileScreen() {
       {!reviewingImport && !importProcessing ? parseNotesBlock : null}
 
       {/* Editor body */}
-      <div id="profile-editor" className="page-gutter flex scroll-mt-4 flex-col gap-2.5 py-4">
+      <div id="profile-editor" className="page-gutter flex scroll-mt-4 flex-col gap-2 py-3">
         {/* One plain sentence naming the whole job before the first step, so
             the user knows how long this is and where they are inside it. */}
         {!reviewingImport ? <>
@@ -3269,7 +3269,7 @@ function ProfileScreen() {
         >
           <div className="flex flex-col gap-2">
             {editor.skills.map((s, i) => (
-              <div key={s.key} className="flex flex-wrap items-center gap-2">
+              <div key={s.key} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2" data-skill-edit-row>
                 <span className="w-5 shrink-0 text-right type-caption font-semibold text-sec-skills">{i + 1}</span>
                 <Input tone="light" id={`f_skills_${s.key}_name`}
                   value={s.name}
