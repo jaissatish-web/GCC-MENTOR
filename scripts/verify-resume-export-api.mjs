@@ -18,6 +18,7 @@ const changedProfile = { ...original, full_name: 'Changed master profile', profe
 const rows = {
   packages: () => [pkg], career_profiles: () => [changedProfile],
   profile_work_experience: () => changedProfile.work_experience,
+  profile_projects: () => changedProfile.projects ?? [],
   profile_skills: () => changedProfile.skills, profile_education: () => changedProfile.education,
   profile_certifications: () => changedProfile.certifications, profile_additional_information: () => changedProfile.additional_information,
 }

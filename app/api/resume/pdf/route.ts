@@ -9,6 +9,7 @@ import type {
   CareerProfile,
   CareerProfileFull,
   ProfileAdditionalInformation,
+  ProfileProject,
   ProfileCertification,
   ProfileEducation,
   ProfileSkill,
@@ -45,6 +46,7 @@ const CHILD_TABLES = [
   'profile_certifications',
   'profile_education',
   'profile_additional_information',
+  'profile_projects',
 ] as const
 
 export async function GET(): Promise<NextResponse> {
@@ -79,13 +81,14 @@ export async function GET(): Promise<NextResponse> {
     const { data } = await supabase.from(table).select('*').eq('profile_id', profileId)
     return (data as unknown[] | null) ?? []
   }
-  const [work_experience, skills, certifications, education, additional_information] =
+  const [work_experience, skills, certifications, education, additional_information, projects] =
     await Promise.all([
       fetchChildren('profile_work_experience'),
       fetchChildren('profile_skills'),
       fetchChildren('profile_certifications'),
       fetchChildren('profile_education'),
       fetchChildren('profile_additional_information'),
+      fetchChildren('profile_projects'),
     ])
 
   const profile: CareerProfileFull = {
@@ -94,6 +97,7 @@ export async function GET(): Promise<NextResponse> {
     skills: skills as ProfileSkill[],
     certifications: certifications as ProfileCertification[],
     education: education as ProfileEducation[],
+    projects: projects as ProfileProject[],
     additional_information: additional_information as ProfileAdditionalInformation[],
   }
 
