@@ -158,11 +158,15 @@ function serve(){
  const styles=await page.evaluate(()=>{
   const field=document.activeElement
   field.blur()
-  const filled=field.closest('article').querySelector('input[id$="_degree"]')
-  return [getComputedStyle(field).backgroundColor,getComputedStyle(filled).backgroundColor,getComputedStyle(field).boxShadow]
+  const row=field.closest('article')
+  const filled=row.querySelector('input[id$="_degree"]')
+  const heading=row.querySelector('h3')
+  return [getComputedStyle(field).backgroundColor,getComputedStyle(filled).backgroundColor,getComputedStyle(field).boxShadow,heading.getBoundingClientRect().width/row.getBoundingClientRect().width]
  })
  assert.notEqual(styles[0],styles[1],'empty and prefilled editable boxes have different fills')
  assert.notEqual(styles[2],'none','editable boxes have a subtle recessed edge')
+ assert.ok(styles[3]>0.9,'mobile record titles keep their width beside multiple actions')
+ await page.evaluate(()=>document.querySelector('input[id$="_institution"]:placeholder-shown')?.scrollIntoView({block:'center',behavior:'instant'}))
  await snap('specific-field-390')
  await click('Leave unconfirmed for now')
  await page.waitForFunction(()=>document.activeElement?.id==='v4-profile-confirm')

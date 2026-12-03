@@ -62,16 +62,16 @@
 @media(max-width:767px) { .header {margin-bottom:16px;} .stages {margin:16px 0;} .headerActions {gap:8px;} .primary,.secondary,.attention {padding:8px 10px;} .saveBar {gap:8px;padding:10px;} }
 
 .issuePanel { margin-top:16px; padding:16px; border:1px solid #ecd3a2; border-radius:14px; background:#fffaf0; }
-.issuePanel h2 { margin:0; font-size:var(--ui-card-title-size,18px); line-height:1.3; font-weight:700; }
+.issuePanel h2 { margin:0; font-size:var(--ui-card-title-size,18px); line-height:var(--ui-label-line,1.4); font-weight:var(--ui-weight-title,700); }
 .issuePanel p { margin:4px 0 0; color:var(--review-muted); font-size:var(--ui-helper-size,13px); }
 .issueList { list-style:none; padding:0; margin:12px 0; display:grid; gap:8px; }
 .issueRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-width:0; padding:12px; border:1px solid #ecd3a2; border-inline-start:3px solid #aa7319; border-radius:10px; background:white; }
 .issueRow > div { flex:1 1 220px; min-width:0; }
-.issueRow h3 { margin:2px 0 0; font-size:var(--ui-label-size,14px); font-weight:700; }
-.issueStatus { color:#84500b; font-size:var(--ui-caption-size,12px); font-weight:700; }
+.issueRow h3 { margin:2px 0 0; font-size:var(--ui-label-size,14px); font-weight:var(--ui-weight-title,700); }
+.issueStatus { color:#84500b; font-size:var(--ui-caption-size,12px); font-weight:var(--ui-weight-title,700); }
 .issueRow[data-required] { border-color:#db9ba0; border-inline-start-color:#a32936; }
 .issueRow[data-required] .issueStatus { color:#a32936; }
-.moreIssues > summary { min-height:44px; width:fit-content; padding-block:10px; cursor:pointer; color:#84500b; font-weight:600; }
+.moreIssues > summary { min-height:44px; width:fit-content; padding-block:10px; cursor:pointer; color:#84500b; font-weight:var(--ui-weight-heading,600); }
 
 /* Both review and later edits use the same visual language, without changing
    fields on other GCC Mentor pages or the exported resume. */
