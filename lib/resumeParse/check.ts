@@ -1,6 +1,6 @@
 import type { CareerProfileDraft, DraftWorkExperience } from '@/types/careerProfile'
 import { isHeadlineEntry } from '@/lib/resumeHeadline'
-import { parseCvDate, splitRange, yearOf } from './dates'
+import { isPresentWord, normalizeCareerDate, parseCvDate, splitRange, yearOf } from './dates'
 import type { Prepass } from './prepass'
 
 /**
@@ -198,6 +198,27 @@ export function checkDraft(input: CareerProfileDraft, text: string, pre: Prepass
       const p = parseCvDate(c[k])
       if (p.kind === 'date') c[k] = p.value
       else delete c[k]
+    }
+  })
+
+  // ---- projects: dates also arrive verbatim from the model.
+  // Never carry a model-provided precision tag or require an optional date.
+  draft.projects?.forEach((project, i) => {
+    if (typeof project.start_date === 'string' && !project.end_date) {
+      const range = splitRange(project.start_date)
+      if (range) [project.start_date, project.end_date] = range
+    }
+    for (const field of ['start_date', 'end_date'] as const) {
+      const raw = project[field]
+      const normalized = normalizeCareerDate(raw)
+      delete project[`${field}_precision`]
+      if (normalized) project[field] = normalized
+      else {
+        delete project[field]
+        if (raw && !(field === 'end_date' && typeof raw === 'string' && isPresentWord(raw))) {
+          warnings.push({ field: `projects.${i}.${field}`, message: 'This project date could not be read confidently. You can add it now or leave it blank.' })
+        }
+      }
     }
   })
 

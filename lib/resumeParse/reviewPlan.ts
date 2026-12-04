@@ -31,14 +31,14 @@ export function importReviewPlan(checks: ReviewCheck[], confirmations: Record<st
  * Ambiguous anchors become section-level checks instead of pointing at another job.
  */
 export function rebaseImportField(field: string, draft: import('@/types/careerProfile').CareerProfileDraft, target: import('@/types/careerProfile').CareerProfileFull): string {
-  const match = field.match(/^(work_experience|education|certifications)\.(\d+)(.*)$/)
+  const match = field.match(/^(work_experience|education|certifications|projects)\.(\d+)(.*)$/)
   if (!match) return field
   const [, group, rawIndex, suffix] = match
   const normalize = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-  const keys = group === 'work_experience' ? ['company', 'role'] : group === 'education' ? ['degree', 'institution'] : ['name', 'issuer']
-  const sourceRows = draft[group as 'work_experience' | 'education' | 'certifications']
-  const source = sourceRows[Number(rawIndex)] as unknown as Record<string, unknown> | undefined
+  const keys = group === 'work_experience' ? ['company', 'role'] : group === 'education' ? ['degree', 'institution'] : group === 'projects' ? ['name', 'client'] : ['name', 'issuer']
+  const sourceRows = draft[group as 'work_experience' | 'education' | 'certifications' | 'projects']
+  const source = sourceRows?.[Number(rawIndex)] as unknown as Record<string, unknown> | undefined
   if (!source) return group
-  const candidates = target[group as 'work_experience' | 'education' | 'certifications'].map((row, index) => ({ row: row as unknown as Record<string, unknown>, index })).filter(({row}) => keys.every(key => normalize(row[key]) === normalize(source[key])) && (group !== 'work_experience' || !source.start_date || String(row.start_date ?? '').startsWith(String(source.start_date).slice(0, 7))))
+  const candidates = (target[group as 'work_experience' | 'education' | 'certifications' | 'projects'] ?? []).map((row, index) => ({ row: row as unknown as Record<string, unknown>, index })).filter(({row}) => keys.every(key => normalize(row[key]) === normalize(source[key])) && (group !== 'work_experience' || !source.start_date || String(row.start_date ?? '').startsWith(String(source.start_date).slice(0, 7))))
   return candidates.length === 1 ? `${group}.${candidates[0].index}${suffix}` : group
 }

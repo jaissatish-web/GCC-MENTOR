@@ -88,7 +88,20 @@ function ym(y: number, mo: number): CvDate {
 }
 function ymd(y: number, mo: number, d: number): CvDate {
   if (!validYear(y) || mo < 1 || mo > 12 || d < 1 || d > 31) return { kind: 'unknown' }
+  const lastDay = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  if (d > lastDay) return { kind: 'unknown' }
   return { kind: 'date', value: `${y}-${pad(mo)}-${pad(d)}` }
+}
+
+/** Fresh date facts only. Do not silently guess the order of two different
+ * numeric components when both can be months. Named months and ISO are clear. */
+export function normalizeCareerDate(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})[.,]?$/.exec(value.trim())
+    if (numeric && +numeric[1] <= 12 && +numeric[2] <= 12 && +numeric[1] !== +numeric[2]) return null
+  }
+  const parsed = parseCvDate(value)
+  return parsed.kind === 'date' ? parsed.value : null
 }
 
 /**
