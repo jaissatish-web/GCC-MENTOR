@@ -206,6 +206,7 @@ function serve(){
  await page.waitForSelector('a[href="/profile/import"]')
  assert.equal(await page.$$eval('main[aria-label="Career dashboard"] a[href="/profile/import"]',links=>links.filter(link=>link.textContent.trim()==='Build my Career Profile').length),1,'Home shows one clear first-profile CTA')
  assert.equal(await page.$('[role="dialog"]'),null,'Home does not interrupt first-time users')
+ {
  await state('dates-import');await go();await section('Projects')
  const projectStart='input[id^="f_projects_"][id$="_start_date"]',projectEnd='input[id^="f_projects_"][id$="_end_date"]'
  const projectToggle='#sec_projects article h3 button'
@@ -228,6 +229,7 @@ function serve(){
  const savedProject=(await allWrites()).find(write=>write.path==='/api/profile').body.projects[0]
  assert.deepEqual([savedProject.start_date,savedProject.start_date_precision,savedProject.end_date,savedProject.end_date_precision],['2018-10','month','2020-11','month'])
  checks.push({check:'mobile project dates normalize old drafts and calendar month edits save without inventing a day'})
+ }
  await state('guided-review')
  await go()
  const attention='[aria-labelledby="v4-attention-title"]'
@@ -300,7 +302,7 @@ function serve(){
  await click('+ Add a project')
  const projectRows='#sec_projects article'
  await set(projectRows+':nth-of-type(2) input[maxlength="200"]','Gas plant commissioning')
- await set(projectRows+':nth-of-type(2) input[placeholder="YYYY, YYYY-MM or YYYY-MM-DD"]','2026-02-30')
+ await set(projectRows+':nth-of-type(2) input[id$="_start_date"]','2026-02-30')
  const projectIssue='[data-review-edit="projects.1.start_date"]'
  assert.ok(await page.$eval(projectIssue,button=>button.getClientRects().length),'invalid values stay visible outside optional checks')
  await page.waitForSelector(projectIssue,{visible:true,timeout:5000})
