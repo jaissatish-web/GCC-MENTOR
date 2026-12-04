@@ -74,6 +74,21 @@ try {
  const page=await browser.newPage();await page.setRequestInterception(true)
  page.on('dialog',dialog=>{assert.equal(dialog.type(),'beforeunload','Only the expected unsaved-profile navigation guard may prompt');discardPrompts++;void dialog.accept()})
  page.on('request',r=>r.url().startsWith(origin)||r.url().startsWith('data:')?r.continue():r.abort())
+ // A control can intersect the raw viewport yet sit behind the sticky Save
+ // bar. Scroll it into the visible content area, and verify the actual click
+ // point before sending a pointer event (do not invoke the button in JS).
+ const clickChoice=async selector=>{
+   await page.$eval(selector,button=>button.scrollIntoView({block:'center',behavior:'instant'}))
+   const point=await page.waitForFunction(selector=>{
+     const button=document.querySelector(selector)
+     if(!button || button.disabled) return false
+     const rect=button.getBoundingClientRect(),x=rect.x+rect.width/2,y=rect.y+rect.height/2
+     const hit=document.elementFromPoint(x,y)
+     return hit && button.contains(hit) ? {x,y} : false
+   },{timeout:5000},selector)
+   try { const {x,y}=await point.jsonValue();await page.mouse.click(x,y) }
+   finally { await point.dispose() }
+ }
  for(const width of [320,390,768,1440]) {
    await page.setViewport({width,height:844});await page.goto(origin+'/profile?view=details',{waitUntil:'networkidle0'})
    await page.evaluate(()=>{const b=document.querySelector('#sec_identity > h2 > button');if(b&&b.getAttribute('aria-expanded')!=='true')b.click()})
@@ -86,14 +101,14 @@ try {
   let before=await group();assert.equal(before.length,3)
   assert.ok(before.every(b=>b.width===before[0].width&&b.x===before[0].x&&b.height>=44&&b.height===before[0].height&&b.align==='left'&&b.border==='solid'),JSON.stringify(before))
   assert.ok(before.every(b=>b.pressed==='false'),'Empty saved number must not imply a declaration')
-  await page.click('.ui-choice-button:nth-child(1)');assert.equal((await group())[0].pressed,'true')
+  await clickChoice('.ui-choice-button:nth-child(1)');assert.equal((await group())[0].pressed,'true')
   await page.waitForFunction(()=>{const buttons=document.querySelectorAll('.ui-choice-button');return getComputedStyle(buttons[0]).borderColor!==getComputedStyle(buttons[1]).borderColor})
   assert.notEqual((await group())[0].edge,before[0].edge,'Selection has a distinct border')
-  await page.click('.ui-choice-button:nth-child(2)');await page.waitForSelector('#f_whatsapp_number',{visible:true});assert.equal((await group())[1].pressed,'true')
+  await clickChoice('.ui-choice-button:nth-child(2)');await page.waitForSelector('#f_whatsapp_number',{visible:true});assert.equal((await group())[1].pressed,'true')
   await page.select('#f_whatsapp_dial','+966');assert.equal(await page.$eval('#f_whatsapp_dial',e=>e.value),'+966')
   assert.equal(await page.$eval('#f_whatsapp_dial',e=>e.options[e.selectedIndex].textContent.includes('Saudi')),true)
   assert.equal(await page.$eval('#f_whatsapp_dial',e=>e.parentElement.querySelector('.phone-code-value').textContent),'+966')
-  await page.click('.ui-choice-button:nth-child(3)');assert.equal((await group())[2].pressed,'true')
+  await clickChoice('.ui-choice-button:nth-child(3)');assert.equal((await group())[2].pressed,'true')
   await page.select('#f_phone_dial','+966')
   await page.$eval('.ui-choice-group',e=>e.scrollIntoView({block:'center'}))
   await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().iterations)).map(a=>a.finished.catch(()=>{}))))
