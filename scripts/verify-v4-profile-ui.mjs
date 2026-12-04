@@ -49,6 +49,10 @@ function serve(){
    if(scenario==='linkedin-warning')profile.linkedin_url='not a LinkedIn address'
    if(scenario==='missing')profile.email=''
    if(scenario==='with-photo')profile.photo_url='/fixture-photo.png'
+   if(scenario==='saved-projects-skills') {
+    profile.projects=[{id:'project-a',name:'Desert Bay Water Treatment Expansion',client:'Desert Bay Water Authority',main_contractor:'Example Engineering',project_role:'Commissioning lead',location:'Dubai, UAE',industry:'Water',project_type:'Industrial project',start_date:'2024',start_date_precision:'year',end_date:null,scope:'New process lines and field instruments.',responsibilities:'Checked instrument loops.',technologies:['SCADA'],equipment:['Pressure transmitters'],achievements:[],sort_order:0}]
+    profile.additional_information=[{id:'system-a',category_name:'Software & Systems',label:'Historian',value:'Example Process Historian',sort_order:0},{id:'private-a',category_name:'Preparation details (private)',label:'Private test sentinel',value:'Not visible in profile',sort_order:1}]
+   }
    if(scenario==='long-timeline') profile.work_experience=Array.from({length:9},(_,i)=>({...fixture.work_experience[0],id:'long-role-'+i,role:'Commissioning Engineer '+i,start_date:String(2008+i*2),end_date:String(2009+i*2),start_date_precision:'year',end_date_precision:'year',description:'Fictional commissioning responsibilities. '.repeat(24)}))
    if(scenario==='unsorted-saved')profile.work_experience.reverse()
    if(scenario==='long-identity')Object.assign(profile,{full_name:'Maya Alexandra Thomas Engineering and Commissioning Professional',target_job_title:'Senior Instrumentation and Control Commissioning Engineer',current_location:'Ras Al Khair Industrial City, Eastern Province, Saudi Arabia'})
@@ -150,6 +154,31 @@ function serve(){
  const save=async()=>{await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));await confirmAcknowledgement();await page.waitForFunction(()=>document.querySelector('#v4-profile-confirm')?.checked);await click('Save Career Profile')}
  const snap=async name=>{const path=output+'/'+name+'.png';await page.screenshot({path,fullPage:false});checks.push({check:'screenshot',name,width:await page.evaluate(()=>innerWidth),path})}
  await page.setViewport({width:390,height:900,deviceScaleFactor:1})
+ await state('saved-projects-skills')
+ await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'})
+ await page.waitForSelector('.profile-project-card')
+ assert.ok(await page.$eval('.profile-project-meta',el=>el.innerText.includes('Client')&&el.innerText.includes('Desert Bay Water Authority')),'project facts keep client and role identifiable')
+ assert.equal(await page.$('.profile-project-details[open]'),null,'long project text starts folded')
+ await page.$eval('.profile-project-card',el=>window.scrollBy({top:el.getBoundingClientRect().top-140,behavior:'instant'}))
+ await snap('project-card-390')
+ await clickSelector('.profile-project-details summary')
+ assert.match(await page.$eval('.profile-project-details[open]',el=>el.innerText),/Checked instrument loops/,'project details retain original facts')
+ assert.match(await page.$eval('[data-profile-keywords]',el=>el.innerText),/Software & Systems[\s\S]*Example Process Historian/,'technical keywords retain saved headings')
+ assert.equal(await page.$$eval('[data-saved-profile-content] li',els=>els.filter(el=>el.textContent.trim()==='Historian: Example Process Historian').length),1,'technical keywords are not repeated in Additional information')
+ assert.ok(await page.evaluate(()=>!document.body.textContent.includes('Private test sentinel')))
+ await page.$eval('[data-profile-keywords]',el=>window.scrollBy({top:el.getBoundingClientRect().top-140,behavior:'instant'}))
+ await snap('skills-categories-390')
+ assert.equal((await allWrites()).length,0,'saved profile browsing never writes')
+ await page.goto(origin+'/profile?view=details',{waitUntil:'domcontentloaded'})
+ await page.waitForSelector('#f_full_name',{visible:true})
+ assert.ok(await page.$('[data-profile-editor-tools]:not([open])'),'editing opens on fields, with secondary tools closed')
+ assert.ok(await page.$eval('[data-profile-editor-tools]:not([open])',panel=>[...panel.querySelectorAll('button')].some(el=>el.textContent.trim()==='Update from resume')),'resume update is inside collapsed Profile tools')
+ await snap('clean-editor-390')
+ await clickSelector('[data-profile-editor-tools] > summary')
+ assert.ok(await page.$$eval('button',els=>els.find(el=>el.textContent.trim()==='Update from resume')?.getClientRects().length))
+ await page.goto(origin+'/profile?view=settings',{waitUntil:'domcontentloaded'})
+ await page.waitForSelector('[data-profile-editor-tools][open] #profile-visibility[open]')
+ checks.push({check:'saved projects and skills are organized; editor tools are out of the way but still available'})
  await state('unsorted-saved')
  await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'})
  await page.waitForSelector('[data-saved-profile-section="sec_work_experience"]')

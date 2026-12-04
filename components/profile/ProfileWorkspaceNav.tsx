@@ -52,6 +52,7 @@ export function ExperienceTimeline({ roles }: { roles: readonly TimelineRole[] }
 export interface WorkspaceSection {
   id: string
   title: string
+  count?: number
   content?: ReactNode
 }
 
@@ -87,12 +88,19 @@ export function ProfileWorkspaceNav({ sections, displayName, headline, location,
           <PencilSquareIcon className="size-4" aria-hidden="true" />Edit Career Profile
         </button>
       </header>
+      <nav className="profile-quick-sections" aria-label="Jump around Career Profile">
+        <a href="#saved-sec_work_experience">Experience</a>
+        <a href="#saved-sec_projects">Projects</a>
+        <a href="#saved-sec_skills">Skills &amp; keywords</a>
+      </nav>
       <ul className="mt-2 divide-y divide-line bg-white">
         {sections.map(section => (
           <li key={section.id} data-saved-profile-section={section.id} className="min-w-0 px-2 py-3 sm:px-4">
             <section aria-labelledby={`saved-${section.id}`}>
               <div className="flex items-center justify-between gap-3">
-                <h3 id={`saved-${section.id}`} className="min-w-0 break-words type-card font-medium text-ink">{section.title}</h3>
+                <div className="flex min-w-0 flex-wrap items-center gap-2"><h3 id={`saved-${section.id}`} className="min-w-0 break-words type-card font-medium text-ink">{section.title}</h3>
+                  {typeof section.count === 'number' ? <span className="profile-section-count type-caption" aria-label={`${section.count} saved entries`}>{section.count}</span> : null}
+                </div>
                 <button type="button" onClick={() => onOpen(section.id)} aria-label={`Edit ${section.title}`} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
                   <PencilSquareIcon className="size-4" aria-hidden="true" />Edit
                 </button>

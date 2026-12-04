@@ -1372,3 +1372,43 @@
   .profile-overview-portrait {grid-row:span 2}
   .profile-overview-photo-control>p {grid-column:1/-1}
 }
+
+/* Career Profile: two record types, two signal palettes. No export styles. */
+.profile-quick-sections { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 2px; }
+.profile-quick-sections a { display:inline-flex; align-items:center; min-height:44px; padding:0 10px; border-radius:7px; border:1px solid #dce7ea; background:#f8fbfc; color:#145872; }
+.profile-quick-sections a:is(:hover,:focus-visible) { background:#e7f3f5; color:#114159; }
+.profile-overview-page [id^="saved-sec_"] { scroll-margin-top:96px; }
+.profile-section-count { display:inline-flex; align-items:center; min-height:22px; border-radius:999px; padding:1px 8px; background:#e8f5f1; color:#075d56; }
+[data-saved-profile-section="sec_skills"] .profile-section-count { background:#eeebfa; color:#463872; }
+.profile-project-list { margin:0; padding:0; display:grid; gap:10px; list-style:none; }
+.profile-project-card { min-width:0; overflow-wrap:anywhere; overflow:hidden; border:1px solid #cfe0e3; border-radius:11px; background:#fafffe; box-shadow:0 2px 8px #103a3b0a; }
+.profile-project-heading { display:flex; align-items:flex-start; gap:10px; padding:12px; background-color:#eaf5f2; background-image:linear-gradient(115deg,#def0e8,#eaf3f8); border-bottom:1px solid #d6e7e2; }
+.profile-project-heading h4 { margin:0; }
+.profile-section-icon { display:grid; width:36px; height:36px; flex:none; place-items:center; border-radius:8px; background:#14605a; color:#fff; box-shadow:inset 0 1px 1px #ffffff20; }
+.profile-project-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; padding:10px 12px; }
+.profile-project-meta dt { color:#235f60; }
+.profile-project-meta dd,.profile-project-details dd { margin:0; }
+.profile-project-details { padding:0 12px; border-top:1px solid #dce8e7; }
+.profile-project-details summary { display:flex; align-items:center; gap:6px; min-height:44px; cursor:pointer; }
+.profile-project-details[open] summary svg { transform:rotate(180deg); }
+.profile-project-details dl { display:grid; gap:10px; padding-bottom:12px; }
+.profile-keyword-panel { display:grid; gap:10px; }
+.profile-keyword-group { background:#f3f1fb; border:1px solid #e3def1; border-radius:10px; padding:9px 11px; min-width:0; }
+.profile-keyword-group[data-technical-group] { background:#edf5fc; border-color:#dce8f3; }
+.profile-keyword-group h4 { display:flex; align-items:center; gap:7px; margin:0 0 6px; }
+.profile-keyword-group h4 svg { flex-shrink:0; color:#594790; }
+.profile-keyword-group[data-technical-group] h4 svg { color:#235981; }
+.profile-keyword-group ul { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+.profile-keyword-chip { min-width:0; max-width:100%; border:1px solid #d9d0ee; border-radius:6px; background:#faf8ff; padding:4px 8px; color:#422e70; overflow-wrap:anywhere; }
+.profile-keyword-group[data-technical-group] .profile-keyword-chip { background:#f8fcff; border-color:#cddddf; color:#234f75; }
+.profile-keyword-note { width:100%; border-top:1px solid #dce8f3; padding-block:5px; }
+.profile-edit-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; padding-block:12px 5px; }
+.profile-edit-heading h1 { margin:0; }
+.profile-editor-jump,.profile-editor-tools { border:1px solid #dce7ec; border-radius:8px; background:#f5f9fc; padding:0 10px; }
+.profile-editor-jump summary,.profile-editor-tools > summary { min-height:44px; padding-block:10px; cursor:pointer; }
+.profile-editor-tools { margin-block:12px 16px; }
+[data-profile-editor-workspace] [data-profile-editor-section] { border:1px solid #d4e3e7; border-radius:9px; margin-bottom:4px; }
+[data-profile-editor-workspace] [data-profile-section-toggle]:not([aria-expanded="true"]) { background:#f7fafb; }
+[data-profile-editor-workspace] [data-profile-section-toggle][aria-expanded="true"] { background:#dfeef5; }
+[data-profile-editor-workspace] [data-profile-section-toggle]:is(:hover,:focus-visible) { background:#d5eaf3; }
+@media(max-width:355px) { .profile-project-meta { grid-template-columns:1fr; } }
