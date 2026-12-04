@@ -1,6 +1,6 @@
 import './resolve-paths'
 import assert from 'node:assert/strict'
-import { editorDateFact, editorDatePayload, editorDateInvalid } from '../lib/profileEditorDates'
+import { editorDateFact, editorDatePayload, editorDateInvalid, importedEditorDateFact } from '../lib/profileEditorDates'
 import { makeTemplateFixture } from './fixtures/templateFixture'
 import { buildCareerProfileResume } from '../lib/careerProfileResume'
 for (const value of ['2021','2021-01','2021-01-17']) {
@@ -8,6 +8,13 @@ for (const value of ['2021','2021-01','2021-01-17']) {
  assert.equal(fact.value,value)
  assert.equal(editorDatePayload('start_date',fact.value,fact.precision).start_date,value)
 }
+assert.deepEqual(importedEditorDateFact('Dec 2018'), { value: '2018-12', precision: 'month' })
+assert.deepEqual(importedEditorDateFact('Nov 2020'), { value: '2020-11', precision: 'month' })
+assert.deepEqual(importedEditorDateFact('Feb 2020', 'day'), { value: '2020-02', precision: 'month' })
+assert.deepEqual(editorDatePayload('start_date', 'Dec 2018', null), { start_date: '2018-12', start_date_precision: 'month' })
+assert.ok(!editorDateInvalid('Nov 2020', null))
+assert.ok(editorDateInvalid('02/03/2020', null))
+assert.ok(editorDateInvalid('Feb 30 2020', null))
 const legacy=editorDateFact('2021-11-17',null)
 assert.equal(legacy.value,'2021-11-17','retain legacy bytes for unchanged save')
 assert.deepEqual(editorDatePayload('start_date',legacy.value,legacy.precision),{start_date:'2021-11-17',start_date_precision:null})

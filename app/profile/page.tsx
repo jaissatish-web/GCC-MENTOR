@@ -12,7 +12,7 @@ import profileFormStyles from '@/components/profile/review/ProfileReviewWorkspac
 import { ImportComparison } from '@/components/profile/ImportComparison'
 import { PrecisionDateField } from '@/components/profile/review/PrecisionDateField'
 import { RowActions } from '@/components/profile/review/RowActions'
-import { editorDateFact, editorDatePayload, editorDateInvalid } from '@/lib/profileEditorDates'
+import { editorDateFact, editorDatePayload, editorDateInvalid, importedEditorDateFact } from '@/lib/profileEditorDates'
 import { type DatePrecision } from '@/lib/profileDatePrecision'
 import { digestSource, identifyReattachedSource, type ReviewSourceIdentity } from '@/lib/profileReviewSource'
 import { ProfilePhotoDraft } from '@/components/profile/ProfilePhotoDraft'
@@ -390,6 +390,16 @@ function ai(o: unknown): EditableAdditional {
   }
 }
 
+/** Pre-fix drafts may still be pending in the database. Fix only newly imported project facts. */
+function recoverProjectDates(draft: CareerProfileDraft): CareerProfileDraft {
+  if (!draft.projects) return draft
+  return { ...draft, projects: draft.projects.map(row => {
+    const start = importedEditorDateFact(row.start_date, row.start_date_precision)
+    const end = importedEditorDateFact(row.end_date, row.end_date_precision)
+    return { ...row, start_date: start.value || undefined, end_date: end.value || undefined, start_date_precision: start.precision, end_date_precision: end.precision }
+  }) }
+}
+
 function editableProject(row: DraftProject | ProfileProject): EditableProject {
   return {
     key: uid(), id: 'id' in row ? row.id : undefined, name: str(row.name), client: str(row.client),
@@ -431,7 +441,7 @@ function fromDraft(d: CareerProfileDraft): EditorData {
     linkedin_url: str(d.linkedin_url),
     professional_summary: str(d.professional_summary),
     work_experience: (d.work_experience ?? []).map(row => { const job = ws(row); return { ...job, end_date_unconfirmed: !job.end_date && !/\b(present|current|ongoing|to date)\b/i.test(String(row.end_date ?? '')) } }),
-    projects: d.projects?.map(editableProject),
+    projects: recoverProjectDates(d).projects?.map(editableProject),
     skills: (d.skills ?? []).map(sk),
     certifications: (d.certifications ?? []).map(ce),
     education: (d.education ?? []).map(ed),
@@ -1296,7 +1306,7 @@ function ProfileScreen() {
               setLoaded(true)
               return
             }
-            setPendingDraft({ draft: capturedDraft, existing: saved as CareerProfileFull })
+            setPendingDraft({ draft: recoverProjectDates(capturedDraft), existing: saved as CareerProfileFull })
             setHasSavedProfile(true)
             savedVersionRef.current = versionOf(saved)
             setLoaded(true)
@@ -1344,7 +1354,7 @@ function ProfileScreen() {
           setParseNotes(Array.isArray(pending.report?.warnings) ? pending.report.warnings : [])
           if (pending.report?.review?.version === 1) { reviewRequest.current++; setImportReview(pending.report.review) }
           if (hasSavedProfileContent(saved)) {
-            setPendingDraft({ draft: pending.draft, existing: saved as CareerProfileFull })
+            setPendingDraft({ draft: recoverProjectDates(pending.draft), existing: saved as CareerProfileFull })
             setHasSavedProfile(true)
             savedVersionRef.current = versionOf(saved)
             setLoaded(true)
@@ -1449,7 +1459,7 @@ function ProfileScreen() {
         }
         savedVersionRef.current = versionOf(saved)
         setHasSavedProfile(true)
-        setPendingDraft({ draft, existing: saved as CareerProfileFull })
+        setPendingDraft({ draft: recoverProjectDates(draft), existing: saved as CareerProfileFull })
       })
       .catch(() => {
         // Could not confirm whether a saved profile exists. Do not assume none —
@@ -3213,8 +3223,8 @@ function ProfileScreen() {
                 <Input id={`f_education_${x.key}_institution`} tone="light" label="Institution" placeholder="e.g. UPTU" value={x.institution} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { institution: e.target.value }) }))} />
                 <Input id={`f_education_${x.key}_field_of_study`} tone="light" label="Field of study / study status" placeholder="e.g. Electronics · Ongoing, expected 2027" value={x.field_of_study} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { field_of_study: e.target.value }) }))} />
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <Input id={`f_education_${x.key}_start_year`} tone="light" label="Start year" inputMode="numeric" placeholder="2005" value={x.start_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: e.target.value }) }))} />
-                  <Input id={`f_education_${x.key}_end_year`} tone="light" label="End year" inputMode="numeric" placeholder="2009" value={x.end_year} onChange={(e) => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: e.target.value }) }))} />
+                  <PrecisionDateField id={`f_education_${x.key}_start_year`} label="Start year" yearOnly value={x.start_year} onChange={value => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { start_year: value }) }))} />
+                  <PrecisionDateField id={`f_education_${x.key}_end_year`} label="End year" yearOnly value={x.end_year} onChange={value => setEditor((s) => s && ({ ...s, education: updateList(s.education, x.key, { end_year: value }) }))} />
                 </div>
               </ProfileRecord>
             ))}

@@ -22,6 +22,8 @@
 import './resolve-paths'
 import assert from 'node:assert/strict'
 import { normalizeDraft, EXTRACTION_SYSTEM_PROMPT } from '../lib/ai/extractionPrompt'
+import { checkDraft } from '../lib/resumeParse/check'
+import { prepass } from '../lib/resumeParse/prepass'
 import { EXTRACTION_PROMPT_V2 } from '../lib/resumeParse/prompt'
 
 let failures = 0
@@ -108,6 +110,22 @@ const base = { full_name: 'Test Person', work_experience: [], skills: [], certif
   check('existing behaviour unchanged: name', before.full_name === 'Maya')
   check('existing behaviour unchanged: skills', before.skills.length === 1 && before.skills[0].name === 'DCS')
   check('existing behaviour unchanged: no projects key', !('projects' in before))
+}
+
+// Upload and paste use the same post-extraction date checks.
+{
+  const text = 'Test Person\nProjects\nExample Canal | Dec 2018 – Nov 2020\nExample Terminal | 2019 to Present\nExample Tower | 02/03/2020\nExample Plant | 31 Apr 2021'
+  const raw = normalizeDraft({ ...base, projects: [
+    { name: 'Example Canal', start_date: 'Dec 2018', end_date: 'Nov 2020', start_date_precision: 'day' },
+    { name: 'Example Terminal', start_date: '2019 to Present' },
+    { name: 'Example Tower', start_date: '02/03/2020' },
+    { name: 'Example Plant', start_date: '31 Apr 2021' },
+  ] })!
+  const checked = checkDraft(raw, text, prepass(text))
+  const [first, second, third, fourth] = checked.draft.projects!
+  check('named project months become YYYY-MM with no guessed day', first.start_date === '2018-12' && first.end_date === '2020-11' && first.start_date_precision === undefined)
+  check('year-only stays year-only and Present stays blank', second.start_date === '2019' && second.end_date === undefined)
+  check('ambiguous and impossible project dates are optional review warnings', third.start_date === undefined && fourth.start_date === undefined && checked.warnings.some(w => w.field === 'projects.2.start_date') && checked.warnings.some(w => w.field === 'projects.3.start_date'))
 }
 
 // prompt contract: the rules the model is given must be present in BOTH prompts.

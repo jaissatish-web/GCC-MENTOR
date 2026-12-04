@@ -98,6 +98,14 @@ export function resumeReviewChecks(review: ImportReview, editor: ReviewCheckEdit
   if (editor.professional_summary.trim()) add('professional_summary', 'Professional summary', usable(editor.professional_summary), 'The summary contains unreadable text. Review the original and edit it.')
   for (const change of review.changes) {
     if (change.kind === 'check') {
+      const projectDate = /^projects\.(\d+)\.(start_date|end_date)$/.exec(change.field)
+      if (projectDate) {
+        const value = fieldValue(editor, change.field)
+        if (!value) checks.push({ id: `warning:${change.id}`, field: change.field, category: 'other',
+          title: `Project ${Number(projectDate[1]) + 1} · ${projectDate[2] === 'start_date' ? 'start date' : 'end date'}`,
+          value, reason: change.reason, status: 'attention', blocking: false })
+        continue
+      }
       const existing = checks.find(c => c.field === change.field)
       if (existing?.status === 'attention') { existing.reason += ` Import note: ${change.reason}`; continue }
       // Unmapped/global warnings stay visible; a present value alone does not resolve them.

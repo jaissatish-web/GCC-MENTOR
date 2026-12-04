@@ -40,7 +40,8 @@ function serve(){
   const url=new URL(req.url,'http://fixture'),p=url.pathname
   const send=(body,status=200)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(body))}
   if(p==='/__scenario'){
-   scenario=url.searchParams.get('state')||'saved';profileWritten=false;holdProfileLookup=false;profileLookupReply=null;profile=['new-import','guided-review','retry-import','incomplete-import','invalid-import','manual','processing-new','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?null:structuredClone(fixture);writes=[];failPhoto=scenario==='photo-error';failProfileOnce=scenario==='retry-import';pending=['new-import','guided-review','retry-import','existing-import','incomplete-import','invalid-import','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?{draft:freshDraft(),report:{review:makeReview()}}:null
+   scenario=url.searchParams.get('state')||'saved';profileWritten=false;holdProfileLookup=false;profileLookupReply=null;profile=['new-import','dates-import','guided-review','retry-import','incomplete-import','invalid-import','manual','processing-new','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?null:structuredClone(fixture);writes=[];failPhoto=scenario==='photo-error';failProfileOnce=scenario==='retry-import';pending=['new-import','dates-import','guided-review','retry-import','existing-import','incomplete-import','invalid-import','verify-import','linkedin-import','save-conflict','refetch-failure','cleanup-failure'].includes(scenario)?{draft:freshDraft(),report:{review:makeReview()}}:null
+   if(scenario==='dates-import') pending.draft.projects=[{name:'Example Canal',start_date:'Dec 2018',end_date:'Nov 2020',sort_order:0}]
    if(scenario==='guided-review')pending.draft.education[0].institution=''
    if(scenario==='incomplete-import')Object.assign(pending.draft,{full_name:'',email:'',phone:'',whatsapp:'',work_experience:[{company:'Fictional employer',role:'Engineer',start_date:null,end_date:null,description:'Maintained equipment.',highlights:[]}],education:[],skills:[],certifications:[]})
    if(scenario==='existing-import'){pending.draft.full_name='Nina From New Resume';pending.draft.work_experience[1].description='Newly supplied reception responsibilities.'}
@@ -205,6 +206,30 @@ function serve(){
  await page.waitForSelector('a[href="/profile/import"]')
  assert.equal(await page.$$eval('main[aria-label="Career dashboard"] a[href="/profile/import"]',links=>links.filter(link=>link.textContent.trim()==='Build my Career Profile').length),1,'Home shows one clear first-profile CTA')
  assert.equal(await page.$('[role="dialog"]'),null,'Home does not interrupt first-time users')
+ {
+ await state('dates-import');await go();await section('Projects')
+ const projectStart='input[id^="f_projects_"][id$="_start_date"]',projectEnd='input[id^="f_projects_"][id$="_end_date"]'
+ const projectToggle='#sec_projects article h3 button'
+ await page.waitForSelector(projectToggle,{visible:true})
+ if ((await page.$eval(projectToggle,el=>el.getAttribute('aria-expanded')))==='false') await clickSelector(projectToggle)
+ await page.waitForSelector(projectStart,{visible:true})
+ assert.equal(await page.$eval(projectStart,input=>input.value),'2018-12')
+ assert.equal(await page.$eval(projectEnd,input=>input.value),'2020-11')
+ assert.equal(await page.$eval(projectStart,input=>input.getAttribute('aria-invalid')),null)
+ assert.equal(await page.$eval(projectEnd,input=>input.getAttribute('aria-invalid')),null)
+ const pickStart='button[aria-label="Choose project start date"]', picker='#'+(await page.$eval(pickStart,btn=>btn.getAttribute('aria-controls')))
+ await clickSelector(pickStart)
+ await page.waitForSelector(picker,{visible:true})
+ assert.deepEqual(await page.$$eval(picker+' select',nodes=>nodes.map(n=>n.value)),['month','12','2018'],'calendar starts with the actual supplied month and year')
+ await page.$$eval(picker+' select',nodes=>{nodes[1].value='10';nodes[1].dispatchEvent(new Event('change',{bubbles:true}))})
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'calendar fits the mobile viewport')
+ await clickSelector(picker+' button:first-of-type')
+ assert.equal(await page.$eval(projectStart,input=>input.value),'2018-10')
+ await save();await page.waitForFunction(()=>location.pathname==='/dashboard')
+ const savedProject=(await allWrites()).find(write=>write.path==='/api/profile').body.projects[0]
+ assert.deepEqual([savedProject.start_date,savedProject.start_date_precision,savedProject.end_date,savedProject.end_date_precision],['2018-10','month','2020-11','month'])
+ checks.push({check:'mobile project dates normalize old drafts and calendar month edits save without inventing a day'})
+ }
  await state('guided-review')
  await go()
  const attention='[aria-labelledby="v4-attention-title"]'
@@ -277,7 +302,7 @@ function serve(){
  await click('+ Add a project')
  const projectRows='#sec_projects article'
  await set(projectRows+':nth-of-type(2) input[maxlength="200"]','Gas plant commissioning')
- await set(projectRows+':nth-of-type(2) input[placeholder="YYYY, YYYY-MM or YYYY-MM-DD"]','2026-02-30')
+ await set(projectRows+':nth-of-type(2) input[id$="_start_date"]','2026-02-30')
  const projectIssue='[data-review-edit="projects.1.start_date"]'
  assert.ok(await page.$eval(projectIssue,button=>button.getClientRects().length),'invalid values stay visible outside optional checks')
  await page.waitForSelector(projectIssue,{visible:true,timeout:5000})
