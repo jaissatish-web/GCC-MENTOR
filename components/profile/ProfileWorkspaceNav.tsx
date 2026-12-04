@@ -57,7 +57,7 @@ export interface WorkspaceSection {
 }
 
 /** Read-only record. All edits still open the canonical profile editor. */
-export function ProfileWorkspaceNav({ sections, displayName, headline, location, photoUrl, onOpen, onEdit }: {
+export function ProfileWorkspaceNav({ sections, displayName, headline, location, photoUrl, onOpen, onEdit, activeEdit, inlinePanel, savedSection }: {
   sections: readonly WorkspaceSection[]
   displayName?: string
   headline?: string
@@ -65,6 +65,9 @@ export function ProfileWorkspaceNav({ sections, displayName, headline, location,
   photoUrl?: string | null
   onOpen: (id: string) => void
   onEdit: () => void
+  activeEdit?: string | null
+  inlinePanel?: ReactNode
+  savedSection?: string | null
 }) {
   const initials = (displayName ?? '').trim().split(/\s+/).slice(0, 2).map(word => word[0]?.toUpperCase() ?? '').join('')
   return (
@@ -101,11 +104,13 @@ export function ProfileWorkspaceNav({ sections, displayName, headline, location,
                 <div className="flex min-w-0 flex-wrap items-center gap-2"><h3 id={`saved-${section.id}`} className="min-w-0 break-words type-card font-medium text-ink">{section.title}</h3>
                   {typeof section.count === 'number' ? <span className="profile-section-count type-caption" aria-label={`${section.count} saved entries`}>{section.count}</span> : null}
                 </div>
-                <button type="button" onClick={() => onOpen(section.id)} aria-label={`Edit ${section.title}`} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
-                  <PencilSquareIcon className="size-4" aria-hidden="true" />Edit
+                <button type="button" onClick={() => onOpen(section.id)} id={`edit-saved-${section.id}`} aria-label={`Edit ${section.title}`} aria-expanded={activeEdit === section.id} aria-controls={activeEdit === section.id ? `saved-inline-${section.id}` : undefined} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">
+                  <PencilSquareIcon className="size-4" aria-hidden="true" />{activeEdit === section.id ? 'Editing' : 'Edit'}
                 </button>
               </div>
-              {section.content ?? <p className="type-helper text-ink-muted">Nothing added yet</p>}
+              {activeEdit === section.id ? <div id={`saved-inline-${section.id}`}>{inlinePanel}</div>
+                : section.content ?? <p className="type-helper text-ink-muted">Nothing added yet</p>}
+              {savedSection === section.id ? <p role="status" className="mt-1 type-caption text-teal">Changes saved.</p> : null}
             </section>
           </li>
         ))}

@@ -34,6 +34,8 @@ import { PageSkeleton } from '@/components/ui/Skeleton'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
+  Children,
+  isValidElement,
   Suspense,
   useCallback,
   useDeferredValue,
@@ -802,6 +804,7 @@ function CardSection({
   validationMessage,
   sourceState,
   onConfirmSection,
+  inline,
   children,
 }: {
   id?: string
@@ -818,6 +821,7 @@ function CardSection({
   validationMessage?: string
   sourceState?: string
   onConfirmSection?: () => void
+  inline?: boolean
   open: boolean
   onToggle: () => void
   /** This block's identity colour. See SECTION_ACCENT. */
@@ -825,6 +829,11 @@ function CardSection({
   children: React.ReactNode
 }) {
   const panelId = `${id ?? `step-${step}`}-panel`
+  if (inline) return <div id={id} tabIndex={-1} data-profile-editor-panel className="min-w-0 scroll-mt-28 outline-none">
+    {helper ? <p className="mb-3 type-helper text-ink-soft">{helper}</p> : null}
+    {action ? <div className="ui-action-group mb-3">{action}</div> : null}
+    {children}
+  </div>
   const done = status ? status === 'complete' : typeof total === 'number' && total > 0 && (earned ?? 0) >= total
   return (
     <Card
@@ -1074,6 +1083,16 @@ function ProfileScreen() {
   )
 
   const [editor, setEditor] = useState<EditorData | null>(null)
+  const [inlineSection, setInlineSection] = useState<string | null>(null)
+  const [inlineSaved, setInlineSaved] = useState<string | null>(null)
+  const dismissInline = useCallback((id: string) => {
+    setInlineSection(null)
+    requestAnimationFrame(() => {
+      const trigger = document.getElementById(`edit-saved-${id}`)
+      trigger?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+      trigger?.focus({ preventScroll: true })
+    })
+  }, [])
   const [checkedSections, setCheckedSections] = useState<Record<string, string>>({})
   const [activeReviewSection, setActiveReviewSection] = useState('sec_identity')
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
@@ -1704,9 +1723,10 @@ function ProfileScreen() {
         if (target.field) setGuidedSections(previous => [...new Set([...previous, sectionId])])
       }
       setPendingFocus({ field: target.field, sectionId, categoryBlock: target.categoryBlock })
-      showView('details')
+      if (inlineSection && view === 'summary' && sectionId) setInlineSection(sectionId)
+      else showView('details')
     },
-    [sectionOfField, showView, editor, isReviewRoute],
+    [sectionOfField, showView, editor, isReviewRoute, inlineSection, view],
   )
   // ?open=sec_certifications (optimizer v3, 2026-10-02): the level screen's
   // "add a certificate you hold" link lands on the right section, open.
@@ -1721,7 +1741,7 @@ function ProfileScreen() {
   useEffect(() => {
     if (!pendingFocus) return
     // Wait until the screen holding the field is the one showing.
-    if (view !== 'details') return
+    if (view !== 'details' && !(view === 'summary' && inlineSection)) return
     if (pendingFocus.categoryBlock) {
       focusProfileBlockCategory(pendingFocus.categoryBlock)
       setPendingFocus(null)
@@ -1743,10 +1763,10 @@ function ProfileScreen() {
     // before focusing a validation or readiness target.
     let disclosure = target.closest('details')
     while (disclosure) { disclosure.open = true; disclosure = disclosure.parentElement?.closest('details') ?? null }
-    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: input ? 'center' : 'start' })
-    const focusTarget = input ?? target.querySelector<HTMLElement>('h2 button[aria-expanded]')
+    target.scrollIntoView({ behavior: inlineSection ? 'instant' : window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: inlineSection ? (input ? 'center' : 'nearest') : input ? 'center' : 'start' })
+    const focusTarget = input ?? (inlineSection ? target : target.querySelector<HTMLElement>('h2 button[aria-expanded]'))
     focusTarget?.focus({ preventScroll: true })
-  }, [pendingFocus, view, editor])
+  }, [pendingFocus, view, editor, inlineSection])
 
   // ---- Section status (2026-09-23) -------------------------------------------
   // Complete / Needs attention / Missing / Optional, from what is actually in
@@ -1960,6 +1980,7 @@ function ProfileScreen() {
       const signature = JSON.stringify([fields.map(key => editor?.[key as keyof EditorData]), sectionId === 'sec_summary' ? profileHeadline(editor?.additional_information ?? [])?.value : null])
       return {
         id: sectionId,
+        inline: view === 'summary' && inlineSection === sectionId,
         step: idx + 1,
         ...(reviewingImport ? {} : pointsFor(sectionId)),
         open: Boolean(openSections[sectionId]),
@@ -1970,7 +1991,7 @@ function ProfileScreen() {
         onConfirmSection: reviewingImport ? () => setCheckedSections(previous => ({ ...previous, [sectionId]: signature })) : undefined,
       }
     },
-    [pointsFor, openSections, toggleSection, statusOf, reviewingImport, editor, checkedSections]
+    [pointsFor, openSections, toggleSection, statusOf, reviewingImport, editor, checkedSections, inlineSection, view]
   )
 
   // The nine sections as blocks for the completeness screen.
@@ -2159,7 +2180,10 @@ function ProfileScreen() {
         const firstSection = sectionOfField(String(missing[0].key)) ?? [...owning][0]
         if (isReviewRoute) setReviewEditing(true)
         setPendingFocus({ field: String(missing[0].key), sectionId: firstSection })
-        if (destination !== 'review') showView('details')
+        if (destination !== 'review') {
+          if (inlineSection && firstSection) setInlineSection(firstSection)
+          else showView('details')
+        }
         return
       }
       setInvalidFields(new Set())
@@ -2248,8 +2272,13 @@ function ProfileScreen() {
         }
         if (destination === 'stay') {
           setSubmitting(false)
-          showView('summary')
-          window.scrollTo({ top: 0 })
+          if (inlineSection) {
+            setInlineSaved(inlineSection)
+            dismissInline(inlineSection)
+          } else {
+            showView('summary')
+            window.scrollTo({ top: 0 })
+          }
           return
         }
 
@@ -2259,7 +2288,7 @@ function ProfileScreen() {
         setSubmitting(false)
       }
     },
-    [editor, showView, submitting, importProcessing, reviewingImport, sectionOfField, photoChange, loadError, isReviewRoute, goToProfilePart, router]
+    [editor, showView, submitting, importProcessing, reviewingImport, sectionOfField, photoChange, loadError, isReviewRoute, goToProfilePart, router, inlineSection, dismissInline]
   )
 
   useEffect(() => {
@@ -2271,19 +2300,19 @@ function ProfileScreen() {
 
   // Next client-side navigation does not fire beforeunload. Guard app links too.
   useEffect(() => {
-    if (view !== 'details' || (!isDirty && !submitting && !importProcessing)) return
+    if ((view !== 'details' && !inlineSection) || (!isDirty && !submitting && !importProcessing)) return
     const protectLink = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null
       if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
       const next = new URL(link.href, window.location.href)
-      if (next.pathname === '/profile' && viewFromParams(next.searchParams) === 'details') return
+      if (inlineSection ? (next.pathname === window.location.pathname && next.search === window.location.search && Boolean(next.hash)) : next.pathname === '/profile' && viewFromParams(next.searchParams) === 'details') return
       if (submitting || importProcessing || !window.confirm('Leave without saving your Career Profile changes?')) {
         event.preventDefault(); event.stopImmediatePropagation()
       }
     }
     document.addEventListener('click', protectLink, true)
     return () => document.removeEventListener('click', protectLink, true)
-  }, [view, isDirty, submitting, importProcessing])
+  }, [view, isDirty, submitting, importProcessing, inlineSection])
 
   // An extraction is a pending draft, never a Career Profile. Only the
   // explicit review confirmation below calls the existing profile save API.
@@ -2492,6 +2521,7 @@ function ProfileScreen() {
     setSavedBaseline(JSON.stringify(buildPutBody(savedSnapshotRef.current ?? emptyEditor())))
     if (!hasSavedProfile) { setManualEntry(false); window.history.replaceState(null, '', '/profile/import') }
     else if (isReviewRoute) router.replace('/profile')
+    else if (inlineSection) dismissInline(inlineSection)
     else showView('summary')
   }
   const saveChanges = (defer = false) => {
@@ -2607,77 +2637,6 @@ function ProfileScreen() {
     )
   }
 
-  // The editor stays mounted in this component when moving between summary,
-  // one-section editing and the full editor. Only an explicit Save persists it.
-  if (view === 'summary') {
-    const text = (value?: string | null) => value?.trim() ? <p className="whitespace-pre-line break-words type-body text-ink-soft">{value}</p> : undefined
-    const period = (start?: string | null, end?: string | null) => [start && (end ? start : `From ${start}`), end && (start ? end : `Until ${end}`)].filter(Boolean).join(' to ')
-    const records = (rows: Array<{key: string; title?: string; details: (string | null | undefined)[]; lines?: string[]}>) => {
-      const populated = rows.filter(row => row.title?.trim() || row.details.some(value => value?.trim()) || row.lines?.some(value => value.trim()))
-      return populated.length ? <ul className="space-y-3">{populated.map(row => <li className="min-w-0 break-words" key={row.key}>
-        {row.title?.trim() ? <p className="type-label font-medium text-ink">{row.title}</p> : null}
-        {row.details.filter(value => value?.trim()).map((value, index) => <p key={index} className="type-helper text-ink-muted">{value}</p>)}
-        {row.lines?.filter(value => value.trim()).map((value, index) => <p key={index} className="mt-1 whitespace-pre-line type-body text-ink-soft">{value}</p>)}
-      </li>)}</ul> : undefined
-    }
-    const skills = editor.skills.filter(row => row.name.trim())
-    const projects = editor.projects ?? []
-    const skillSources = editor.additional_information.filter(row => !isHeadlineEntry(row) && profileBlockForCategory(row.category_name ?? '') === 'skills' && row.value.trim())
-    const sections: WorkspaceSection[] = [
-      { id: 'sec_summary', title: 'About', content: text(editor.professional_summary) },
-      { id: 'sec_work_experience', title: 'Experience', content: <ExperienceTimeline roles={sortedWorkRoles(editor.work_experience)} /> },
-      { id: 'sec_projects', title: 'Projects', count: projects.length, content: projects.length ? <SavedProjects projects={projects} /> : undefined },
-      { id: 'sec_education', title: 'Education', content: records(editor.education.map(row => ({key: row.key, title: row.degree, details: [row.institution, row.field_of_study, period(row.start_year, row.end_year)]}))) },
-      { id: 'sec_certifications', title: 'Certifications', content: records(editor.certifications.map(row => ({key: row.key, title: row.name, details: [row.issuer, row.issue_date && `Issued: ${row.issue_date}`, row.expiry_date && `Expires: ${row.expiry_date}`]}))) },
-      { id: 'sec_skills', title: 'Skills & keywords', count: skills.length + skillSources.length, content: skills.length || skillSources.length ? <SavedSkills skills={skills} sources={skillSources} /> : undefined },
-      { id: 'sec_additional', title: 'Additional information', content: <SavedAdditionalDetails rows={editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)' && !skillSources.includes(row))} /> },
-      { id: 'sec_identity', title: 'Contact details', content: <SavedContactDetails email={editor.email} phone={editor.phone} whatsapp={editor.whatsapp} linkedin={editor.linkedin_url} /> },
-      { id: 'sec_license', title: 'Professional Licences & Approvals', content: <SavedProfileFacts tone="gold" emptyHint="Add relevant registrations, approvals or driving licence details."
-        facts={[
-          { label: 'Professional licence', value: ({done: 'Licensed or eligible', in_progress: 'Exam or application in progress', not_started: 'Not started', not_needed: 'Not needed for my job'} as Record<string, string>)[editor.professional_licence] ?? editor.professional_licence },
-          { label: 'Driving licence country', value: editor.driving_license_country },
-          { label: 'Driving licence category', value: editor.driving_license_category },
-        ]} /> },
-      { id: 'sec_status', title: 'Job preferences', content: <SavedProfileFacts tone="teal" emptyHint="Add a target role, location or employer."
-        facts={[
-          { label: 'Target role', value: editor.target_job_title },
-          { label: 'Target country', value: GULF_COUNTRIES.find(country => country.value === editor.target_country)?.label ?? editor.target_country },
-          { label: 'Target industry', value: editor.target_industry },
-          { label: 'Target employer', value: editor.target_company },
-        ]} /> },
-    ]
-    return <main data-ui-service="profile" data-workspace-light className="studio-page studio-profile-summary profile-overview-page">
-      {loadErrorBlock}
-      <ProfileWorkspaceNav
-        displayName={editor.full_name}
-        headline={headlineEntry?.value || sortedWorkRoles(editor.work_experience).find(row => row.role.trim())?.role || ''}
-        location={editor.current_location}
-        photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)}
-        sections={sections}
-        onOpen={id => goToProfilePart({ sectionId: id })}
-        onEdit={() => showView('details')}
-      />
-      <details className="profile-overview-photo">
-        <summary className="type-label">Profile photo</summary>
-        <div className="px-4 pb-4">
-          {/* The picker owns crop, zoom and validation. It uploads nothing on its
-              own — the existing "Save changes" action does, exactly as before. */}
-          <ProfilePhotoPicker photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} disabled={submitting || !hasSavedProfile} onSelect={setPhotoChange} />
-        </div>
-      </details>
-      <details className="mt-4 profile-overview-visibility">
-        <summary className="type-label">Resume visibility settings</summary>
-        <fieldset className="min-w-0" disabled={submitting}>
-          {visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}
-        </fieldset>
-      </details>
-      {isDirty || saveError ? saveBar : null}
-      <div className="profile-overview-actions">
-        {hasSavedProfile ? isDirty ? <div><Button variant="secondary" size="sm" disabled>Preview resume</Button><p className="mt-1 type-helper text-ink-muted">Save changes before previewing.</p></div> : <CareerProfileResumeButton label="Preview resume" showHint={false} /> : null}
-      </div>
-      <div className="mt-4"><ReferralWorkspaceLink /></div>
-    </main>
-  }
 
   const proposedUpdates = mergeOrigin ? buildProposedProfileUpdates(mergeOrigin.existing, mergeOrigin.draft) : null
   const chooseUpdate = (update: ProposedProfileUpdate, accept: boolean) => {
@@ -2709,35 +2668,7 @@ function ProfileScreen() {
 
   // Keep same-tab review decisions alive while the canonical editor is open.
   // Browser storage is optional reload recovery, not a requirement for editing.
-  // ---- The full profile (view === 'details') --------------------------------
-  const EditorContainer = reviewingImport ? 'div' : 'main'
-  const editorContent = (
-    <><EditorContainer data-ui-service="profile" data-workspace-light data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} data-profile-editor-workspace={!reviewingImport || undefined} className={cn(MAIN_CLASS, profileFormStyles.profileFields)}>
-      {!reviewingImport ? <header className="page-gutter profile-edit-heading">
-        <h1>Edit Career Profile</h1>
-        <button type="button" onClick={cancelEditing} aria-label="Back to profile" className="min-h-11 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">Back</button>
-      </header> : null}
-
-      {loadErrorBlock}
-
-      <fieldset disabled={submitting || importProcessing} className="min-w-0">
-      {!reviewingImport && !importProcessing ? parseNotesBlock : null}
-
-      {/* Editor body */}
-      <div id="profile-editor" className="page-gutter flex scroll-mt-4 flex-col gap-2 py-3">
-        {!reviewingImport ? <details className="profile-editor-jump"><summary>Jump to a section</summary>
-          <nav aria-label="Career Profile blocks" className="grid gap-1 pb-3 sm:grid-cols-2">
-            {PROFILE_BLOCKS.map(block => {
-              const sections: Record<string, string> = { contact: 'sec_identity', summary: 'sec_summary', experience: 'sec_work_experience', education: 'sec_education', skills: 'sec_skills', training: 'sec_certifications', projects: 'sec_projects', licences: 'sec_license', gulf: 'sec_status' }
-              return <button key={block.id} type="button" className="min-h-11 rounded-ctl border border-line px-3 py-2 text-left type-helper text-ink hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal" onClick={event => {
-                const jump = event.currentTarget.closest('details')
-                if (jump) jump.open = false
-                goToProfilePart({ sectionId: sections[block.id] ?? 'sec_additional', categoryBlock: sections[block.id] ? undefined : block.id })
-              }}>{block.title}</button>
-            })}
-          </nav>
-        </details> : null}
-
+  const editorSections = (<>
         {/* IDENTITY & CONTACT — the card header opens Profile settings, the
             per-field "what appears on your CV" screen (was /profile/visibility). */}
         <CardSection
@@ -3414,6 +3345,146 @@ function ProfileScreen() {
         <CardSection {...sectionProps('sec_additional')} validationState={guidedState('sec_additional')} validationMessage={guidedMessage('sec_additional')} title="Specialist blocks & custom sections" helper="Projects, languages, awards, activities, research and professional links. Your original headings stay intact.">
           <ProfileBlockCategories reservedEntries={editor.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')} value={editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)')} onChange={(rows) => setEditor(e => e && ({ ...e, additional_information: [...rows, ...e.additional_information.filter(row => isHeadlineEntry(row) || row.category_name === 'Preparation details (private)')] }))} />
         </CardSection>
+  </>)
+
+  // The editor stays mounted in this component when moving between summary,
+  // one-section editing and the full editor. Only an explicit Save persists it.
+  if (view === 'summary') {
+    const profile = inlineSection ? savedSnapshotRef.current ?? editor : editor
+    const inlineForm = Children.toArray(editorSections.props.children).find(node => isValidElement<{id?: string}>(node) && node.props.id === inlineSection)
+    const beginInline = (id: string) => {
+      if (submitting || loadError || id === inlineSection) return
+      if (isDirty) {
+        // Never make a section save implicitly include staged photo/visibility changes.
+        if (!inlineSection) { document.querySelector<HTMLElement>('[data-profile-save-bar]')?.scrollIntoView({ block: 'nearest' }); return }
+        if (!window.confirm('Discard your unsaved changes and edit another section?')) return
+        setEditor(savedSnapshotRef.current ?? editor)
+        setPhotoChange(undefined)
+      }
+      setSaveError(null)
+      setInvalidFields(new Set())
+      setGuidedSections([])
+      setInlineSaved(null)
+      setInlineSection(id)
+      setPendingFocus({ sectionId: id })
+    }
+    const text = (value?: string | null) => value?.trim() ? <p className="whitespace-pre-line break-words type-body text-ink-soft">{value}</p> : undefined
+    const period = (start?: string | null, end?: string | null) => [start && (end ? start : `From ${start}`), end && (start ? end : `Until ${end}`)].filter(Boolean).join(' to ')
+    const records = (rows: Array<{key: string; title?: string; details: (string | null | undefined)[]; lines?: string[]}>) => {
+      const populated = rows.filter(row => row.title?.trim() || row.details.some(value => value?.trim()) || row.lines?.some(value => value.trim()))
+      return populated.length ? <ul className="space-y-3">{populated.map(row => <li className="min-w-0 break-words" key={row.key}>
+        {row.title?.trim() ? <p className="type-label font-medium text-ink">{row.title}</p> : null}
+        {row.details.filter(value => value?.trim()).map((value, index) => <p key={index} className="type-helper text-ink-muted">{value}</p>)}
+        {row.lines?.filter(value => value.trim()).map((value, index) => <p key={index} className="mt-1 whitespace-pre-line type-body text-ink-soft">{value}</p>)}
+      </li>)}</ul> : undefined
+    }
+    const skills = profile.skills.filter(row => row.name.trim())
+    const projects = profile.projects ?? []
+    const skillSources = profile.additional_information.filter(row => !isHeadlineEntry(row) && profileBlockForCategory(row.category_name ?? '') === 'skills' && row.value.trim())
+    const sections: WorkspaceSection[] = [
+      { id: 'sec_summary', title: 'About', content: text(profile.professional_summary) },
+      { id: 'sec_work_experience', title: 'Experience', content: <ExperienceTimeline roles={sortedWorkRoles(profile.work_experience)} /> },
+      { id: 'sec_projects', title: 'Projects', count: projects.length, content: projects.length ? <SavedProjects projects={projects} /> : undefined },
+      { id: 'sec_education', title: 'Education', content: records(profile.education.map(row => ({key: row.key, title: row.degree, details: [row.institution, row.field_of_study, period(row.start_year, row.end_year)]}))) },
+      { id: 'sec_certifications', title: 'Certifications', content: records(profile.certifications.map(row => ({key: row.key, title: row.name, details: [row.issuer, row.issue_date && `Issued: ${row.issue_date}`, row.expiry_date && `Expires: ${row.expiry_date}`]}))) },
+      { id: 'sec_skills', title: 'Skills & keywords', count: skills.length + skillSources.length, content: skills.length || skillSources.length ? <SavedSkills skills={skills} sources={skillSources} /> : undefined },
+      { id: 'sec_additional', title: 'Additional information', content: <SavedAdditionalDetails rows={profile.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)' && !skillSources.includes(row))} /> },
+      { id: 'sec_identity', title: 'Contact details', content: <SavedContactDetails email={profile.email} phone={profile.phone} whatsapp={profile.whatsapp} linkedin={profile.linkedin_url} /> },
+      { id: 'sec_license', title: 'Professional Licences & Approvals', content: <SavedProfileFacts tone="gold" emptyHint="Add relevant registrations, approvals or driving licence details."
+        facts={[
+          { label: 'Professional licence', value: ({done: 'Licensed or eligible', in_progress: 'Exam or application in progress', not_started: 'Not started', not_needed: 'Not needed for my job'} as Record<string, string>)[profile.professional_licence] ?? profile.professional_licence },
+          { label: 'Driving licence country', value: profile.driving_license_country },
+          { label: 'Driving licence category', value: profile.driving_license_category },
+        ]} /> },
+      { id: 'sec_status', title: 'Job preferences', content: <SavedProfileFacts tone="teal" emptyHint="Add a target role, location or employer."
+        facts={[
+          { label: 'Target role', value: profile.target_job_title },
+          { label: 'Target country', value: GULF_COUNTRIES.find(country => country.value === profile.target_country)?.label ?? profile.target_country },
+          { label: 'Target industry', value: profile.target_industry },
+          { label: 'Target employer', value: profile.target_company },
+        ]} /> },
+    ]
+    return <main data-ui-service="profile" data-workspace-light className="studio-page studio-profile-summary profile-overview-page">
+      {loadErrorBlock}
+      <ProfileWorkspaceNav
+        displayName={profile.full_name}
+        headline={profileHeadline(profile.additional_information)?.value || sortedWorkRoles(profile.work_experience).find(row => row.role.trim())?.role || ''}
+        location={profile.current_location}
+        photoUrl={photoChange === null ? null : photoPreview ?? (profile.photo_url || null)}
+        sections={sections}
+        onOpen={beginInline}
+        onEdit={() => beginInline('sec_identity')}
+        activeEdit={inlineSection}
+        savedSection={inlineSaved}
+        inlinePanel={inlineForm ? <div data-profile-inline-editor className={cn('profile-inline-editor', profileFormStyles.profileFields)}>
+          <fieldset disabled={submitting} className="min-w-0">{inlineForm}</fieldset>
+          <div className="profile-inline-actions">
+            <p role="status" className={cn('type-helper', saveError ? 'text-alert' : 'text-ink-muted')}>{saveError ?? (submitting ? 'Saving…' : isDirty ? 'You have unsaved changes' : '')}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" size="sm" disabled={submitting} onClick={cancelEditing}>Cancel</Button>
+              <Button size="sm" busy={submitting} busyLabel="Saving…" disabled={!!loadError || !isDirty} onClick={() => saveChanges()}>Save changes</Button>
+            </div>
+          </div>
+        </div> : undefined}
+      />
+      {!inlineSection ? <>
+      <details className="profile-overview-photo">
+        <summary className="type-label">Profile photo</summary>
+        <div className="px-4 pb-4">
+          {/* The picker owns crop, zoom and validation. It uploads nothing on its
+              own — the existing "Save changes" action does, exactly as before. */}
+          <ProfilePhotoPicker photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} disabled={submitting || !hasSavedProfile} onSelect={setPhotoChange} />
+        </div>
+      </details>
+      <details className="mt-4 profile-overview-visibility">
+        <summary className="type-label">Resume visibility settings</summary>
+        <fieldset className="min-w-0" disabled={submitting}>
+          {visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}
+        </fieldset>
+      </details>
+      <details className="mt-4 profile-overview-photo">
+        <summary className="type-label">Profile tools</summary>
+        <div className="px-4 pb-4"><Link href="/profile/import" className={buttonVariants({variant:'secondary',size:'sm'})}>Update from resume</Link></div>
+      </details>
+      {isDirty || saveError ? saveBar : null}
+      </> : null}
+      <div className="profile-overview-actions">
+        {hasSavedProfile ? isDirty ? <div><Button variant="secondary" size="sm" disabled>Preview resume</Button><p className="mt-1 type-helper text-ink-muted">Save changes before previewing.</p></div> : <CareerProfileResumeButton label="Preview resume" showHint={false} /> : null}
+      </div>
+      <div className="mt-4"><ReferralWorkspaceLink /></div>
+    </main>
+  }
+
+  // ---- The full profile (view === 'details') --------------------------------
+  const EditorContainer = reviewingImport ? 'div' : 'main'
+  const editorContent = (
+    <><EditorContainer data-ui-service="profile" data-workspace-light data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} data-profile-editor-workspace={!reviewingImport || undefined} className={cn(MAIN_CLASS, profileFormStyles.profileFields)}>
+      {!reviewingImport ? <header className="page-gutter profile-edit-heading">
+        <h1>Edit Career Profile</h1>
+        <button type="button" onClick={cancelEditing} aria-label="Back to profile" className="min-h-11 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">Back</button>
+      </header> : null}
+
+      {loadErrorBlock}
+
+      <fieldset disabled={submitting || importProcessing} className="min-w-0">
+      {!reviewingImport && !importProcessing ? parseNotesBlock : null}
+
+      {/* Editor body */}
+      <div id="profile-editor" className="page-gutter flex scroll-mt-4 flex-col gap-2 py-3">
+        {!reviewingImport ? <details className="profile-editor-jump"><summary>Jump to a section</summary>
+          <nav aria-label="Career Profile blocks" className="grid gap-1 pb-3 sm:grid-cols-2">
+            {PROFILE_BLOCKS.map(block => {
+              const sections: Record<string, string> = { contact: 'sec_identity', summary: 'sec_summary', experience: 'sec_work_experience', education: 'sec_education', skills: 'sec_skills', training: 'sec_certifications', projects: 'sec_projects', licences: 'sec_license', gulf: 'sec_status' }
+              return <button key={block.id} type="button" className="min-h-11 rounded-ctl border border-line px-3 py-2 text-left type-helper text-ink hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal" onClick={event => {
+                const jump = event.currentTarget.closest('details')
+                if (jump) jump.open = false
+                goToProfilePart({ sectionId: sections[block.id] ?? 'sec_additional', categoryBlock: sections[block.id] ? undefined : block.id })
+              }}>{block.title}</button>
+            })}
+          </nav>
+        </details> : null}
+
+        {editorSections}
       </div>
 
       {reviewingImport && !importProcessing && reviewChecks.some(check => check.status === 'optional' && check.change) ? <details className="border-b border-line bg-white px-3 py-1">
