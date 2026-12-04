@@ -111,6 +111,7 @@ try{
  const state=async name=>{await page.evaluate(()=>sessionStorage.clear()).catch(()=>{});await fetch(origin+'/__scenario?state='+name)}
  const go=async path=>{console.log('CHECK '+scenario+' '+path);await page.goto(origin+path,{waitUntil:'domcontentloaded'});await page.waitForNetworkIdle({idleTime:100,timeout:5000}).catch(()=>{})}
  const click=async text=>{await page.waitForFunction(t=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()===t&&b.getClientRects().length),{},text);await page.evaluate(t=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===t&&b.getClientRects().length).click(),text)}
+ const openTools=async()=>{await page.$eval('[data-profile-editor-tools]',panel=>panel.open=true)}
  const openContact=async()=>{await page.evaluate(()=>{const nav=document.querySelector('nav[aria-label="Career Profile blocks"]');const disclosure=nav.closest('details');if(disclosure&&!disclosure.open)disclosure.querySelector('summary').click();[...nav.querySelectorAll('button')].find(b=>b.textContent.includes('Personal & Contact Details')).click()});await page.waitForSelector('#f_full_name')}
  const type=async(selector,text)=>{if(!await page.$(selector))await openContact();await page.$eval(selector,(el,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}))},text)}
  const resolveImport=async query=>{
@@ -197,7 +198,7 @@ try{
   await lightContrast(name+' shared shell',['[data-mobile-header] a',...(measured.nav?['[data-mobile-navigation] a[aria-current="page"]']:['.studio-sidebar a[aria-current="page"]'])])
   checks.push(name+' header/navigation/content palette consistency')
  }
- const photo=async()=>{const input=await page.$('input[aria-label="Choose profile photo"]');assert.ok(input,'Photo input lives in canonical editor');await input.uploadFile(dir+'/photo.png')}
+ const photo=async()=>{await openTools();await page.evaluate(()=>{const photo=[...document.querySelectorAll('[data-profile-editor-tools] details')].find(panel=>panel.querySelector('summary')?.textContent==='Profile photo (optional)');if(photo)photo.open=true});const input=await page.$('input[aria-label="Choose profile photo"]');assert.ok(input,'Photo input lives in canonical editor');await input.uploadFile(dir+'/photo.png')}
  writeFileSync(dir+'/photo.png',Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGfEAAAAASUVORK5CYII=','base64'))
  if(process.env.GCC_PROFILE_CAPTURE_ONLY==='1'){
   await page.setViewport({width:390,height:900,deviceScaleFactor:1});await state('new-import');await go('/profile/review');await page.waitForSelector('#career-diagnostic-title');
@@ -281,7 +282,7 @@ try{
   await page.setViewport({width,height:900,deviceScaleFactor:1});await state('processing-import');await go('/profile?view=details');await canonical();await openContact();
   await type('#f_full_name','Maya Unsaved During Import');await photo();await page.waitForSelector('img[alt="Profile photo preview"]');
   const selectedPhoto=await page.$eval('img[alt="Profile photo preview"]',el=>el.getAttribute('src'));const dialogsBeforeImport=dialogs.length;
-  await click('Update from resume');await page.waitForSelector('[data-resume-import]');
+  await openTools();await click('Update from resume');await page.waitForSelector('[data-resume-import]');
   assert.equal(new URL(page.url()).pathname,'/profile/import','Resume import uses the dedicated input route');
   assert.equal(await page.$('#profile-editor'),null,'No profile form is rendered below input choices');
   assert.equal(await page.$('nav[aria-label="Career Profile blocks"]'),null,'The form section finder is absent from intake');
@@ -317,7 +318,7 @@ try{
   assert.equal(await page.$eval('img[alt="Profile photo preview"]',el=>el.getAttribute('src')),selectedPhoto,'Cancelling import preserves the same staged photo preview');
   assert.equal(dialogs.length,dialogsBeforeImport,'Entering input, processing and cancelling does not discard or ask to discard unsaved text/photo');
   assert.equal((await allWrites()).filter(w=>w.path==='/api/profile/photo').length,0,'Staged photo is never uploaded by intake navigation or refusal');
-  await click('Update from resume');await click('Paste text');
+  await openTools();await click('Update from resume');await click('Paste text');
   await page.type('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',resumeText);
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
   await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
@@ -337,7 +338,7 @@ try{
   checks.push('Focused input/processing, preserved retry/cancel state and protected review handoff '+width)
  }
  await page.setViewport({width:390,height:900,deviceScaleFactor:1});await state('processing-import');await go('/profile?view=details');await canonical();
- await click('Update from resume');await click('Upload resume');
+ await openTools();await click('Update from resume');await click('Upload resume');
  // Transport fixture only: actual PDF/DOCX parsing is covered by the separate intake browser suite.
  writeFileSync(dir+'/synthetic-resume.pdf','%PDF-1.4\nSynthetic local transport fixture\n%%EOF')
  await (await page.$('input[type="file"][accept=".pdf,.docx"]')).uploadFile(dir+'/synthetic-resume.pdf');

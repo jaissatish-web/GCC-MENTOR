@@ -81,6 +81,7 @@ import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ExperienceTimeline, ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
 import { ProjectEditor, type EditableProject } from '@/components/profile/ProjectEditor'
 import type { DraftProject, ProfileProject } from '@/types/careerProfile'
+import { SavedProjects, SavedSkills } from '@/components/profile/SavedProfileSections'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
 
@@ -1541,25 +1542,15 @@ function ProfileScreen() {
   }, [])
   const didAutoOpen = useRef(false)
 
-  // On first load, open the first step that still has points available — the
-  // answer to "what do I actually have to do?" without the user hunting for it.
-  // Runs once (didAutoOpen) so it never yanks a section shut or re-opens one
-  // while the user is typing and their score changes underneath them.
+  // Existing profiles start on contact fields. An explicit section link wins,
+  // and loading or editing fields never re-opens a section the user closed.
   useEffect(() => {
     if (didAutoOpen.current || !editor) return
     didAutoOpen.current = true
-    // A BRAND-NEW PROFILE OPENS NOTHING (2026-09-29, open item from the
-    // three-steps pass). With every section empty, auto-opening section 1 put a
-    // long form above "Fill this in from your CV" — the fastest start by far.
-    // Once anything is filled in, the first incomplete step opens as before.
     const started = FORM_SECTIONS.some((s) => (sectionPoints[s.id]?.earned ?? 0) > 0)
     if (!started) return
-    const firstIncomplete = FORM_SECTIONS.find((s) => {
-      const p = sectionPoints[s.id]
-      return p && p.total > 0 && p.earned < p.total
-    })
-    setOpenSections(previous => Object.keys(previous).length ? previous : { [reviewingImport ? 'sec_identity' : (firstIncomplete ?? FORM_SECTIONS[0]).id]: true })
-  }, [editor, sectionPoints, reviewingImport])
+    setOpenSections(previous => Object.keys(previous).length ? previous : { sec_identity: true })
+  }, [editor, sectionPoints])
 
   const toggleSection = useCallback((sectionId: string) => {
     setOpenSections((prev) => ({ ...prev, [sectionId]: !prev[sectionId] }))
@@ -1971,14 +1962,6 @@ function ProfileScreen() {
     },
     [pointsFor, openSections, toggleSection, statusOf, reviewingImport, editor, checkedSections]
   )
-
-  // "N of M key sections done" — ONE count for every screen that shows it (the
-  // overview card, the completeness screen, the full profile): sections that
-  // are Complete, out of every section not merely Optional. It used to be a
-  // points count here and a status count in the overview, which could disagree.
-  const keySections = sectionStatuses.filter((s) => s.status !== 'optional')
-  const doneCount = keySections.filter((s) => s.status === 'complete').length
-  const keyCount = keySections.length
 
   // The nine sections as blocks for the completeness screen.
   const sectionBlocks: SectionBlock[] = useMemo(
@@ -2628,14 +2611,16 @@ function ProfileScreen() {
       </li>)}</ul> : undefined
     }
     const skills = editor.skills.filter(row => row.name.trim())
+    const projects = editor.projects ?? []
+    const skillSources = editor.additional_information.filter(row => !isHeadlineEntry(row) && profileBlockForCategory(row.category_name ?? '') === 'skills' && row.value.trim())
     const sections: WorkspaceSection[] = [
       { id: 'sec_summary', title: 'About', content: text(editor.professional_summary) },
       { id: 'sec_work_experience', title: 'Experience', content: <ExperienceTimeline roles={sortedWorkRoles(editor.work_experience)} /> },
-      { id: 'sec_projects', title: 'Projects', content: records((editor.projects ?? []).map(row => ({key: row.key, title: row.name, details: [row.client && `Client: ${row.client}`, row.main_contractor && `Main contractor: ${row.main_contractor}`, row.project_role, row.location, row.industry, row.project_type, period(row.start_date, row.end_date)], lines: [row.scope, row.responsibilities, row.technologies, row.equipment, row.achievements]}))) },
+      { id: 'sec_projects', title: 'Projects', count: projects.length, content: projects.length ? <SavedProjects projects={projects} /> : undefined },
       { id: 'sec_education', title: 'Education', content: records(editor.education.map(row => ({key: row.key, title: row.degree, details: [row.institution, row.field_of_study, period(row.start_year, row.end_year)]}))) },
       { id: 'sec_certifications', title: 'Certifications', content: records(editor.certifications.map(row => ({key: row.key, title: row.name, details: [row.issuer, row.issue_date && `Issued: ${row.issue_date}`, row.expiry_date && `Expires: ${row.expiry_date}`]}))) },
-      { id: 'sec_skills', title: 'Skills', content: skills.length ? <ul className="flex flex-wrap gap-2">{skills.map(row => <li className="min-w-0 break-words rounded-ctl bg-teal-soft px-2 py-1 type-helper text-ink" key={row.key}>{row.name}</li>)}</ul> : undefined },
-      { id: 'sec_additional', title: 'Additional information', content: records(editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)').map(row => ({key: row.key, title: row.label, details: [row.category_name, row.level], lines: [row.value]}))) },
+      { id: 'sec_skills', title: 'Skills & keywords', count: skills.length + skillSources.length, content: skills.length || skillSources.length ? <SavedSkills skills={skills} sources={skillSources} /> : undefined },
+      { id: 'sec_additional', title: 'Additional information', content: records(editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)' && !skillSources.includes(row)).map(row => ({key: row.key, title: row.label, details: [row.category_name, row.level], lines: [row.value]}))) },
       { id: 'sec_identity', title: 'Contact details', content: records([{key: 'contact', details: [editor.email, editor.phone, editor.whatsapp && editor.whatsapp !== editor.phone ? `WhatsApp: ${editor.whatsapp}` : '', editor.linkedin_url]}]) },
       { id: 'sec_license', title: 'Professional Licences & Approvals', content: records([{key: 'licence', details: [editor.professional_licence, editor.driving_license_country, editor.driving_license_category]}]) },
       { id: 'sec_status', title: 'Job preferences', content: records([{key: 'preferences', details: [editor.target_job_title, editor.target_industry, editor.target_company]}]) },
@@ -2706,53 +2691,39 @@ function ProfileScreen() {
   // ---- The full profile (view === 'details') --------------------------------
   const EditorContainer = reviewingImport ? 'div' : 'main'
   const editorContent = (
-    <><EditorContainer data-ui-service="profile" data-workspace-light data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} className={cn(MAIN_CLASS, profileFormStyles.profileFields)}>
-      {!reviewingImport ? <ViewHeader eyebrow="Career Profile" title="Edit Career Profile" description="Update your information here, then save your changes." onBack={cancelEditing} backLabel="Career Profile" /> : null}
+    <><EditorContainer data-ui-service="profile" data-workspace-light data-career-builder={reviewingImport || !hasSavedProfile ? "true" : undefined} data-profile-editor-workspace={!reviewingImport || undefined} className={cn(MAIN_CLASS, profileFormStyles.profileFields)}>
+      {!reviewingImport ? <header className="page-gutter profile-edit-heading">
+        <h1>Edit Career Profile</h1>
+        <button type="button" onClick={cancelEditing} aria-label="Back to profile" className="min-h-11 rounded-ctl px-2 type-helper text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal">Back</button>
+      </header> : null}
 
       {loadErrorBlock}
 
       <fieldset disabled={submitting || importProcessing} className="min-w-0">
-      {!reviewingImport ? <div className="page-gutter py-4"><Button variant="secondary" size="sm" onClick={() => { window.history.pushState(null, '', '/profile/import'); window.scrollTo({ top: 0 }) }}>Update from resume</Button></div> : null}
       {!reviewingImport && !importProcessing ? parseNotesBlock : null}
 
       {/* Editor body */}
       <div id="profile-editor" className="page-gutter flex scroll-mt-4 flex-col gap-2 py-3">
-        {/* One plain sentence naming the whole job before the first step, so
-            the user knows how long this is and where they are inside it. */}
-        {!reviewingImport ? <>
-        <p className="studio-full-editor-intro px-1 pb-1 type-helper leading-relaxed text-ink-muted">
-          {doneCount === keyCount ? (
-            <>All {keyCount} key sections are complete — review anything below.</>
-          ) : (
-            <>
-              <span className="font-semibold text-ink">
-                {doneCount} of {keyCount} key sections done.
-              </span>{' '}
-              Open a section to edit. Changes stay here until you save.
-            </>
-          )}
-        </p>
-
-        <details className="rounded-card border border-line bg-white p-4"><summary className="min-h-11 cursor-pointer type-label font-semibold text-ink">Find a profile section</summary><nav aria-label="Career Profile blocks" className="mt-3 space-y-3">
-          <p className="field-hint">Jump to any section below. Add specialist details only when they apply to you.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {PROFILE_BLOCKS.map((block, index) => {
+        {!reviewingImport ? <details className="profile-editor-jump"><summary>Jump to a section</summary>
+          <nav aria-label="Career Profile blocks" className="grid gap-1 pb-3 sm:grid-cols-2">
+            {PROFILE_BLOCKS.map(block => {
               const sections: Record<string, string> = { contact: 'sec_identity', summary: 'sec_summary', experience: 'sec_work_experience', education: 'sec_education', skills: 'sec_skills', training: 'sec_certifications', projects: 'sec_projects', licences: 'sec_license', gulf: 'sec_status' }
-              return <button key={block.id} type="button" className="min-h-11 rounded-ctl border border-line px-3 py-2 text-left type-helper font-semibold text-ink hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal" onClick={() => goToProfilePart({ sectionId: sections[block.id] ?? 'sec_additional', categoryBlock: sections[block.id] ? undefined : block.id })}>{index + 1}. {block.title}</button>
+              return <button key={block.id} type="button" className="min-h-11 rounded-ctl border border-line px-3 py-2 text-left type-helper text-ink hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal" onClick={event => {
+                const jump = event.currentTarget.closest('details')
+                if (jump) jump.open = false
+                goToProfilePart({ sectionId: sections[block.id] ?? 'sec_additional', categoryBlock: sections[block.id] ? undefined : block.id })
+              }}>{block.title}</button>
             })}
-          </div>
-        </nav></details>
-
-        </> : null}
-        {!reviewingImport ? <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
+          </nav>
+        </details> : null}
 
         {/* IDENTITY & CONTACT — the card header opens Profile settings, the
             per-field "what appears on your CV" screen (was /profile/visibility). */}
         <CardSection
           {...sectionProps('sec_identity')} validationState={guidedState('sec_identity')} validationMessage={guidedMessage('sec_identity')}
           title="Personal & Contact Details"
-          helper={reviewingImport ? "Name, contact details and personal facts. Edit only what you know." : "Passport, visa and contact details are private to your account, and our team’s access is logged. You choose what appears on your resume."}
-          action={
+          helper={reviewingImport ? "Name, contact details and personal facts. Edit only what you know." : undefined}
+          action={reviewingImport ?
             <button
               type="button"
               onClick={() => { const panel = document.getElementById('profile-visibility') as HTMLDetailsElement | null; if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }}
@@ -2760,6 +2731,7 @@ function ProfileScreen() {
             >
               What appears on your resume →
             </button>
+          : undefined
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
@@ -3445,8 +3417,19 @@ function ProfileScreen() {
           </div>
         })}
       </details>}
-      {reviewingImport ? <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details> : null}
-      <details id="profile-visibility" className="mx-3 my-4 rounded-card border border-line bg-white sm:mx-5" open={searchParams.get('view') === 'settings'}><summary className="min-h-11 cursor-pointer p-4 type-label font-semibold text-ink">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
+      {reviewingImport ? <>
+        <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details>
+        <details id="profile-visibility" className="mx-3 my-4 rounded-card border border-line bg-white sm:mx-5"><summary className="min-h-11 cursor-pointer p-4 type-label font-semibold text-ink">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
+      </> : <div className="page-gutter">
+        <details data-profile-editor-tools className="profile-editor-tools" open={searchParams.get('view') === 'settings' || undefined}>
+          <summary>Profile tools</summary>
+          <div className="px-3 pb-3">
+            <Button variant="secondary" size="sm" onClick={() => { window.history.pushState(null, '', '/profile/import'); window.scrollTo({ top: 0 }) }}>Update from resume</Button>
+            <details className="mt-2 border-t border-line"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details>
+            <details id="profile-visibility" className="border-t border-line" open={searchParams.get('view') === 'settings' || undefined}><summary className="min-h-11 cursor-pointer py-3 type-label">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
+          </div>
+        </details>
+      </div>}
       </fieldset>
       {!reviewingImport ? saveBar : null}
       <div className="pb-8" />
