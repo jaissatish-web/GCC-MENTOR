@@ -25,3 +25,5 @@ Production Baseline V1.0 · source `ed06ab8c6c73b63f7be2376e4a90b1e7ab3da342`. T
 | Internal workers and helpers | Retention and voice-review route handlers use `CRON_SECRET`. Pending-draft, recreation status, referral visit and service usage/credit endpoints support the user journeys above. `/resume-design-lab` is a separate gated source route. |
 
 API handlers validate input and ownership in context. Typical outcomes include sign-in or access errors, validation feedback, allowance/credit denial, and retryable service failures. For specific response contracts inspect the handler and associated tests. For AI and billing limits see [AI](AI.md) and [Business](BUSINESS.md).
+
+The saved Career Profile groups Additional information by its recorded headings. Long notes expand in place; Contact details, Professional Licences & Approvals and Job preferences show labeled facts and compact empty states. This is presentation only; edits still use the same profile form.

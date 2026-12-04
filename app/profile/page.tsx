@@ -81,7 +81,7 @@ import { ParseNotes } from '@/components/profile/ParseNotes'
 import { ExperienceTimeline, ProfileWorkspaceNav, type WorkspaceSection } from '@/components/profile/ProfileWorkspaceNav'
 import { ProjectEditor, type EditableProject } from '@/components/profile/ProjectEditor'
 import type { DraftProject, ProfileProject } from '@/types/careerProfile'
-import { SavedProjects, SavedSkills } from '@/components/profile/SavedProfileSections'
+import { SavedAdditionalDetails, SavedContactDetails, SavedProfileFacts, SavedProjects, SavedSkills } from '@/components/profile/SavedProfileSections'
 import { ProfileRecord } from '@/components/profile/ProfileRecord'
 import { PHOTO_CHECKLIST } from '@/lib/gulfReadiness/config'
 
@@ -2630,10 +2630,21 @@ function ProfileScreen() {
       { id: 'sec_education', title: 'Education', content: records(editor.education.map(row => ({key: row.key, title: row.degree, details: [row.institution, row.field_of_study, period(row.start_year, row.end_year)]}))) },
       { id: 'sec_certifications', title: 'Certifications', content: records(editor.certifications.map(row => ({key: row.key, title: row.name, details: [row.issuer, row.issue_date && `Issued: ${row.issue_date}`, row.expiry_date && `Expires: ${row.expiry_date}`]}))) },
       { id: 'sec_skills', title: 'Skills & keywords', count: skills.length + skillSources.length, content: skills.length || skillSources.length ? <SavedSkills skills={skills} sources={skillSources} /> : undefined },
-      { id: 'sec_additional', title: 'Additional information', content: records(editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)' && !skillSources.includes(row)).map(row => ({key: row.key, title: row.label, details: [row.category_name, row.level], lines: [row.value]}))) },
-      { id: 'sec_identity', title: 'Contact details', content: records([{key: 'contact', details: [editor.email, editor.phone, editor.whatsapp && editor.whatsapp !== editor.phone ? `WhatsApp: ${editor.whatsapp}` : '', editor.linkedin_url]}]) },
-      { id: 'sec_license', title: 'Professional Licences & Approvals', content: records([{key: 'licence', details: [editor.professional_licence, editor.driving_license_country, editor.driving_license_category]}]) },
-      { id: 'sec_status', title: 'Job preferences', content: records([{key: 'preferences', details: [editor.target_job_title, editor.target_industry, editor.target_company]}]) },
+      { id: 'sec_additional', title: 'Additional information', content: <SavedAdditionalDetails rows={editor.additional_information.filter(row => !isHeadlineEntry(row) && row.category_name !== 'Preparation details (private)' && !skillSources.includes(row))} /> },
+      { id: 'sec_identity', title: 'Contact details', content: <SavedContactDetails email={editor.email} phone={editor.phone} whatsapp={editor.whatsapp} linkedin={editor.linkedin_url} /> },
+      { id: 'sec_license', title: 'Professional Licences & Approvals', content: <SavedProfileFacts tone="gold" emptyHint="Add relevant registrations, approvals or driving licence details."
+        facts={[
+          { label: 'Professional licence', value: ({done: 'Licensed or eligible', in_progress: 'Exam or application in progress', not_started: 'Not started', not_needed: 'Not needed for my job'} as Record<string, string>)[editor.professional_licence] ?? editor.professional_licence },
+          { label: 'Driving licence country', value: editor.driving_license_country },
+          { label: 'Driving licence category', value: editor.driving_license_category },
+        ]} /> },
+      { id: 'sec_status', title: 'Job preferences', content: <SavedProfileFacts tone="teal" emptyHint="Add a target role, location or employer."
+        facts={[
+          { label: 'Target role', value: editor.target_job_title },
+          { label: 'Target country', value: GULF_COUNTRIES.find(country => country.value === editor.target_country)?.label ?? editor.target_country },
+          { label: 'Target industry', value: editor.target_industry },
+          { label: 'Target employer', value: editor.target_company },
+        ]} /> },
     ]
     return <main data-ui-service="profile" data-workspace-light className="studio-page studio-profile-summary profile-overview-page">
       {loadErrorBlock}

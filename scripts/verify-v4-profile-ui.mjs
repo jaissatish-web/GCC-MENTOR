@@ -54,6 +54,17 @@ function serve(){
     profile.projects=[{id:'project-a',name:'Desert Bay Water Treatment Expansion',client:'Desert Bay Water Authority',main_contractor:'Example Engineering',project_role:'Commissioning lead',location:'Dubai, UAE',industry:'Water',project_type:'Industrial project',start_date:'2024',start_date_precision:'year',end_date:null,scope:'New process lines and field instruments.',responsibilities:'Checked instrument loops.',technologies:['SCADA'],equipment:['Pressure transmitters'],achievements:[],sort_order:0}]
     profile.additional_information=[{id:'system-a',category_name:'Software & Systems',label:'Historian',value:'Example Process Historian',sort_order:0},{id:'private-a',category_name:'Preparation details (private)',label:'Private test sentinel',value:'Not visible in profile',sort_order:1}]
    }
+   if(scenario==='saved-tail-design') {
+     Object.assign(profile,{target_country:'saudi_arabia',target_job_title:'Commissioning Engineer',target_industry:'Water infrastructure',target_company:null,phone:'+971501234567',whatsapp:'+971501234567',linkedin_url:'linkedin.com/in/nina-example',professional_licence:null,driving_license_country:null,driving_license_category:null})
+     profile.additional_information=[
+       {id:'lang-one',category_name:'Languages',label:'Languages',value:'English',level:'Fluent',sort_order:0},
+       {id:'lang-two',category_name:'languages',label:'Languages',value:'Hindi',level:'Native',sort_order:1},
+       {id:'other-one',category_name:'Additional Information',label:'Available for relocation',value:'From October',sort_order:2},
+       {id:'other-two',category_name:'Additional Information',label:'Notice period',value:'One month',sort_order:3},
+       {id:'metrics-one',category_name:'Career highlights',label:'Project handover',value:'Coordinated fictional project documentation and site handover. '.repeat(5)+'Archived the final test register.',sort_order:4},
+       {id:'private-one',category_name:'Preparation details (private)',label:'Private fixture',value:'Private sentinel must not appear',sort_order:5},
+     ]
+   }
    if(scenario==='long-timeline') profile.work_experience=Array.from({length:9},(_,i)=>({...fixture.work_experience[0],id:'long-role-'+i,role:'Commissioning Engineer '+i,start_date:String(2008+i*2),end_date:String(2009+i*2),start_date_precision:'year',end_date_precision:'year',description:'Fictional commissioning responsibilities. '.repeat(24)}))
    if(scenario==='unsorted-saved')profile.work_experience.reverse()
    if(scenario==='long-identity')Object.assign(profile,{full_name:'Maya Alexandra Thomas Engineering and Commissioning Professional',target_job_title:'Senior Instrumentation and Control Commissioning Engineer',current_location:'Ras Al Khair Industrial City, Eastern Province, Saudi Arabia'})
@@ -180,6 +191,38 @@ function serve(){
  await page.goto(origin+'/profile?view=settings',{waitUntil:'domcontentloaded'})
  await page.waitForSelector('[data-profile-editor-tools][open] #profile-visibility[open]')
  checks.push({check:'saved projects and skills are organized; editor tools are out of the way but still available'})
+ {
+  await state('saved-tail-design')
+  await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'})
+  const savedExtra='[data-saved-additional-details]'
+  await page.waitForSelector(savedExtra)
+  const headings=await page.$$eval(savedExtra+' h4', nodes=>nodes.map(n=>n.textContent.trim()))
+  assert.deepEqual(headings,['Languages','Other details','Career highlights'])
+  const extra=await page.$eval(savedExtra,el=>el.innerText)
+  assert.match(extra,/English[\s\S]*Fluent[\s\S]*Hindi[\s\S]*Native/)
+  assert.doesNotMatch(extra,/Private sentinel|Archived the final test register/)
+  assert.equal((extra.match(/Languages/gi)||[]).length,1)
+  await page.$eval('#saved-sec_additional',el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+  await snap('saved-profile-facts-mobile')
+  await page.$eval('#saved-sec_identity',el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+  await snap('saved-profile-contact-mobile')
+  await page.setViewport({width:1280,height:960,deviceScaleFactor:1})
+  await page.$eval('#saved-sec_additional',el=>el.scrollIntoView({block:'start',behavior:'instant'}))
+  await snap('saved-profile-facts-desktop')
+  await clickSelector(savedExtra+' details summary')
+  assert.match(await page.$eval(savedExtra,el=>el.innerText),/Archived the final test register/)
+  const contact=await page.$$eval('[data-saved-contact-details] dt',nodes=>nodes.map(n=>n.textContent.trim()))
+  assert.deepEqual(contact,['Email','Phone & WhatsApp','LinkedIn'],'identical WhatsApp number is not repeated')
+  assert.match(await page.$eval('[data-saved-profile-section="sec_license"]',el=>el.innerText),/Add relevant registrations/)
+  assert.match(await page.$eval('[data-saved-profile-section="sec_status"]',el=>el.innerText),/Target country[\s\S]*Saudi Arabia/)
+  await page.setViewport({width:320,height:900,deviceScaleFactor:1})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'compact detail cards do not overflow on small phones')
+  assert.equal((await allWrites()).filter(write=>write.path==='/api/profile').length,0)
+  await clickSelector('button[aria-label="Edit Contact details"]')
+  await page.waitForSelector('#f_email',{visible:true})
+  await page.setViewport({width:390,height:900,deviceScaleFactor:1})
+  checks.push({check:'saved profile details group labels, preserve long text, stay private, and retain direct edit access'})
+ }
  await state('unsorted-saved')
  await page.goto(origin+'/profile',{waitUntil:'domcontentloaded'})
  await page.waitForSelector('[data-saved-profile-section="sec_work_experience"]')
