@@ -1442,3 +1442,10 @@
 .profile-extra-facts dt,.profile-extra-empty p:first-child { color:var(--extra-ink); font-size:var(--ui-helper-size); font-weight:var(--ui-weight-heading); line-height:var(--ui-label-line); }
 .profile-extra-facts dd,.profile-extra-empty p:last-child { margin:3px 0 0; color:var(--ui-ink); font-size:var(--ui-label-size); line-height:var(--ui-label-line); }
 @media (max-width:560px) { .profile-extra-grid,.profile-extra-facts { grid-template-columns:minmax(0,1fr); } }
+
+/* The same Career Profile form, directly beneath a saved section heading. */
+.profile-inline-editor { min-width:0; padding:12px; border:1px solid #d3e5e0; border-radius:10px; background:#f7fbfa; }
+.profile-inline-actions { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid #d3e5e0; }
+.profile-inline-actions > p:empty { display:none; }
+.profile-inline-actions > div { margin-inline-start:auto; }
+.profile-overview-page [id^="edit-saved-"] { scroll-margin-block:92px; }
