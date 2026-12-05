@@ -60,6 +60,7 @@ async function verifyBuild() {
   const approved = await run(choices)
   assert.equal(approved.report.suggestions?.length,1,'only approved company receives the duty')
   assert.equal(approved.report.suggestions?.[0].status,'confirmed')
+  assert.equal(approved.report.suggestions?.[0].text,'Experience with handover documentation.','confirmation keeps the exact concept, not embellished draft wording')
   assert.equal(approved.report.auto_applied,true)
   assert.ok(approved.report.why_fits?.some(q=>q.term==='handover documentation'),'confirmed generated duty appears in measured fit')
   assert.ok(!approved.report.gaps?.some(q=>q.term==='handover documentation'))

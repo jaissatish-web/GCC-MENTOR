@@ -44,6 +44,19 @@ assert.equal(scoreResume({...doc,headline:'Copied unrelated target title'},targe
 const edited={...doc,summary:doc.summary+' Newly edited wording.'}
 assert.notEqual(scoreDocumentSignature(edited),signature)
 assert.equal(scoreResume(edited,checked,100).v2?.quality_checks.find(c=>c.id==='grammar')?.status,'pending','old grammar review cannot verify edited wording')
+const seeded = scoreDocumentFromResume(buildResumeDocument({profile:makeTemplateFixture().profile,optimizedContent:{summary:{generated:'',source_profile_summary:''},experience_blocks:[],skills_reordered:false}}))
+function reorderObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reorderObjectKeys)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).reverse().map(([key, item])=>[key,reorderObjectKeys(item)]))
+  return value
+}
+const reordered = reorderObjectKeys(seeded) as ScoreDocument
+const frozenKey = scoreDocumentSignature(seeded)
+assert.equal(scoreDocumentSignature(reordered),frozenKey,'database JSON object key order preserves verified quality on unchanged resumes')
+const parityTarget={...target,quality_reviews:{[frozenKey]:{grammar:'passed' as const,exportReadability:'passed' as const}}}
+assert.equal(scoreResume(reordered,parityTarget,100).total,scoreResume(seeded,parityTarget,100).total,'no score regression from JSON key ordering')
+assert.equal(scoreResume(reordered,parityTarget,100).v2?.quality_checks.find(check=>check.id==='grammar')?.status,'passed')
+assert.notEqual(scoreDocumentSignature({...reordered,summary:reordered.summary+' User edit.'}),frozenKey,'real text changes still invalidate the review')
 const duplicate={...target,keywords:[...target.keywords,keyword('dcs','responsibility','nice'),keyword('Distributed Control System','skill')]}
 assert.equal(uniqueScoredRequirements(duplicate.keywords).length,6)
 assert.equal(scoreResume(doc,duplicate,100).total,base.total,'duplicate/alias requirement cannot earn points twice')

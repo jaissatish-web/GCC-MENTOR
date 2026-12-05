@@ -1,5 +1,10 @@
 'use client'
-import type { MatchScore } from '@/lib/optimizer/types'
+import type { MatchScore, ScoreV2Part } from '@/lib/optimizer/types'
+
+function coverageCount(part: ScoreV2Part | undefined): string | null {
+  if (!part?.applicable || part.score === null || typeof part.matched !== 'number' || typeof part.total !== 'number' || part.total <= 0) return null
+  return `${part.matched}/${part.total}`
+}
 
 /** Versioned report: mandatory screening remains visible regardless of the total. */
 export function JobScoreDetails({ score, before }: { score: MatchScore; before?: MatchScore }) {
@@ -10,14 +15,16 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     {unresolved.length ? <div role="note" className="rounded-ctl border border-gold/50 bg-gold-soft p-3 type-helper text-ink">
       <p className="font-semibold">Screening still needs attention</p>
       <p className="mt-1">A strong keyword match does not resolve these mandatory requirements.</p>
-      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} — {item.uncertainty_reason === 'insufficient_date_precision' ? 'Insufficient date precision' : item.status === 'unknown' ? 'not confirmed' : 'not met'}</li>)}</ul>
+      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} — {item.uncertainty_reason === 'insufficient_date_precision' ? 'More precise dates needed' : item.evidence_reason === 'ambiguous_requirement' ? 'Degree requirement needs clarification' : item.evidence_reason === 'different_specialization' ? 'Required specialization not shown' : item.evidence_reason === 'different_degree' || item.evidence_reason === 'no_degree_record' ? 'Requested degree not shown in your profile' : item.status === 'unknown' ? 'not confirmed' : 'not met'}</li>)}</ul>
     </div> : null}
     <div className="grid gap-2 sm:grid-cols-2">
       {(['skills', 'responsibilities'] as const).map(key => {
         const part = v2.breakdown[key], original = before?.v2?.breakdown[key]
         if (!part.applicable) return null
+        const count = coverageCount(part)
+        const previous = coverageCount(original)
         return <p key={key} className="rounded-ctl border border-line bg-canvas p-3 type-helper text-ink">
-          <strong>{key === 'skills' ? 'Skills and tools covered' : 'Responsibilities covered'}</strong><span className="mt-1 block font-mono">{original ? `${original.matched ?? 0}/${original.total ?? 0} → ` : ''}{part.matched ?? 0}/{part.total ?? 0}</span>
+          <strong>{key === 'skills' ? 'Skills and tools covered' : 'Responsibilities covered'}</strong><span className="mt-1 block font-mono">{count ? `${previous ? `${previous} → ` : ''}${count}` : 'Coverage not assessed'}{count && part.matched === 0 ? ' · No fully matched requirements' : ''}</span>
         </p>
       })}
     </div>
@@ -27,8 +34,8 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     </details> : null}
     <details className="rounded-ctl border border-line bg-canvas p-3">
       <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Quality checks and verification</summary>
-      <ul className="space-y-2 type-helper text-ink-soft">{v2.quality_checks.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2"><span className="min-w-0 flex-1 break-words">{item.label} — {item.status === 'passed' ? 'checked' : item.status === 'pending' ? 'not verified yet' : 'needs review'}{item.details?.map((detail, i) => <span key={i} className="mt-1 block text-ink-soft">{detail}</span>)}</span><span className="font-mono">{item.points}/{item.max}</span></li>)}</ul>
-      <p className="mt-3 type-helper text-ink-muted">Only completed checks earn verification points. Editing the document invalidates checks bound to the previous version. Word readability is checked using the actual Word export. PDF readability is not certified by that check.</p>
+      <ul className="space-y-2 type-helper text-ink-soft">{v2.quality_checks.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2"><span className="min-w-0 flex-1 break-words">{item.label} — {item.status === 'passed' ? 'checked' : item.status === 'pending' ? 'check incomplete' : 'needs review'}{item.details?.map((detail, i) => <span key={i} className="mt-1 block text-ink-soft">{detail}</span>)}</span>{item.status !== 'pending' ? <span className="font-mono">{item.points}/{item.max}</span> : null}</li>)}</ul>
+      <p className="mt-3 type-helper text-ink-muted">Incomplete checks do not establish a problem with your resume. Only completed checks can earn verification points. Editing the document invalidates checks bound to the previous version. Word readability is checked using the actual Word export. PDF readability is not certified by that check.</p>
     </details>
     {v2.rawPoints !== null && v2.applicableMaximum !== 100 ? <p className="type-helper text-ink-muted">Only applicable categories are scored: {v2.rawPoints.toFixed(1)} out of {v2.applicableMaximum} is scaled to 100. Categories absent from this job are not free points.</p> : null}
     <p className="type-helper text-ink-muted">This is GCC Mentor’s application-readiness estimate for this job, not an employer ATS result or an interview guarantee.</p>

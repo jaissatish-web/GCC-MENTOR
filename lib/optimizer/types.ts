@@ -48,6 +48,9 @@ export interface ScreeningRequirement {
   kind: string
   status: 'met' | 'unmet' | 'unknown'
   uncertainty_reason?: 'insufficient_date_precision'
+  /** Candidate-record evidence only; this is not third-party verification. */
+  evidence_reason?: string
+  profile_evidence?: string
 }
 
 export interface QualityReviewEvidence {
@@ -201,6 +204,7 @@ export interface MatchReport {
   after_edited?: boolean
   why_fits?: Array<{ term: string; where: string[] }>
   gaps?: Array<{ term: string; importance: KeywordImportance; kind: KeywordKind }>
+  trim_candidates?: Array<{ block: string; text: string }>
   kept_original?: Array<{ block: EvidenceLocation; reason: KeptOriginalReason }>
   generated_at?: string
   /** Moderate/High: drafted lines for missing requirements, awaiting the candidate. */

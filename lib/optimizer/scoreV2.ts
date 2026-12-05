@@ -5,19 +5,28 @@ import type { JobTargetProfile, KeywordCredit, MatchScore, QualityCheck, ScoreV2
 import { containsTerm, containsTermInSentence, prepare, wordCount } from './text'
 import { positiveStatements } from './v3/claimChecks'
 import { experienceRequirementMet } from './experienceMet'
+import { assessEducationLines } from './v3/educationEvidence'
 
 export const SCORE_V2_VERSION = 'match-v2-date-precision'
 export const SCORE_V2_WEIGHTS = { quality: 25, presentation: 10, screening: 10, skills: 30, responsibilities: 20, supporting: 5 } as const
 
 /** Bound checks invalidate on any text, section, ordering or contact change. Not an authentication token. */
 export function scoreDocumentSignature(doc: ScoreDocument): string {
-  const raw = JSON.stringify([doc.headline, doc.summary, doc.experience, doc.skills, doc.certifications, doc.education, doc.additional, doc.hasEmail, doc.hasPhone])
+  return documentSignature(doc, true)
+}
+
+function documentSignature(doc: ScoreDocument, stable: boolean): string {
+  const fields = [doc.headline, doc.summary, doc.experience, doc.skills, doc.certifications, doc.education, doc.additional, doc.hasEmail, doc.hasPhone]
+  const raw = stable ? JSON.stringify(fields, (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+  }) : JSON.stringify(fields)
   let a = 2166136261, b = 2246822507
   for (let i = 0; i < raw.length; i++) {
     a = Math.imul(a ^ raw.charCodeAt(i), 16777619)
     b = Math.imul(b ^ raw.charCodeAt(i), 3266489909)
   }
-  return `v2:${raw.length}:${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}`
+  return `${stable ? 'v2c' : 'v2'}:${raw.length}:${(a >>> 0).toString(16)}${(b >>> 0).toString(16)}`
 }
 
 const weight = (k: { importance: string }) => k.importance === 'must' ? 3 : 1
@@ -77,7 +86,7 @@ function coveragePart(max: number, credits: KeywordCredit[]): ScoreV2Part {
 }
 
 function quality(doc: ScoreDocument, target: JobTargetProfile): { points: number; checks: QualityCheck[] } {
-  const review = target.quality_reviews?.[scoreDocumentSignature(doc)]
+  const review = target.quality_reviews?.[scoreDocumentSignature(doc)] ?? target.quality_reviews?.[documentSignature(doc, false)]
   const bullets = doc.experience.flatMap(e => e.bullets).filter(b => b.trim())
   const content = [doc.summary, ...bullets, ...doc.skills].join(' ')
   const readable = !!content.trim() && !/[\uFFFD\u0000]/.test(content)
@@ -154,10 +163,14 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
         r = { ...r, uncertainty_reason: assessed.status === 'unknown' ? 'insufficient_date_precision' : undefined }
       }
     }
-    if (r.kind === 'education' || r.kind === 'certification' || r.kind === 'licence') {
-      const lines = r.kind === 'education' ? doc.education : doc.certifications
+    if (r.kind === 'education') {
+      const assessed = assessEducationLines(doc.education, r.term)
+      status = assessed.status
+      r = { ...r, evidence_reason: assessed.reason, profile_evidence: assessed.evidence ?? undefined }
+    } else if (r.kind === 'certification' || r.kind === 'licence') {
+      const lines = doc.certifications
       const k = keywords.find(k => identity(k.term) === key)
-      const bare = r.kind === 'education' ? r.term : r.term.replace(/\b(certifications?|certificates?|certified|credentials?|licen[cs]es?)\b/gi, ' ').replace(/\s+/g, ' ').trim()
+      const bare = r.term.replace(/\b(certifications?|certificates?|certified|credentials?|licen[cs]es?)\b/gi, ' ').replace(/\s+/g, ' ').trim()
       const shown = lines.some(line => containsTermInSentence(positiveStatements(line), r.term, k?.aliases ?? []) || (bare.length >= 2 && containsTermInSentence(positiveStatements(line), bare, k?.aliases ?? [])))
       if (status === 'met' && !shown) status = 'unknown'
       else if (status === 'unknown' && shown) status = 'met'
