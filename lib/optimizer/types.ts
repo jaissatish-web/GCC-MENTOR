@@ -48,6 +48,9 @@ export interface ScreeningRequirement {
   kind: string
   status: 'met' | 'unmet' | 'unknown'
   uncertainty_reason?: 'insufficient_date_precision'
+  /** Candidate-record evidence only; this is not third-party verification. */
+  evidence_reason?: string
+  profile_evidence?: string
 }
 
 export interface QualityReviewEvidence {
@@ -62,6 +65,8 @@ export interface JobTargetProfile {
   /** Missing preserves historical match-v1 arithmetic. */
   scoring_version?: 'match-v1' | 'match-v2'
   screening_requirements?: ScreeningRequirement[]
+  /** Opt-in for new targets; saved reports retain their original matching rules. */
+  education_evidence_version?: 1
   /** Fixed assessment date keeps ongoing employment arithmetic identical across clients and later edits. */
   screening_as_of?: string
   /** Frozen server checks, bound to the exact scored document signature. */
@@ -201,6 +206,7 @@ export interface MatchReport {
   after_edited?: boolean
   why_fits?: Array<{ term: string; where: string[] }>
   gaps?: Array<{ term: string; importance: KeywordImportance; kind: KeywordKind }>
+  trim_candidates?: Array<{ block: string; text: string }>
   kept_original?: Array<{ block: EvidenceLocation; reason: KeptOriginalReason }>
   generated_at?: string
   /** Moderate/High: drafted lines for missing requirements, awaiting the candidate. */

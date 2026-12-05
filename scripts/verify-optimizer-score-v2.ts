@@ -44,6 +44,19 @@ assert.equal(scoreResume({...doc,headline:'Copied unrelated target title'},targe
 const edited={...doc,summary:doc.summary+' Newly edited wording.'}
 assert.notEqual(scoreDocumentSignature(edited),signature)
 assert.equal(scoreResume(edited,checked,100).v2?.quality_checks.find(c=>c.id==='grammar')?.status,'pending','old grammar review cannot verify edited wording')
+const seeded = scoreDocumentFromResume(buildResumeDocument({profile:makeTemplateFixture().profile,optimizedContent:{summary:{generated:'',source_profile_summary:''},experience_blocks:[],skills_reordered:false}}))
+function reorderObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reorderObjectKeys)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).reverse().map(([key, item])=>[key,reorderObjectKeys(item)]))
+  return value
+}
+const reordered = reorderObjectKeys(seeded) as ScoreDocument
+const frozenKey = scoreDocumentSignature(seeded)
+assert.equal(scoreDocumentSignature(reordered),frozenKey,'database JSON object key order preserves verified quality on unchanged resumes')
+const parityTarget={...target,quality_reviews:{[frozenKey]:{grammar:'passed' as const,exportReadability:'passed' as const}}}
+assert.equal(scoreResume(reordered,parityTarget,100).total,scoreResume(seeded,parityTarget,100).total,'no score regression from JSON key ordering')
+assert.equal(scoreResume(reordered,parityTarget,100).v2?.quality_checks.find(check=>check.id==='grammar')?.status,'passed')
+assert.notEqual(scoreDocumentSignature({...reordered,summary:reordered.summary+' User edit.'}),frozenKey,'real text changes still invalidate the review')
 const duplicate={...target,keywords:[...target.keywords,keyword('dcs','responsibility','nice'),keyword('Distributed Control System','skill')]}
 assert.equal(uniqueScoredRequirements(duplicate.keywords).length,6)
 assert.equal(scoreResume(doc,duplicate,100).total,base.total,'duplicate/alias requirement cannot earn points twice')
@@ -73,6 +86,9 @@ assert.equal(scoreResume(doc,unknown,100).v2?.screening[0].status,'met','explici
 assert.equal(scoreResume({...doc,certifications:['No PMP certification.']},target,100).v2?.screening.find(r=>r.kind==='certification')?.status,'unknown')
 assert.equal(scoreResume({...doc,certifications:[],summary:doc.summary+' Holds PMP.'},unknown,100).v2?.mandatoryUnknown,1,'summary alone cannot resolve a credential')
 assert.equal(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},target,100).v2?.screening.find(r=>r.kind==='education')?.status,'met','degree abbreviations normalize')
+const exactCredentialTarget: JobTargetProfile = {...target,education_evidence_version:1,screening_requirements:[{term:'B.E.',kind:'education',importance:'must',status:'unknown'}]}
+assert.equal(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},exactCredentialTarget,null).v2?.screening[0].status,'unmet','new targets use evidence-based exact credential requirements')
+assert.notEqual(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},{...exactCredentialTarget,education_evidence_version:undefined},null).v2?.screening[0].status,'unmet','historical targets do not silently change scoring rules')
 const hiddenDegree={...doc,education:[]}
 assert.equal(scoreResume(hiddenDegree,target,100).v2?.screening.find(r=>r.kind==='education')?.status,'unknown','hidden qualification is not shown as screening met')
 const noCategories={...target,keywords:[],screening_requirements:[]}
