@@ -112,6 +112,8 @@ export interface SelectedBlocks {
   confirmedRequirements?: string[]
   /** Skills explicitly confirmed for this resume only; never master-profile writes. */
   confirmedSkills?: string[]
+  /** Explicit, application-only résumé edits. Never passed as model instructions. */
+  applicationNotes?: string
 }
 
 export interface OptimizationTarget {
