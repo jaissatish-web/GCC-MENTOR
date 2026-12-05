@@ -25,11 +25,24 @@ export function experienceRequirementMet(
   term: string,
   now: Date = new Date(),
 ): { ok: boolean | null; status: 'met' | 'unmet' | 'unknown'; years: number | null; need: number | null; core: string; minimumYears: number | null; maximumYears: number | null } {
+  const thresholds = term.match(/\b\d{1,2}\s*\+?\s*(?:years?|yrs?)\b/gi) ?? []
+  if (thresholds.length > 1) return { ok: null, status: 'unknown', years: null, need: null, core: '', minimumYears: null, maximumYears: null }
+  const assignment = term.match(/^\d{1,2}\s*\+?\s*(?:years?|yrs?)\s+in a dated assignment:\s*(.+)$/i)?.[1]
   const n = Number(term.match(/\d+/)?.[0] ?? NaN)
   const need = Number.isFinite(n) ? n : null
-  const core = term.replace(EXPERIENCE_FILLER, ' ').replace(/[^\p{L}\p{N}&/ -]/gu, ' ').replace(/\s+/g, ' ').trim()
+  const core = (assignment ?? term).replace(EXPERIENCE_FILLER, ' ').replace(/[^\p{L}\p{N}&/ -]/gu, ' ').replace(/\s+/g, ' ').trim()
   const jobs = profile.work_experience ?? []
   let matching = jobs
+  if (assignment) {
+    // A duty mention does not date that assignment. Only explicitly named roles
+    // can establish its duration; keep a possible extra assignment unresolved.
+    matching = jobs.filter(j => containsTermRaw(j.role, core))
+    const ambiguous = jobs.some(j => !matching.includes(j) && containsTermRaw(entrySourceText(j), core))
+    const duration = workDurationAssessment(matching, now)
+    const status = need !== null && duration.minimumYears !== null && duration.minimumYears >= need ? 'met' :
+      ambiguous || (matching.length > 0 && (duration.maximumYears === null || (need !== null && duration.maximumYears >= need))) ? 'unknown' : 'unmet'
+    return { ok: status === 'unknown' ? null : status === 'met', status, years: ambiguous ? null : (matching.length ? duration.years : 0), need, core, minimumYears: duration.minimumYears, maximumYears: ambiguous ? null : duration.maximumYears }
+  }
   if (core) {
     const country = gccCountryFromLocation(core)?.country ?? null
     if (country || /\b(gulf|gcc|middle east|mena|arabian)\b/i.test(core)) {

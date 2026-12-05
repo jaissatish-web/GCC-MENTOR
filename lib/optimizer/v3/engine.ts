@@ -1,4 +1,4 @@
-import { verifiedAdvertExcerpt } from './jobEvidenceMap'
+import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './jobEvidenceMap'
 /**
  * Optimizer v3 engine — default production optimizer.
  *
@@ -124,7 +124,13 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
 
   const requirements: Requirement[] = []
   const seen = new Set<string>()
-  for (const r of raw.requirements as Array<Record<string, unknown>>) {
+  const nested = nestedExperienceClauses(jd)
+  const parsed = raw.requirements as Array<Record<string, unknown>>
+  const nestedExcerpts = nested.map(r => r.advert_quote)
+  const overlapsNested = (r: Record<string, unknown>) =>
+    r.kind === 'experience_years' && nestedExcerpts.some(text =>
+      exactExcerpt(text, r.term) || exactExcerpt(typeof r.advert_quote === 'string' ? r.advert_quote : null, text))
+  for (const r of [...nested.map(row => ({ ...row, kind: 'experience_years' })), ...parsed.filter(r => !overlapsNested(r))] as Array<Record<string, unknown>>) {
     const term = String(r.term ?? '').trim()
     if (requirements.length >= 30) break
     if (!term || term.length > 200 || seen.has(term.toLowerCase())) continue

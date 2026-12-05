@@ -28,8 +28,27 @@ export function exactExcerpt(text: string | null, value: unknown): string | null
   return normalized.slice(start, end)
 }
 
+const YEAR = String.raw`\b\d{1,2}\s*\+?\s*(?:years?|yrs?)\b`
+const NESTED = new RegExp(`(${YEAR}[^.!?;\\n]{1,160}?),?\\s+of which\\s+(${YEAR}[^.!?;\\n]{1,100})`, 'gi')
+
+/** Parse the explicit "X years ..., of which Y years ..." construction only.
+ * Each label is independently assessable; both retain their exact advert text.
+ */
+export function nestedExperienceClauses(jd: string | null): Array<{ term: string; advert_quote: string }> {
+  if (!jd) return []
+  return [...jd.matchAll(NESTED)].flatMap(([, first, second]) => {
+    const part = second.match(/^(\d{1,2}\s*\+?\s*(?:years?|yrs?))\s+(?:are\s+)?(?:in|on|as)\s+(.+)$/i)
+    if (!part || new RegExp(YEAR, 'i').test(part[2])) return []
+    const scope = part[2].trim().replace(/^(?:a|an|the)\s+/i, '').replace(/\s+role$/i, '')
+    const general = first.trim().replace(/['’]\s*(?:experience\s+)?in\s+the\s+of\s+specialization\s+within\s+/i, ' in ').replace(/\s+industry$/i, '')
+    return [{ term: general, advert_quote: first.trim() }, { term: part[1] + ' in a dated assignment: ' + scope, advert_quote: second.trim() }]
+  })
+}
+
 export function verifiedAdvertExcerpt(jd: string | null, term: string, suggested: unknown): string | null {
   const passage = exactExcerpt(jd, suggested)
+  const derived = nestedExperienceClauses(jd).find(row => row.term === term)
+  if (derived) return exactExcerpt(jd, derived.advert_quote)
   // A genuine quote about a different requirement is not supporting evidence.
   return passage && exactExcerpt(passage, term) ? passage : exactExcerpt(jd, term)
 }

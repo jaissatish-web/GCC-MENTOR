@@ -1,8 +1,9 @@
 import './resolve-paths'
+import { experienceRequirementMet } from "../lib/optimizer/experienceMet"
 import assert from 'node:assert/strict'
 import type { CareerProfileFull } from '../types/careerProfile'
 import type { Requirement } from '../lib/optimizer/v3/engine'
-import { exactExcerpt, jobEvidenceMap, verifiedAdvertExcerpt } from '../lib/optimizer/v3/jobEvidenceMap'
+import { exactExcerpt, jobEvidenceMap, nestedExperienceClauses, verifiedAdvertExcerpt } from '../lib/optimizer/v3/jobEvidenceMap'
 
 const profile = {
   professional_summary: 'Instrumentation engineer',
@@ -45,3 +46,22 @@ assert.equal(exactExcerpt('with a  Bachelor\nof Technology', 'Bachelor of techno
 assert.equal(verifiedAdvertExcerpt(jd, 'Excel', 'Offshore design'), 'Excel')
 assert.deepEqual(jobEvidenceMap(profile, [req('Excel')], null, new Set()), [])
 console.log('PASS: auditable job excerpts, proof ownership, project boundaries, education and confirmation ranks')
+
+const nestedAdvert = "6 years' experience in the of specialization within oil and gas industry, of which 4 years are in project management team role."
+const clauses = nestedExperienceClauses(nestedAdvert)
+assert.equal(clauses.length, 2)
+assert.deepEqual(clauses.map(row => verifiedAdvertExcerpt(nestedAdvert, row.term, row.advert_quote)), [
+  "6 years' experience in the of specialization within oil and gas industry",
+  '4 years are in project management team role',
+])
+const now = new Date('2026-12-05T00:00:00Z')
+const dated = { work_experience: [
+  { id:'first', role:'Control System Engineer', company:'Oil and Gas Company', start_date:'2016-01-01', end_date:'2021-01-01' },
+  { id:'second', role:'Project Management Team Engineer', company:'Oil and Gas Company', start_date:'2021-01-01', end_date:'2023-01-01' },
+] } as unknown as CareerProfileFull
+assert.equal(experienceRequirementMet(dated, clauses[0].term, now).status, 'met')
+assert.equal(experienceRequirementMet(dated, clauses[1].term, now).status, 'unmet')
+const onlyMention = { work_experience: [{ ...dated.work_experience[0], description: 'Worked on the project management team.' }] }
+assert.equal(experienceRequirementMet(onlyMention, clauses[1].term, now).status, 'unknown')
+assert.equal(experienceRequirementMet(dated, nestedAdvert, now).status, 'unknown')
+console.log('PASS: compound advert retains both exact clauses without borrowing general experience years')
