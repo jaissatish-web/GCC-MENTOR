@@ -1,7 +1,6 @@
 'use client'
 
 
-import { ReferralWorkspaceLink } from '@/components/referrals/ReferralWorkspaceLink'
 import { REVIEW_RECOVERY_KEY, reviewSource, reviewStorage, readReviewRecovery, writeReviewRecovery, clearReviewRecovery } from '@/lib/resumeReviewRecovery'
 
 import { validProfileEmail, validProfilePhone, validProfileLinkedIn } from '@/lib/profileFieldValidity'
@@ -2372,10 +2371,10 @@ function ProfileScreen() {
     return (
       <main className="ui-page-form page-gutter mx-auto flex min-h-dvh w-full flex-col justify-center bg-canvas py-10">
         <h1 className="type-title text-ink">
-          You already have a profile
+          Review your resume update
         </h1>
         <p className="mt-3 type-label leading-relaxed text-ink-soft">
-          We read your resume. What would you like to do with it?
+          Compare your resume with your saved Career Profile. You can review new details, choose which saved values to replace, or skip this update.
         </p>
 
         {resumeReview ? <section className="mt-5 rounded-lg border border-line bg-white p-4"><h2 className="type-section">Resume unsaved review</h2><p className="type-helper">Continue the corrections kept in this tab. You will confirm again before saving.</p><Button onClick={()=>{setMergeOrigin(pendingDraft);originalReviewRef.current=resumeReview.original;setSavedBaseline(JSON.stringify(buildPutBody(fromFull(pendingDraft.existing))));setEditor(resumeReview.editor);if(resumeReview.presentation){setMergeMode(resumeReview.presentation.importMode==='updates'?'updates':'add');setMergeChoices(resumeReview.presentation.selectedUpdateIds);setAmbiguousChoices(resumeReview.presentation.ambiguousWorkChoices);if(resumeReview.presentation.openSectionId)setOpenSections({[resumeReview.presentation.openSectionId]:true})}setPendingDraft(null);setReviewingImport(true);setAcknowledgedReview(null)}}>Continue unsaved review</Button></section> : null}
@@ -2388,7 +2387,7 @@ function ProfileScreen() {
               setImportReview({ ...importReview, changes: importReview.changes.map(change => ({ ...change, field: rebaseImportField(change.field, pendingDraft.draft, merged.profile) })) })
             }
             setParseNotes(notes => notes.map(note => ({ ...note, field: rebaseImportField(note.field, pendingDraft.draft, merged.profile) })))
-            setMergeOrigin(pendingDraft); setMergeMode('add'); setMergeChoices([]); setAmbiguousChoices({})
+            setMergeOrigin(pendingDraft); setMergeMode('updates'); setMergeChoices([]); setAmbiguousChoices({})
             setSavedBaseline(JSON.stringify(buildPutBody(fromFull(pendingDraft.existing))))
             setEditor({ ...fromFull(merged.profile), work_experience: fromFull(merged.profile).work_experience.map(job => job.id ? job : { ...job, end_date_unconfirmed: !job.end_date && !activeReview.currentRoles?.includes(currentRoleFingerprint(job)) }) })
             setPendingDraft(null)
@@ -2397,13 +2396,13 @@ function ProfileScreen() {
           className="mt-6 rounded-card border-2 border-teal bg-white p-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
         >
           <span className="flex items-center gap-2">
-            <span className="type-label font-semibold text-ink">Review what this resume adds</span>
+            <span className="type-label font-semibold text-ink">Compare with my profile</span>
             <span className="rounded-[5px] bg-teal-soft px-1.5 py-0.5 type-caption font-semibold uppercase tracking-wider text-teal">
               Recommended
             </span>
           </span>
           <span className="mt-1.5 block type-helper leading-relaxed text-ink-soft">
-            Keeps your saved profile unchanged until you save. Review{' '}
+            Your saved profile stays unchanged until you save. Review{' '}
             <strong className="text-ink">
               {addedTotal} new {addedTotal === 1 ? 'entry' : 'entries'}
             </strong>{' '}
@@ -2411,7 +2410,7 @@ function ProfileScreen() {
             {merged.filledFields.length > 0
               ? `, and fills ${merged.filledFields.length} empty ${merged.filledFields.length === 1 ? 'field' : 'fields'}`
               : ''}
-            . Nothing is deleted.
+            . You can also choose whether to replace individual saved values.
           </span>
         </button>
 
@@ -2575,11 +2574,11 @@ function ProfileScreen() {
     return <main data-ui-service="profile-intake" data-career-builder="true" className="ui-page-form page-gutter mx-auto w-full bg-canvas py-6 sm:py-8">
       <header className="mb-5">
         <p className="type-helper font-semibold text-teal">Career Profile</p>
-        <h1 className="mt-1 type-title text-ink">{importProcessing ? 'Preparing your review' : hasSavedProfile ? 'Update from your resume' : 'Build your Career Profile'}</h1>
-        <p className="mt-2 type-body text-ink-soft">{importProcessing ? 'Your saved profile changes only after you review and confirm.' : 'Choose how to add your details. You’ll review them before saving.'}</p>
+        <h1 className="mt-1 type-title text-ink">{importProcessing ? 'Preparing your review' : hasSavedProfile ? 'Update your Career Profile' : 'Build your Career Profile'}</h1>
+        <p className="mt-2 type-body text-ink-soft">{importProcessing ? 'Your saved profile changes only after you review and confirm.' : hasSavedProfile ? 'Upload a newer resume, or paste or type it. Compare it with your saved profile before you save.' : 'Choose how to add your details. You’ll review them before saving.'}</p>
       </header>
       {loadErrorBlock}
-      <ResumeImport initialMode={initialImportMode} collapsible={false} onDraft={ingestDraft} onSourceReady={retainReviewSource} onFillManually={enterManual} onProcessingChange={observeImportProcessing} />
+      <ResumeImport initialMode={initialImportMode} collapsible={false} updatingProfile={hasSavedProfile} onDraft={ingestDraft} onSourceReady={retainReviewSource} onFillManually={enterManual} onProcessingChange={observeImportProcessing} />
       {hasSavedProfile && !importProcessing ? <Button className="mt-4" variant="secondary" onClick={enterManual}>Cancel import</Button> : null}
     </main>
   }
@@ -2638,6 +2637,12 @@ function ProfileScreen() {
   }
 
 
+  const resumeUpdateSection = (action: React.ReactNode) => <section data-profile-resume-update aria-labelledby="profile-resume-update-title" className="mt-4 min-w-0 rounded-card border border-line bg-teal-soft/20 p-4 sm:p-5">
+    <h2 id="profile-resume-update-title" className="type-section text-ink">Update your Career Profile</h2>
+    <p className="mt-1 type-helper leading-relaxed text-ink-soft">Upload a newer resume, or paste or type it. We’ll show what’s new and what’s different. Keep your saved details or replace them one by one. Nothing changes until you save.</p>
+    <div className="mt-3">{action}</div>
+  </section>
+
   const proposedUpdates = mergeOrigin ? buildProposedProfileUpdates(mergeOrigin.existing, mergeOrigin.draft) : null
   const chooseUpdate = (update: ProposedProfileUpdate, accept: boolean) => {
     if (mergeMode !== 'updates') return
@@ -2653,10 +2658,10 @@ function ProfileScreen() {
   }
   const unresolvedAmbiguities = proposedUpdates?.additions.ambiguousWork.filter(row => !ambiguousChoices[row.incomingIndex]) ?? []
   const mergePanel = proposedUpdates ? <section id="v4-proposed-updates" tabIndex={-1} className="mb-5 rounded-xl border border-line bg-white p-4" aria-labelledby="v4-merge-title">
-    <h2 id="v4-merge-title" className="type-section text-ink">Your saved profile stays in control</h2>
+    <h2 id="v4-merge-title" className="type-section text-ink">Compare with your saved profile</h2>
     <fieldset className="mt-3 flex flex-wrap gap-3"><legend className="sr-only">Import mode</legend><label className="min-h-11 flex items-center gap-2"><input type="radio" name="v4-import-mode" checked={mergeMode==='add'} onChange={()=>changeMergeMode('add')} />Add new information</label><label className="min-h-11 flex items-center gap-2"><input type="radio" name="v4-import-mode" checked={mergeMode==='updates'} onChange={()=>changeMergeMode('updates')} />Review proposed updates</label></fieldset>
-    <p className="type-helper text-ink-soft">Add keeps saved values and adds new entries. Returning to Add clears selected overwrites; other inline edits remain.</p>
-    {proposedUpdates.updates.length ? <details className="mt-3"><summary className="min-h-11 cursor-pointer type-label">{proposedUpdates.updates.length} proposed updates — keep saved by default</summary>{proposedUpdates.updates.map(update=><div key={update.id} className="mt-3 border-t border-line pt-3"><h3 className="type-label">{update.label}</h3><p className="type-helper">Saved: {Object.entries(update.before).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><p className="type-helper">From resume: {Object.entries(update.after).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><label className="min-h-11 flex items-center gap-2"><input type="checkbox" checked={mergeChoices.includes(update.id)} disabled={mergeMode!=='updates'} onChange={event=>chooseUpdate(update,event.target.checked)} />Use resume value for {update.label}</label></div>)}</details> : null}
+    <p className="type-helper text-ink-soft">Leave a replacement unchecked to keep your saved value. Review or remove new entries in their sections below. Nothing changes until you save.</p>
+    {proposedUpdates.updates.length ? <details className="mt-3" open={mergeMode === 'updates'}><summary className="min-h-11 cursor-pointer type-label">{proposedUpdates.updates.length} proposed updates — keep saved by default</summary>{proposedUpdates.updates.map(update=><div key={update.id} className="mt-3 border-t border-line pt-3"><h3 className="type-label">{update.label}</h3><p className="type-helper">Saved: {Object.entries(update.before).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><p className="type-helper">From resume: {Object.entries(update.after).filter(([key])=>!key.endsWith('_precision')).map(([,value])=>Array.isArray(value)?value.join(' · '):String(value??'Not supplied')).join(' · ')}</p><label className="min-h-11 flex items-center gap-2"><input type="checkbox" checked={mergeChoices.includes(update.id)} disabled={mergeMode!=='updates'} onChange={event=>chooseUpdate(update,event.target.checked)} />Use resume value for {update.label}</label></div>)}</details> : null}
     {proposedUpdates.additions.ambiguousWork.map(row=><div key={row.incomingIndex} className="mt-3 rounded-lg border border-line p-3"><h3 className="type-label">Possible repeated role: {String(row.incoming.role??'Role')} — {String(row.incoming.company??'Employer')}</h3><p className="type-helper">The dates do not establish whether this is a separate tenure. Your saved role has been kept. Choose what to do with this incoming entry.</p><pre className="mt-2 whitespace-pre-wrap break-words type-helper">{JSON.stringify(row.incoming,null,2)}</pre><div className="flex flex-wrap gap-2"><Button variant="secondary" size="sm" disabled={ambiguousChoices[row.incomingIndex]==='add'} onClick={()=>{setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'keep'}))}}>Keep saved role</Button><Button variant="secondary" size="sm" disabled={Boolean(ambiguousChoices[row.incomingIndex])} onClick={()=>{setEditor(previous=>previous&&({...previous,work_experience:[...previous.work_experience,ws({...row.incoming,id:undefined})]}));setAmbiguousChoices(previous=>({...previous,[row.incomingIndex]:'add'}))}}>Add as separate role</Button></div>{ambiguousChoices[row.incomingIndex] ? <p role="status" className="type-helper">{ambiguousChoices[row.incomingIndex]==='add'?'Added as a separate unsaved role.':'Saved role kept; incoming entry not added.'}</p>:null}</div>)}
   </section> : null
 
@@ -3442,16 +3447,12 @@ function ProfileScreen() {
           {visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}
         </fieldset>
       </details>
-      <details className="mt-4 profile-overview-photo">
-        <summary className="type-label">Profile tools</summary>
-        <div className="px-4 pb-4"><Link href="/profile/import" className={buttonVariants({variant:'secondary',size:'sm'})}>Update from resume</Link></div>
-      </details>
+      {hasSavedProfile ? resumeUpdateSection(<Link href="/profile/import" className={buttonVariants({variant:'secondary',size:'sm'})}>Update Career Profile</Link>) : null}
       {isDirty || saveError ? saveBar : null}
       </> : null}
       <div className="profile-overview-actions">
         {hasSavedProfile ? isDirty ? <div><Button variant="secondary" size="sm" disabled>Preview resume</Button><p className="mt-1 type-helper text-ink-muted">Save changes before previewing.</p></div> : <CareerProfileResumeButton label="Preview resume" showHint={false} /> : null}
       </div>
-      <div className="mt-4"><ReferralWorkspaceLink /></div>
     </main>
   }
 
@@ -3513,10 +3514,10 @@ function ProfileScreen() {
         <details className="border-b border-line bg-white px-3"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details>
         <details id="profile-visibility" className="mx-3 my-4 rounded-card border border-line bg-white sm:mx-5"><summary className="min-h-11 cursor-pointer p-4 type-label font-semibold text-ink">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
       </> : <div className="page-gutter">
+        {hasSavedProfile ? resumeUpdateSection(<Button variant="secondary" size="sm" onClick={() => { window.history.pushState(null, '', '/profile/import'); window.scrollTo({ top: 0 }) }}>Update Career Profile</Button>) : null}
         <details data-profile-editor-tools className="profile-editor-tools" open={searchParams.get('view') === 'settings' || undefined}>
-          <summary>Profile tools</summary>
+          <summary>Photo and resume visibility</summary>
           <div className="px-3 pb-3">
-            <Button variant="secondary" size="sm" onClick={() => { window.history.pushState(null, '', '/profile/import'); window.scrollTo({ top: 0 }) }}>Update from resume</Button>
             <details className="mt-2 border-t border-line"><summary className="min-h-11 cursor-pointer py-3 type-label">Profile photo (optional)</summary><ProfilePhotoDraft photoUrl={photoChange === null ? null : photoPreview ?? (editor.photo_url || null)} busy={submitting} onSelect={setPhotoChange} /></details>
             <details id="profile-visibility" className="border-t border-line" open={searchParams.get('view') === 'settings' || undefined}><summary className="min-h-11 cursor-pointer py-3 type-label">Resume visibility</summary>{visibilityFilled ? <CvVisibilitySettings value={editor.field_visibility} filled={visibilityFilled} onChange={setVisibility} /> : null}</details>
           </div>

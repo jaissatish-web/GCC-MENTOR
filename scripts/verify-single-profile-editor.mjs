@@ -273,7 +273,7 @@ try{
   await state('saved');await go('/profile?import='+mode);await page.waitForSelector('[data-resume-import]');
   assert.equal(new URL(page.url()).pathname,'/profile/import','Legacy '+mode+' link reaches dedicated intake');
   assert.equal(await page.$('#profile-editor'),null,'Deep-linked '+mode+' intake renders no profile fields');
-  assert.ok(await page.$(mode==='paste'?'textarea[placeholder="Paste your resume text (50–20,000 characters)"]':'input[type="file"]'),'Deep-linked '+mode+' choice is opened');
+  assert.ok(await page.$(mode==='paste'?'#resume-import-text':'input[type="file"]'),'Deep-linked '+mode+' choice is opened');
   await click('Cancel import');await canonical();
   checks.push('Legacy '+mode+' import deep link isolates input and returns to canonical editor');
  }
@@ -282,14 +282,14 @@ try{
   await page.setViewport({width,height:900,deviceScaleFactor:1});await state('processing-import');await go('/profile?view=details');await canonical();await openContact();
   await type('#f_full_name','Maya Unsaved During Import');await photo();await page.waitForSelector('img[alt="Profile photo preview"]');
   const selectedPhoto=await page.$eval('img[alt="Profile photo preview"]',el=>el.getAttribute('src'));const dialogsBeforeImport=dialogs.length;
-  await openTools();await click('Update from resume');await page.waitForSelector('[data-resume-import]');
+  await click('Update Career Profile');await page.waitForSelector('[data-resume-import]');
   assert.equal(new URL(page.url()).pathname,'/profile/import','Resume import uses the dedicated input route');
   assert.equal(await page.$('#profile-editor'),null,'No profile form is rendered below input choices');
   assert.equal(await page.$('nav[aria-label="Career Profile blocks"]'),null,'The form section finder is absent from intake');
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Input choices do not show an unrelated Save bar');
-  await click('Paste text');
+  await click('Paste or type resume');
   const resumeText='Synthetic candidate resume. Software engineer at Example Company, 2020 to 2025. Built tested applications with real project responsibilities.'
-  await page.type('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',resumeText)
+  await page.type('#resume-import-text',resumeText)
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');
   await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Profile Save/status bar cannot overlap an active import')
@@ -311,18 +311,18 @@ try{
   await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Refused parsing remains in the dedicated retry screen')
   assert.equal(await page.$('#profile-editor'),null,'A parsing error does not expose the profile form below intake')
-  assert.equal(await page.$eval('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',el=>el.value),resumeText,'Import refusal preserves pasted input')
+  assert.equal(await page.$eval('#resume-import-text',el=>el.value),resumeText,'Import refusal preserves pasted input')
   assert.equal((await allWrites()).filter(w=>w.path==='/api/profile').length,0,'Processing/refusal never writes profile data')
   await click('Cancel import');await canonical();await openContact();
   assert.equal(await page.$eval('#f_full_name',el=>el.value),'Maya Unsaved During Import','Cancelling a refused import restores prior unsaved editor facts');
   assert.equal(await page.$eval('img[alt="Profile photo preview"]',el=>el.getAttribute('src')),selectedPhoto,'Cancelling import preserves the same staged photo preview');
   assert.equal(dialogs.length,dialogsBeforeImport,'Entering input, processing and cancelling does not discard or ask to discard unsaved text/photo');
   assert.equal((await allWrites()).filter(w=>w.path==='/api/profile/photo').length,0,'Staged photo is never uploaded by intake navigation or refusal');
-  await openTools();await click('Update from resume');await click('Paste text');
-  await page.type('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',resumeText);
+  await click('Update Career Profile');await click('Paste or type resume');
+  await page.type('#resume-import-text',resumeText);
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
   await resolveImport('outcome=error');await page.waitForFunction(()=>document.body.textContent.includes('Fictional parser refusal'));
-  assert.equal(await page.$eval('textarea[placeholder="Paste your resume text (50–20,000 characters)"]',el=>el.value),resumeText,'A repeated failure preserves pasted input for explicit retry');
+  assert.equal(await page.$eval('#resume-import-text',el=>el.value),resumeText,'A repeated failure preserves pasted input for explicit retry');
   await click('Read this text');await page.waitForSelector('[data-processing-inline]');
   await resolveImport('outcome=success&holdProfile=1');
   await page.waitForFunction(async()=>{const response=await fetch('/__handoff-state');return(await response.json()).pending});
@@ -330,7 +330,7 @@ try{
   assert.equal(await page.$('[data-profile-save-bar]'),null,'Save/status remain absent after parsing while the saved-profile handoff is pending')
   assert.ok(await page.$('[data-processing-inline]'),'Import remains visibly busy through the saved-profile lookup')
   assert.equal(await page.$('#profile-editor'),null,'Profile facts stay absent through the saved-profile handoff')
-  await fetch(origin+'/__resolve-handoff');await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
+  await fetch(origin+'/__resolve-handoff');await page.waitForFunction(()=>document.body.textContent.includes('Review your resume update'));
   assert.equal(await page.$('[data-processing-inline]'),null,'A successful response ends the processing view')
   assert.equal((await allWrites()).filter(w=>w.path==='/api/profile').length,0,'Successful import still needs the existing add/replace decision')
   await page.evaluate(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent.includes('Keep my profile as it is')).click());await page.waitForSelector('.studio-profile-summary');assert.equal(new URL(page.url()).pathname,'/profile','Keeping the saved profile returns directly to its summary');
@@ -338,7 +338,7 @@ try{
   checks.push('Focused input/processing, preserved retry/cancel state and protected review handoff '+width)
  }
  await page.setViewport({width:390,height:900,deviceScaleFactor:1});await state('processing-import');await go('/profile?view=details');await canonical();
- await openTools();await click('Update from resume');await click('Upload resume');
+ await click('Update Career Profile');await click('Upload resume');
  // Transport fixture only: actual PDF/DOCX parsing is covered by the separate intake browser suite.
  writeFileSync(dir+'/synthetic-resume.pdf','%PDF-1.4\nSynthetic local transport fixture\n%%EOF')
  await (await page.$('input[type="file"][accept=".pdf,.docx"]')).uploadFile(dir+'/synthetic-resume.pdf');
@@ -347,13 +347,13 @@ try{
  assert.equal(await page.$('[data-profile-save-bar]'),null,'Refused file import stays in focused input/retry screen')
  assert.equal(await page.$('#profile-editor'),null,'No form fields appear below the file retry')
  await click('Try the selected file again');await page.waitForSelector('[data-processing-inline]');await page.waitForFunction(()=>!document.querySelector('[data-profile-save-bar]'));
- await resolveImport('outcome=success');await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
+ await resolveImport('outcome=success');await page.waitForFunction(()=>document.body.textContent.includes('Review your resume update'));
  assert.equal((await allWrites()).filter(w=>w.path==='/api/parse/upload').length,2,'File retry reuses the selected buffered upload only after explicit action')
  assert.equal((await allWrites()).filter(w=>w.path==='/api/profile').length,0,'File transport never implicitly saves profile facts')
  await page.evaluate(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent.includes('Keep my profile as it is')).click());await page.waitForSelector('.studio-profile-summary');
  checks.push('Upload wait hides Save and explicit selected-file retry restores the same handoff')
  await state('held-discard');await go('/profile/review');
- await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
+ await page.waitForFunction(()=>document.body.textContent.includes('Review your resume update'));
  await page.evaluate(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent.includes('Keep my profile as it is')).click());
  await page.waitForFunction(async()=> (await (await fetch('/__discard-state')).json()).waiting);
  assert.equal(new URL(page.url()).pathname,'/profile/review','Navigation waits for persisted reading cleanup');
@@ -364,7 +364,7 @@ try{
  assert.equal((await allWrites()).filter(w=>w.path==='/api/profile').length,0,'Discard never writes saved profile');
  checks.push('Keep profile waits for held persisted cleanup and stays discarded after reload');
  await state('failed-discard');await go('/profile/review');
- await page.waitForFunction(()=>document.body.textContent.includes('You already have a profile'));
+ await page.waitForFunction(()=>document.body.textContent.includes('Review your resume update'));
  await page.evaluate(()=>[...document.querySelectorAll('main button')].find(b=>b.textContent.includes('Keep my profile as it is')).click());
  await page.waitForSelector('main [role="alert"]');
  assert.equal(new URL(page.url()).pathname,'/profile/review','Failed cleanup retains retryable choice');
