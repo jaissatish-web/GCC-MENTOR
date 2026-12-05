@@ -24,6 +24,7 @@ import { PartBars } from '@/components/optimizer/MatchScore'
 import type { OptimizationLevel } from '@/types/package'
 import { Alert } from '@/components/ui/Alert'
 import { CTA, NAMES } from '@/lib/serviceLabels'
+import { APPLICATION_NOTES_EXAMPLES, APPLICATION_NOTES_MAX } from '@/lib/optimizer/applicationNotes'
 
 /** Step 2: job check, recommended level and explicit choices before building.
  * Score goals are evidence-limited; final measured scores and editable review
@@ -125,9 +126,15 @@ function SetupScreen() {
   const [firstTime, setFirstTime] = useState(false)
   const [consented, setConsented] = useState(true)
   const [agreed, setAgreed] = useState(false)
+  const [applicationNotes, setApplicationNotes] = useState('')
+  const [notesConfirmed, setNotesConfirmed] = useState(false)
+  const [notesError, setNotesError] = useState<string | null>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  const needsNotesConfirmation = Boolean(applicationNotes.trim()) && !notesConfirmed
   const didInit = useRef(false)
   const lastCheck = useRef(-1)
   const [checkRun, setCheckRun] = useState(0)
+  useEffect(() => { if (notesError && !submitting) notesRef.current?.focus() }, [notesError, submitting])
 
   useEffect(() => {
     if (didInit.current) return
@@ -243,8 +250,9 @@ function SetupScreen() {
   const checkReady = checkState === 'done' && check !== null
   const needsAgreement = levelSelected && level !== 'easy' && !consented
   const onSubmit = useCallback(async () => {
-    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || (needsAgreement && !agreed)) return
+    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)) return
     setError(null)
+    setNotesError(null)
     setSubmitting(true)
     try {
       const res = await fetch('/api/optimize', {
@@ -257,7 +265,8 @@ function SetupScreen() {
             target_industry: draft.target_industry.trim() !== '' ? draft.target_industry : null,
           },
           jobDescription: hasJobDescription ? draft.job_description : null,
-          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills },
+          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills, ...(applicationNotes.trim() ? { applicationNotes: applicationNotes.trim() } : {}) },
+          ...(applicationNotes.trim() && notesConfirmed ? { confirmApplicationNotes: true } : {}),
           level,
           analysisId: null,
           ...(needsAgreement && agreed ? { acceptTerms: true } : {}),
@@ -265,7 +274,11 @@ function SetupScreen() {
       })
       const responseBody = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError((responseBody?.error as string) ?? 'Could not start the optimization. Please try again.')
+        if (responseBody?.code === 'APPLICATION_NOTES') {
+          setNotesError((responseBody?.error as string) ?? 'Please check your résumé instructions.')
+        } else {
+          setError((responseBody?.error as string) ?? 'Could not start the optimization. Please try again.')
+        }
         setSubmitting(false)
         return
       }
@@ -299,7 +312,7 @@ function SetupScreen() {
       setError('Network error. Please check your connection and try again.')
       setSubmitting(false)
     }
-  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed])
+  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed, applicationNotes, notesConfirmed, needsNotesConfirmation])
 
   if (!draft) {
     return (
@@ -517,6 +530,41 @@ function SetupScreen() {
           </fieldset>
         </Card>
 
+        {levelSelected ? (
+          <Card tone="light" className="flex flex-col gap-3 border-teal/25 p-4 sm:p-5">
+            <div>
+              <label htmlFor="application-notes" className="type-label font-semibold text-ink">Anything else we should follow?</label>
+              <span className="ml-2 type-helper text-ink-muted">Optional</span>
+              <p id="application-notes-help" className="mt-1 type-helper text-ink-soft">Add, keep or remove a specific responsibility, or correct an employer spelling. Name the role or project, one instruction per line. This résumé only.</p>
+            </div>
+            <textarea
+              ref={notesRef}
+              id="application-notes"
+              aria-describedby={notesError ? 'application-notes-help application-notes-error' : 'application-notes-help'}
+              aria-invalid={Boolean(notesError)}
+              value={applicationNotes}
+              maxLength={APPLICATION_NOTES_MAX}
+              disabled={submitting}
+              rows={3}
+              placeholder={APPLICATION_NOTES_EXAMPLES[0]}
+              onChange={event => { setApplicationNotes(event.target.value); setNotesConfirmed(false); setNotesError(null) }}
+              className="min-h-24 w-full resize-y rounded-ctl border border-line bg-white px-3 py-2.5 text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+            />
+            <details className="type-helper text-ink-soft">
+              <summary className="min-h-8 cursor-pointer text-ink">See examples</summary>
+              <ul className="list-disc space-y-1 pl-5">{APPLICATION_NOTES_EXAMPLES.map(text => <li key={text}>{text}</li>)}</ul>
+              <p className="mt-2">To add new experience, choose Moderate or Hard. Use the exact saved text for a removal.</p>
+            </details>
+            {notesError ? <p id="application-notes-error" role="alert" className="type-helper font-medium text-red-700">{notesError}</p> : null}
+            {applicationNotes.trim() ? (
+              <label className="flex cursor-pointer items-start gap-2 type-helper text-ink">
+                <input type="checkbox" checked={notesConfirmed} disabled={submitting} onChange={event => setNotesConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-teal" />
+                <span>I confirm that any added or corrected information is true and for this résumé only.</span>
+              </label>
+            ) : null}
+          </Card>
+        ) : null}
+
         {/* 3. What you get */}
         <div className="rounded-card border border-teal/30 bg-teal-soft/50 px-4 py-3 type-helper leading-relaxed text-ink-soft">
           <strong className="text-ink">You will see:</strong> your {NAMES.atsScore} before and after for this job,
@@ -530,7 +578,7 @@ function SetupScreen() {
             <ul className="flex flex-col gap-1.5 type-helper leading-snug text-ink-soft">
               <li>• <strong className="text-ink">Easy</strong> rewords only what your profile says.</li>
               <li>• <strong className="text-ink">Moderate</strong> and <strong className="text-ink">Hard</strong> offer separate suggestions for duties you may have performed. Select only what is true.</li>
-              <li>• Your certificates, education, employers, job titles, dates and personal details are never added or changed.</li>
+              <li>• The optimizer does not invent or change qualifications, employers, titles or dates. You can explicitly correct an employer spelling for this résumé.</li>
               <li>• Only duties you confirm for this application are included. Unselected suggestions are not added; review every generated line before using it.</li>
             </ul>
             <label className="flex cursor-pointer items-start gap-2.5 rounded-ctl border border-line bg-canvas p-3 type-helper text-ink">
@@ -554,7 +602,7 @@ function SetupScreen() {
         <Button
           variant="purchase"
           className="w-full"
-          disabled={!checkReady || !levelSelected || submitting || !profileId || nothingSelected || (needsAgreement && !agreed)}
+          disabled={!checkReady || !levelSelected || submitting || !profileId || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)}
           onClick={onSubmit}
         >
           {CTA.optimizeCv}

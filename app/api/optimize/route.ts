@@ -1,3 +1,4 @@
+import { planApplicationNotes, validateNotesInput } from '@/lib/optimizer/applicationNotes'
 import { isCareerProfileResume } from '@/lib/careerProfileResume'
 import { mostlyUnanswered, UNANSWERED_MESSAGE } from '@/lib/optimizer/buildOutcome'
 import { companyFromAdvert, countryFromAnalysis } from '@/lib/optimizer/jobFacts'
@@ -129,6 +130,9 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
     return { error: 'analysisId' }
   }
 
+  const notes = validateNotesInput(sb.applicationNotes)
+  if ('error' in notes || (notes.value && body.confirmApplicationNotes !== true)) return { error: 'selectedBlocks.applicationNotes' }
+
   const jd = typeof body.jobDescription === 'string' && body.jobDescription.trim() !== '' ? body.jobDescription : null
   return {
     body: {
@@ -142,6 +146,7 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
       jobDescription: jd,
       selectedBlocks: {
         summary: sb.summary,
+        ...(notes.value ? { applicationNotes: notes.value } : {}),
         experienceIds: sb.experienceIds as string[],
         ...(typeof sb.skills === 'boolean' ? { skills: sb.skills } : {}),
         ...(Array.isArray(sb.confirmedSkills) ? { confirmedSkills: [...new Set(sb.confirmedSkills as string[])] } : {}),
@@ -261,6 +266,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
   }
   const profile: CareerProfileFull = loadedProfile
+
+  if (selectedBlocks.applicationNotes) {
+    if (ENGINE !== 'v3') return NextResponse.json({ error: 'Résumé instructions are unavailable right now. You can build without them or try again later.' }, { status: 422 })
+    // Do this before creating a package or reserving credits. Re-check on
+    // generation in case the owner changed a referenced Career Profile row.
+    const notes = planApplicationNotes(selectedBlocks.applicationNotes, profile, level)
+    if ('error' in notes) return NextResponse.json({ error: notes.error, code: 'APPLICATION_NOTES' }, { status: 422 })
+  }
 
   // ---- OPTIMIZER v3 (2026-10-02, docs/18_OPTIMIZER_V3_LAB.md) -----------------
   // The default engine. OPTIMIZER_ENGINE=v2 switches back to the 2026-09-17

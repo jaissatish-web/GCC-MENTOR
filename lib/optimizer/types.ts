@@ -210,6 +210,10 @@ export interface MatchReport {
   trim_candidates?: Array<{ block: string; text: string }>
   kept_original?: Array<{ block: EvidenceLocation; reason: KeptOriginalReason }>
   generated_at?: string
+  /** Count of explicitly applied résumé-only instructions at build time. */
+  application_notes_applied?: number
+  application_note_roles?: string[]
+  application_note_projects?: string[]
   /** Moderate/High: drafted lines for missing requirements, awaiting the candidate. */
   suggestions?: Array<{ id: string; block: string; requirement: string; text: string; status: 'pending' | 'confirmed' | 'dismissed' }>
   /** Score if every pending suggestion were confirmed. */

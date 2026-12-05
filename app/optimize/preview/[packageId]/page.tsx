@@ -259,6 +259,24 @@ function PreviewInner({ packageId }: { packageId: string }) {
           </p>
         </div>
 
+        {report?.application_notes_applied ? (
+          <p role="status" className="rounded-ctl border border-teal/30 bg-teal-soft p-3 type-helper text-ink">
+            {report.application_notes_applied} {report.application_notes_applied === 1 ? 'instruction applied' : 'instructions applied'} to this résumé. Your saved Career Profile was not changed.
+          </p>
+        ) : null}
+
+        {report?.application_note_projects?.length ? (
+          <details className="rounded-ctl border border-line bg-canvas p-3 type-helper">
+            <summary className="cursor-pointer font-medium text-ink">Review updated project responsibilities</summary>
+            {doc.additional.filter(item => report.application_note_projects?.includes(item.entry.id)).map(item => (
+              <div key={item.entry.id} className="mt-2">
+                <p className="font-medium text-ink">{item.entry.label}</p>
+                <p className="whitespace-pre-wrap text-ink-soft">{item.entry.value}</p>
+              </div>
+            ))}
+          </details>
+        ) : null}
+
         {/* Legend */}
         <div className="flex flex-wrap gap-2 rounded-card border border-line bg-white p-3 text-[12.5px]">
           <span className="rounded-[4px] bg-ok-soft px-2 py-1 text-ink">Green · reworded from your profile</span>
@@ -355,13 +373,14 @@ function PreviewInner({ packageId }: { packageId: string }) {
 
         {/* WORK EXPERIENCE */}
         <Section title="Work experience" tone="border-sec-experience/40" accent="text-sec-experience" icon={BriefcaseBusiness}>
-          <p className="type-helper text-ink-muted">Employers, job titles and dates stay exactly as in your profile.</p>
+          <p className="type-helper text-ink-muted">Job titles and dates stay as saved. Employer spellings change only if you explicitly correct one.</p>
           {doc.experience.map((item) => {
             const id = item.entry.id
             const block = oc.experience_blocks.find((b) => b.profile_experience_id === id)
             const source = (block?.source_bullets ?? []).join(' ')
             const bullets = roles[id] ?? item.bullets
             const lines = pending.filter((s) => s.block === id)
+            const noteApplied = report?.application_note_roles?.includes(id)
             return (
               <div key={id} className="flex flex-col gap-2 border-t border-line pt-3 first:border-t-0 first:pt-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -370,7 +389,7 @@ function PreviewInner({ packageId }: { packageId: string }) {
                   </p>
                   <span className="text-[12px] text-ink-muted">{item.range}</span>
                 </div>
-                {block && !(block.source_bullets ?? []).some((x) => x.trim()) ? (
+                {noteApplied ? <p className="type-helper font-medium text-teal">Your résumé instruction was applied here.</p> : block && !(block.source_bullets ?? []).some((x) => x.trim()) ? (
                   <p className="type-helper text-ink-muted">No duties in your Career Profile for this job yet. Add what you did there for a stronger, true resume.</p>
                 ) : block && !block.was_optimized ? (
                   <p className="type-helper text-ink-muted">Original wording retained for this company.</p>
