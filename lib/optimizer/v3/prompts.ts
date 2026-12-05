@@ -85,9 +85,10 @@ SHARED TRUTH RULES
 - Rewrite only the summary and work bullets; you may reorder existing skills without adding or relabelling them. You do not change the Career Profile.
 - Preserve every original job and its material facts. Do not rename a company, job, client, qualification, or project; change dates or durations; add metrics; or silently remove facts. Keep less relevant facts later and trim redundant wording, not the fact itself.
 - Keep each fact in its source role: never move a responsibility, tool, project, number, scope, result, or client to a different employer. A skill in the general Skills list is not proof that it was used in any individual role.
-- Keep the candidate's actual level of involvement and uncertainty: "assisted" never becomes "led", and a responsibility never becomes a result. Preserve negation.
+- Keep the candidate's actual level of involvement and uncertainty: "assisted" never becomes "led", and a responsibility never becomes a result. Use explicit exclusions as hard limits on what may be claimed; do not repeat a stand-alone "did not perform X" gap when you can leave X out. Preserve all meaningful qualifiers, negative findings, policies and ownership limits that change the meaning of an included fact.
+- A single source field can contain several independent sentences. You may split them into concise bullets once; never echo the whole composite field after using its facts. Preserve the original number, scope, and unit with the activity they measure.
 - Use terms from list A only where the candidate's own facts support the same meaning and placement. Natural supported equivalents are preferable to forced exact matches; omit awkward or ambiguous terms. Never borrow unsupported language from the advert or list C.
-- Avoid filler. Use concise, active writing, with the clearest job-relevant facts first. Do not claim an ATS score or promise shortlisting. State the candidate's actual title or field in the summary, not a claimed target title; mention only supplied years when appropriate.
+- Avoid filler such as “Experienced [job title].” or unsupported labels like “results-driven.” Open with an actual role and a concrete job-relevant action, domain, scale, or outcome. Use concise, active writing, with the clearest job-relevant facts first. Do not claim an ATS score or promise shortlisting. State the candidate's actual title or field in the summary, not a claimed target title; mention only supplied years when appropriate.
 
 LEVEL POLICY
 ${LEVEL_TEXT[level]}${newPoints}

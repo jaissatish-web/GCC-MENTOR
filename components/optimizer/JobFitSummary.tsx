@@ -36,14 +36,19 @@ export function ProfileFitSummary({ rows }: { rows: readonly JobEvidenceRow[] })
   ]} />
 }
 
-export function ResumeFitSummary({ score }: { score: MatchScore }) {
-  const recorded = score.keywords.filter(row=>row.credit>=0.8)
-  const partial = score.keywords.filter(row=>row.credit>0 && row.credit<0.8)
-  const missing = score.keywords.filter(row=>row.credit===0)
-  const screens = score.v2?.screening.filter(row=>row.importance==='must' && row.status!=='met') ?? []
+/** Setup and review count the same advert rows. Screening is never duplicated as a keyword. */
+export function ResumeFitSummary({ score, original = false }: { score: MatchScore; original?: boolean }) {
+  const terms = score.keywords.filter(row => row.kind !== 'education' && row.kind !== 'certification')
+  const rows = [
+    ...terms.map(row => ({ term: row.term, status: row.credit >= 0.8 ? 'supported' : row.credit > 0 ? 'review' : 'missing' })),
+    ...(score.v2?.screening ?? []).map(row => ({ term: row.term, status: row.status === 'met' ? 'supported' : row.status === 'unknown' ? 'review' : 'missing' })),
+  ]
+  const matched = rows.filter(row => row.status === 'supported')
+  const review = rows.filter(row => row.status === 'review')
+  const missing = rows.filter(row => row.status === 'missing')
   return <FitCards cards={[
-    { title:'Supported in this résumé', count:recorded.length, terms:recorded.map(row=>row.term), tone:'good' },
-    { title:'Review before applying', count:partial.length+screens.length, terms:partial.map(row=>row.term), tone:'review' },
-    { title:'Not shown in this résumé', count:missing.length, terms:[], tone:'neutral' },
+    { title: original ? 'Supported in your starting résumé' : 'Supported in this résumé', count: matched.length, terms: matched.map(row=>row.term), tone:'good' },
+    { title:'Needs a check', count:review.length, terms:review.map(row=>row.term), tone:'review' },
+    { title:'Not shown or not met', count:missing.length, terms:[], tone:'neutral' },
   ]} />
 }

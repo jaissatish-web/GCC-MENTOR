@@ -12,9 +12,8 @@ import { readMatchReport } from '@/components/optimizer/MatchResult'
 import { applySuggestionsToDocument, type Suggestion } from '@/lib/optimizer/suggestions'
 import { scoreDocumentFromResume, scoreResume } from '@/lib/optimizer/score'
 import { ResumeFitSummary } from '@/components/optimizer/JobFitSummary'
-import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
+import { JobScoreDetails, ScreeningPriorities } from '@/components/optimizer/JobScoreDetails'
 import { PartBars } from '@/components/optimizer/MatchScore'
-import { NAMES } from '@/lib/serviceLabels'
 import type { ResumeDocument } from '@/lib/resumeDocument'
 import type { MatchReport } from '@/lib/optimizer/types'
 import type { Package } from '@/types/package'
@@ -174,8 +173,8 @@ function PreviewInner({ packageId }: { packageId: string }) {
   )
   const liveMatchScore = useMemo(() => {
     if (!edited || !report) return null
-    return scoreResume(scoreDocumentFromResume(applySuggestionsToDocument(edited, kept)), report.target, report.qualifications ?? null)
-  }, [edited, kept, report])
+    return scoreResume(scoreDocumentFromResume(applySuggestionsToDocument(edited, confirmed ? kept : [])), report.target, report.qualifications ?? null)
+  }, [edited, confirmed, kept, report])
   const liveScore = liveMatchScore?.total ?? null
 
   if (error) {
@@ -194,8 +193,14 @@ function PreviewInner({ packageId }: { packageId: string }) {
   }
 
   const before = report?.before.total ?? null
-  const band = report?.target_band ?? null
   const summarySource = (oc.summary?.source_profile_summary ?? '').trim()
+  const changedRoles = oc.experience_blocks.filter(block => block.generated_bullets &&
+    JSON.stringify(block.generated_bullets) !== JSON.stringify(block.source_bullets ?? []))
+  const changed = [
+    ...(doc.summary.trim() !== summarySource ? ['Summary'] : []),
+    ...(changedRoles.length ? [`${changedRoles.length} experience ${changedRoles.length === 1 ? 'entry' : 'entries'}`] : []),
+    ...(oc.skills_reordered || report?.resume_only_skills?.length ? ['Skills'] : []),
+  ]
   const bySkillName = new Set(doc.skills.map((s) => s.name.toLowerCase()))
   const skillSuggestions = pending.filter((s) => s.block === 'skills')
   // Every application requires explicit confirmation of selected new claims.
@@ -278,18 +283,27 @@ function PreviewInner({ packageId }: { packageId: string }) {
           </details>
         ) : null}
 
-        {/* Legend */}
-        <div className="flex flex-wrap gap-2 rounded-card border border-line bg-white p-3 text-[12.5px]">
-          <span className="rounded-[4px] bg-ok-soft px-2 py-1 text-ink">Green · reworded from your profile</span>
-          <span className="rounded-[4px] bg-teal-soft px-2 py-1 font-semibold text-sec-status">Highlighted · job description keyword</span>
-          <span className="rounded-[4px] border border-gold/60 bg-gold-soft px-2 py-1 text-ink">
-            Yellow · additional duty — check its confirmation label
-          </span>
+        {liveMatchScore?.v2 ? <Section title="Readiness for this job" tone="border-line" accent="text-teal" icon={FileText}>
+          <ScreeningPriorities score={liveMatchScore} />
+          <ResumeFitSummary score={liveMatchScore} />
+          <details className="rounded-ctl border border-line bg-white p-3">
+            <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score breakdown</summary>
+            <div className="mt-2 grid gap-3">
+              <p className="type-helper text-ink-soft">GCC Mentor estimate: <strong>{before ?? 'Pending'}</strong> before · <strong>{liveScore ?? 'Pending'}</strong> now</p>
+              <PartBars score={liveMatchScore} compare={report?.before} /><JobScoreDetails score={liveMatchScore} before={report?.before} />
+            </div>
+          </details>
+        </Section> : null}
+
+        <div className="rounded-card border border-line bg-white p-3 type-helper text-ink">
+          <p className="font-semibold">What changed</p>
+          <p className="mt-1 text-ink-soft">{changed.length ? changed.join(' · ') : 'Original wording kept. No rewrite to review.'}</p>
+          <p className="mt-1 text-ink-soft">Compare with the original below. Unconfirmed additions stay out.</p>
         </div>
-
-        <p className="type-helper text-ink-soft">Review the résumé before saving. Unconfirmed suggestions stay out.</p>
-
-        {liveMatchScore?.v2 ? <Section title="Readiness for this job" tone="border-line" accent="text-teal" icon={FileText}><ResumeFitSummary score={liveMatchScore} /><details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score breakdown</summary><div className="mt-2 grid gap-3"><PartBars score={liveMatchScore} compare={report?.before} /><JobScoreDetails score={liveMatchScore} before={report?.before} /></div></details></Section> : null}
+        <details className="rounded-ctl border border-line bg-white px-3 type-helper text-ink-soft">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">What the highlights mean</summary>
+          <p className="pb-2">Green: reworded from your profile. Blue: job wording. Yellow: an additional duty with its approval label.</p>
+        </details>
 
         {report?.requirement_scope_review?.length ? (
           <details className="rounded-ctl border border-line bg-white p-3">
@@ -298,6 +312,14 @@ function PreviewInner({ packageId }: { packageId: string }) {
             <ul className="mt-2 list-disc space-y-1 pl-4 type-helper text-ink-soft">{report.requirement_scope_review.map((quote,i)=><li key={i} className="break-words">{quote}</li>)}</ul>
           </details>
         ) : null}
+
+        {doc.education?.length || doc.certifications?.length ? <details className="rounded-ctl border border-line bg-white p-3">
+          <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Qualifications included in this résumé</summary>
+          <ul className="space-y-1 break-words type-helper text-ink-soft">
+            {doc.education?.map(item => <li key={`education:${item.entry.id}`}>{item.line}{item.years ? ` · ${item.years}` : ''}</li>)}
+            {doc.certifications?.map(item => <li key={`certification:${item.entry.id}`}>{item.display}</li>)}
+          </ul>
+        </details> : null}
 
         {/* SUMMARY */}
         <Section title="Professional summary" tone="border-sec-summary/40" accent="text-sec-summary" icon={FileText}>
@@ -398,12 +420,13 @@ function PreviewInner({ packageId }: { packageId: string }) {
                   </p>
                   <span className="text-[12px] text-ink-muted">{item.range}</span>
                 </div>
-                {noteApplied ? <p className="type-helper font-medium text-teal">Your résumé instruction was applied here.</p> : block && !(block.source_bullets ?? []).some((x) => x.trim()) ? (
+                {noteApplied ? <p className="type-helper font-medium text-teal">Your résumé instruction was applied here.</p> : block && !item.entry.description?.trim() && !(block.source_bullets ?? []).some((x) => x.trim()) ? (
                   <p className="type-helper text-ink-muted">No duties in your Career Profile for this job yet. Add what you did there for a stronger, true resume.</p>
                 ) : block && !block.was_optimized ? (
                   <p className="type-helper text-ink-muted">Original wording retained for this company.</p>
                 ) : null}
                 {source.trim() || item.entry.description?.trim() ? <details className="rounded-ctl border border-line bg-canvas p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View original responsibilities</summary><p className="whitespace-pre-wrap type-helper leading-relaxed text-ink-soft">{source.trim() || item.entry.description}</p>{report?.trim_candidates?.filter(candidate => candidate.block === id).map(candidate => <p key={candidate.text} className="mt-2 type-helper leading-relaxed text-ink-soft"><strong>Optional trim:</strong> “{candidate.text}” did not match a listed requirement in this check. Keep it if it matters for this role. Nothing was removed.</p>)}</details> : null}
+                {item.entry.description?.trim() ? <p className="whitespace-pre-wrap break-words type-helper leading-relaxed text-ink">{item.entry.description}</p> : null}
                 {editing === id ? (
                   <EditBox
                     value={bullets.join('\n')}
@@ -462,25 +485,11 @@ function PreviewInner({ packageId }: { packageId: string }) {
         </p>
       </div>
 
-      {/* Sticky score + save */}
+      {/* Sticky save */}
       <div ref={saveBarRef} className="fixed inset-x-0 bottom-0 z-20 max-h-[45dvh] overflow-y-auto border-t border-line bg-white/95 shadow-m-2 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="mx-auto flex w-full max-w-[900px] flex-col gap-2 px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-[12px] font-bold uppercase tracking-[0.12em] text-ok">{NAMES.atsScore}</span>
-              {before !== null ? <span className="font-mono text-[18px] text-ink-muted">{before}</span> : null}
-              {before !== null && liveScore !== null ? <span aria-hidden="true" className="text-ink-muted">→</span> : null}
-              {liveScore !== null ? <span className="font-mono text-[28px] font-bold leading-none text-ok">{liveScore}</span> : <span role="status" className="type-helper text-ink-muted">{liveMatchScore?.assessment_status === 'needs_date_clarification' ? 'Pending clarification · Insufficient date precision' : 'not available'}</span>}
-              {band && liveScore !== null ? (
-                <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-semibold', liveScore >= band[0] ? 'bg-ok-soft text-ok' : 'bg-gold-soft text-gold-ink')}>
-                  {liveScore >= band[0] ? `Target ${band[0]}–${band[1]} reached` : `Target ${band[0]}–${band[1]}`}
-                </span>
-              ) : report?.engine === 'v3' && liveScore !== null && report.max_total !== null ? (
-                <span className="rounded-full bg-canvas px-2 py-0.5 text-[12px] font-semibold text-ink-muted">
-                  Estimated match potential: {Math.max(report.max_total, liveScore)}
-                </span>
-              ) : null}
-            </div>
+            <p className="type-helper text-ink-soft">Changes apply to this résumé only.</p>
             <button type="button" onClick={() => void save()} disabled={saving} className={buttonVariants({ variant: 'primary' })}>
               {saving ? 'Saving…' : 'Save optimized resume'}
             </button>

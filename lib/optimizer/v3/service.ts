@@ -25,6 +25,7 @@ import { getAnalysisByHash, saveAnalysis } from '../analysisStore'
 import { scoreDocumentFromResume, scoreResume, type ScoreDocument } from '../score'
 import { applySuggestionsToDocument, type Suggestion } from '../suggestions'
 import { containsTermRaw, containsTermInSentence } from '../text'
+import { assessScreeningCredential } from '../scoreV2'
 import { maxNewPoints } from './prompts'
 import type { KeywordKind, MatchReport, MatchScore } from '../types'
 import { addableAt, analyzeV3, confirmedDutyText, regroupEducationRequirement, targetFromAnalysis, writeV3, type AnalysisV3 } from './engine'
@@ -39,22 +40,23 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v9-requirement-coverage:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v10-grounded-review:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
 /** Certificates are rechecked after cache reads. Saved skill changes must
  * invalidate grouping because they can establish or remove a scored facet. */
 const workKey = (p: CareerProfileFull) => profileFingerprint({ ...p, certifications: [] })
 
-const CERT_WORDS = /\b(certifications?|certificates?|certified|credentials?|licen[cs]es?|card)\b/gi
-
-/** True when a certificate line on the profile names this requirement ("PMP certification" ← "PMP — PMI"). */
-export function profileHolds(profile: CareerProfileFull, term: string): boolean {
+function profileCredential(profile: CareerProfileFull, term: string) {
   const lines = (profile.certifications ?? []).map((c) => [c.name, c.issuer ?? ''].join(' '))
   const licence = drivingLicenceLine(profile)
   if (licence) lines.push(licence)
-  const bare = term.replace(CERT_WORDS, ' ').replace(/\s+/g, ' ').trim()
-  return lines.some((l) => containsTermRaw(l, term) || (bare.length >= 2 && containsTermRaw(l, bare)))
+  return assessScreeningCredential(lines, term)
+}
+
+/** A named credential on file need not be valid at the time of application. */
+export function profileHolds(profile: CareerProfileFull, term: string): boolean {
+  return profileCredential(profile, term).status === 'met'
 }
 
 /**
@@ -71,7 +73,7 @@ export function regroupCertifications(a: AnalysisV3, profile: CareerProfileFull)
       // analyses stored before 2026-10-03 ("ICU experience" missing for an ICU
       // nurse) are corrected too (lib/optimizer/experienceMet.ts).
       if (r.kind === 'experience_years') {
-        const assessed = experienceRequirementMet(profile, r.term)
+        const assessed = experienceRequirementMet(profile, r.term, undefined, 1)
         const group = assessed.status === 'unknown' ? ('U' as const) : assessed.ok ? ('A' as const) : ('C' as const)
         return group === r.group ? r : { ...r, group, location: 'summary' }
       }
@@ -204,7 +206,7 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   }
   // What a certificate the user really holds would add, at the default level.
   const askCertifications = a.requirements
-    .filter((q) => q.group === 'C' && ASKABLE.has(q.kind))
+    .filter((q) => q.group === 'C' && ASKABLE.has(q.kind) && profileCredential(profile, q.term).reason === 'credential_not_shown')
     .map((q) => {
       const withCert = { ...a, requirements: a.requirements.map((r) => (r === q ? { ...r, group: 'A' as const } : r)) }
       const gain = assessedGain(ceilingAt(base, withCert, 'moderate', target, qualificationsOf(withCert), [q.term]), expected.moderate)

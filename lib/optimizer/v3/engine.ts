@@ -1,4 +1,4 @@
-import { isBroadRequirement, recordedFacet, requirementFacets } from './requirementFacets'
+import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementEvidence, directRequirementQuote, isBroadRequirement, recordedFacet, requirementFacets } from './requirementFacets'
 import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './jobEvidenceMap'
 /**
  * Optimizer v3 engine — default production optimizer.
@@ -21,13 +21,15 @@ import { validateGrounding } from '@/lib/ai/validateGrounding'
 import { FAST_HOSTS } from '@/lib/resumeParse/pipeline'
 import type { CareerProfileFull } from '@/types/careerProfile'
 import type { OptimizationLevel } from '@/types/package'
-import { containsTermRaw, containsTermInSentence, contentStems, stemsMatch } from '../text'
+import { containsTermRaw, containsTermInSentence, contentStems, stem, stemsMatch, tokenize } from '../text'
 import { gccExperience, totalExperienceYears } from '@/lib/experienceYears'
 import { gccCountryFromLocation } from '@/lib/jobMatch/gccLocation'
 import { entrySourceText } from '../evidence'
 import { experienceRequirementMet } from '../experienceMet'
 import type { JobTargetProfile, KeywordKind } from '../types'
 import { assessEducationRequirement, type EducationAssessment } from './educationEvidence'
+import { assessScreeningCredential } from '../scoreV2'
+import { drivingLicenceLine } from '@/lib/resumeDocument'
 import { ANALYSIS_SYSTEM, analysisUser, currentTitle, jobKeys, maxNewPoints, writerSystem, writerUser, type WriterLists } from './prompts'
 
 export type Group = 'A' | 'B' | 'C' | 'U'
@@ -105,6 +107,23 @@ function literalLocations(p: CareerProfileFull, term: string): string[] {
   if (containsTermRaw(positiveStatements(profileWide(p)), term)) out.push('summary')
   for (const e of p.work_experience ?? []) if (containsTermRaw(positiveStatements(entrySourceText(e)), term)) out.push(e.id)
   return out
+}
+
+function roleDuties(role: CareerProfileFull['work_experience'][number]): string {
+  return [role.description, ...(role.highlights ?? [])].filter(Boolean).join('\n')
+}
+
+/** For explicitly scoped requirements, accept only the candidate's own positive sentence. */
+function directProfileProof(profile: CareerProfileFull, term: string, duty: boolean) {
+  for (const role of profile.work_experience ?? []) {
+    const quote = directRequirementQuote(roleDuties(role), term, duty)
+    if (quote) return { location: role.id, quote }
+  }
+  if (!duty) for (const text of [profile.professional_summary ?? '', ...(profile.skills ?? []).map(skill => skill.name)]) {
+    const quote = directRequirementQuote(text, term, false)
+    if (quote) return { location: 'summary', quote }
+  }
+  return null
 }
 
 export async function analyzeV3(profile: CareerProfileFull, targetTitle: string, jd: string | null, route = 'opt-lab/v3'): Promise<AnalysisV3> {
@@ -187,21 +206,27 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     }
     if (r.facet === true) {
       const duty = kind === 'responsibility'
-      const role = profile.work_experience.find(role => recordedFacet(entrySourceText(role), term, duty))
-      const skill = !duty && (profile.skills ?? []).some(s => recordedFacet(s.name, term, false))
+      const role = profile.work_experience.find(role => controlledRequirementEvidence(term)
+        ? directRequirementEvidence(roleDuties(role), term, duty)
+        : recordedFacet(duty ? roleDuties(role) : entrySourceText(role), term, duty))
+      const skill = !duty && (profile.skills ?? []).some(s => controlledRequirementEvidence(term)
+        ? directRequirementEvidence(s.name, term, false) : recordedFacet(s.name, term, false))
       requirements.push({ term, importance, kind, group:role || skill?'A':'C', location:role?.id ?? (skill?'summary':null), quote:null, advertQuote, coverageFacet:true })
       continue
     }
     let group: Group = r.group === 'A' || r.group === 'B' ? r.group : 'C'
     let location = toId(r.job)
-    const quote = typeof r.quote === 'string' && r.quote.trim() ? r.quote.trim() : null
+    let quote = typeof r.quote === 'string' && r.quote.trim() ? r.quote.trim() : null
     const owner = (profile.work_experience ?? []).find(role => role.id === location)
     const ownerDuties = [owner?.description, ...(owner?.highlights ?? [])].filter(Boolean).join('\n')
     let regrouped: string | undefined
 
     // Code re-checks every grouping against the profile's own text.
-    const literal = literalLocations(profile, term)
-    if (kind === 'responsibility' && !literal.length) {
+    const controlled = !FIXED_KINDS.has(kind) && controlledRequirementEvidence(term)
+    const proof = controlled ? directProfileProof(profile, term, kind === 'responsibility') : null
+    const affirmativeOwnerQuote = quoteIn(ownerDuties, quote) && (!controlled || affirmativeScopeEvidence(quote))
+    const literal = controlled ? (proof ? [proof.location] : []) : literalLocations(profile, term)
+    if (kind === 'responsibility' && !controlled && !literal.length) {
       const provenRole = profile.work_experience.find(role => [role.description, ...(role.highlights ?? [])]
         .some(line => typeof line === 'string' && inflectedDutyEvidence(line, term)))
       if (provenRole) literal.push(provenRole.id)
@@ -210,9 +235,18 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
       requirements.push(regroupEducationRequirement({ term, importance, kind, group, location, quote, advertQuote }, profile))
       continue
     }
+    if (kind === 'certification' || kind === 'licence') {
+      // Work with certified vendors or coordination of testing does not prove
+      // that the candidate holds their own named credential.
+      const credentialLines = (profile.certifications ?? []).map(row => row.name)
+      const lines = kind === 'certification' ? credentialLines : [drivingLicenceLine(profile) ?? '', ...credentialLines]
+      const evidence = lines.find(line => assessScreeningCredential([line], term).status === 'met') ?? null
+      requirements.push({term, importance, kind, group: evidence ? 'A' : 'C', location: evidence ? 'summary' : null, quote:evidence, advertQuote})
+      continue
+    }
     if (kind === 'experience_years') {
       // Years are arithmetic on the job dates, never the model's reading.
-      const met = experienceRequirementMet(profile, term)
+      const met = experienceRequirementMet(profile, term, undefined, 1)
       const assessedGroup: Group = met.status === 'unknown' ? 'U' : met.ok ? 'A' : 'C'
       if (assessedGroup !== group) regrouped = met.status === 'unknown' ? 'Insufficient date precision' : `${group}->${assessedGroup} (${met.years === null ? 'conservative experience evidence; exact duration not asserted' : `${met.years} years of ${met.core || 'experience'} in the profile`})`
       group = assessedGroup
@@ -221,13 +255,14 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
       if (group !== 'A') regrouped = `${group}->A (written in the profile)`
       group = 'A'
       location = literal[0]
+      if (proof) { quote = proof.quote; regrouped = 'affirmative evidence in the profile' }
     } else if (group === 'A') {
       // The quote must exist AND be about the requirement: "Seeking to leverage
       // my expertise" is in the CV but proves nothing about "English proficiency".
-      if (!(location && quoteIn(locationText(profile, location), quote) && containsTermInSentence(quote, term))) {
+      if (controlled || !(location && quoteIn(locationText(profile, location), quote) && containsTermInSentence(quote, term))) {
         // The model saw it as shown but quoted loosely: same-field and an
         // addable kind -> a new point (judged by the new-point rules), else C.
-        group = B_KINDS.has(kind) && fieldMatch !== 'different' && location && location !== 'summary' && quoteIn(ownerDuties, quote) ? 'B' : 'C'
+        group = B_KINDS.has(kind) && fieldMatch !== 'different' && location && location !== 'summary' && affirmativeOwnerQuote ? 'B' : 'C'
         regrouped = `A->${group} (quote not found in the profile)`
       }
     } else if (group === 'B') {
@@ -235,7 +270,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
         !B_KINDS.has(kind) ? `kind ${kind} is never added`
         : fieldMatch === 'different' ? 'different field'
         : !location || location === 'summary' ? 'no job given'
-        : !quoteIn(ownerDuties, quote) ? 'related work duty not found'
+        : !affirmativeOwnerQuote ? 'related work duty not found'
         : null
       if (why) { group = 'C'; regrouped = `B->C (${why})` }
     }
@@ -275,7 +310,10 @@ export function writerLists(profile: CareerProfileFull, a: AnalysisV3, level: Op
     // Years, education, certificates and licences are fixed facts shown elsewhere
     // on the CV — a "must appear exactly" keyword for them could only be met by
     // copying the advert's numbers. They stay off the writer's list.
-    a: a.requirements.filter((r) => r.group === 'A' && !r.coverageFacet && !r.scopeReview && !FIXED_KINDS.has(r.kind)).map((r) => ({ term: r.term, where: literalLocations(profile, r.term).map(keyOf).slice(0, 3).concat(literalLocations(profile, r.term).length ? [] : [keyOf(r.location)]) })),
+    a: a.requirements.filter((r) => r.group === 'A' && !r.coverageFacet && !r.scopeReview && !FIXED_KINDS.has(r.kind)).map((r) => {
+      const placements = controlledRequirementEvidence(r.term) ? [] : literalLocations(profile, r.term)
+      return { term:r.term, where: placements.length ? placements.map(keyOf).slice(0, 3) : [keyOf(r.location)] }
+    }),
     b: addable.map((r) => ({ term: r.term, job: keyOf(r.location), quote: r.quote ?? '' })),
     c: a.requirements.filter((r) => !r.coverageFacet && !r.scopeReview && (r.group === 'C' || (r.group === 'B' && !addSet.has(r)))).map((r) => r.term),
   }
@@ -304,18 +342,20 @@ export function workedInGcc(profile: CareerProfileFull): boolean {
 }
 
 /**
- * The summary always opens with who the candidate is: their own current title
- * and the years they state. When the opening sentence was dropped by a check
- * (or never written), it is rebuilt from the profile, never from the advert.
+ * Supply a genuinely useful opening only when a supported duration is known.
+ * A free-standing "Experienced [title]." repeats the heading without evidence.
  */
 export function withOpener(summary: string, profile: CareerProfileFull): string {
   const title = currentTitle(profile)
   if (!summary.trim() || !title || title.startsWith('(none')) return summary
-  const first = summary.split(/(?<=[.!?])\s+/)[0] ?? ''
-  if (first.toLowerCase().includes(title.toLowerCase()) || /\d+\+?\s*(?:years?|yrs)/i.test(first)) return summary
+  const escapedTitle = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const withoutFiller = summary.trim().replace(new RegExp(`^Experienced\\s+${escapedTitle}\\s*[.!?](?:\\s+|$)`, 'i'), '')
+  if (!withoutFiller) return ''
+  const first = withoutFiller.split(/(?<=[.!?])\s+/)[0] ?? ''
+  if (first.toLowerCase().includes(title.toLowerCase()) || /\d+\+?\s*(?:years?|yrs)/i.test(first)) return withoutFiller
   const stated = profile.professional_summary?.match(/\b(\d{1,2}\+?)\s*(?:years?|yrs)\b/i)?.[1]
   const years = stated ?? (totalExperienceYears(profile) || null)
-  return `${years ? `${title} with ${years} years of experience.` : `Experienced ${title}.`} ${summary}`
+  return years ? `${title} with ${years} years of experience. ${withoutFiller}` : withoutFiller
 }
 
 /** `added`: list-B terms an enhanced rewrite brings in (shown in yellow the first time). */
@@ -429,6 +469,71 @@ export function confirmedDutyText(term: string): string | null {
   return `Experience with ${clean}.`
 }
 
+const RECOVERY_STOP = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'of', 'on', 'the', 'to'])
+const STANDALONE_EXCLUSION = /^(?:(?:i|we)\s+)?(?:did\s+not|never(?=\s+(?:perform|lead|led|manage|managed|approv|own|operat|administer|certif|sign))|was\s+not\s+responsible\s+for|were\s+not\s+responsible\s+for)\s+/i
+
+function sourceStatements(text: string): string[] {
+  const out: string[] = []
+  let current = ''
+  let brackets = 0
+  for (const token of text.split(/((?<!\b(?:Mr|Ms|Dr|No|vs|[A-Z]\.(?:[A-Z]|Sc|Tech))\.)(?<=[.!?])\s+(?=[\p{Lu}\p{N}])|;\s*|\n+)/u)) {
+    if (!token) continue
+    if (/^(?:;\s*|\s+)$/.test(token) && brackets === 0) {
+      if (current.trim()) out.push(current.trim())
+      current = ''
+      continue
+    }
+    current += token
+    brackets += (token.match(/[([]/g)?.length ?? 0) - (token.match(/[)\]]/g)?.length ?? 0)
+  }
+  if (current.trim()) out.push(current.trim())
+  return out
+}
+
+function recoveryWords(text: string): string[] {
+  const equivalent = text.replace(/\bper\s+month\b/gi, 'monthly')
+  return [...new Set(tokenize(equivalent).filter(t => !RECOVERY_STOP.has(t) && !/^\d/.test(t)).map(stem))]
+}
+
+function wordingCovered(source: string, candidate: readonly string[]): boolean {
+  const wanted = recoveryWords(source)
+  if (!wanted.length) return candidate.some(s => s.trim().toLowerCase() === source.trim().toLowerCase())
+  const allCovered = (texts: readonly string[]) => {
+    const have = texts.flatMap(recoveryWords)
+    return wanted.every(w => have.some(t => stemsMatch(w, t)))
+  }
+  const numbers = source.match(/\d+(?:[.,]\d+)*(?:\+|%)?/g) ?? []
+  // Recover only when role-local words and figures are not retained; numbered
+  // statements require one candidate bullet to retain their whole context.
+  if (!numbers.length) return allCovered(candidate)
+  return candidate.some(text => allCovered([text]) && numbers.every(n => {
+    const shape = n.replace(/[.,]/g, '[.,]').replace('+', '\\+')
+    return new RegExp(`(?<![\\d.,])${shape}(?![\\d+%])`).test(text)
+  }))
+}
+
+/** Restore only uncovered role-local source statements, not entire composite input rows. */
+export function restoreRoleStatements(original: readonly string[], rewritten: readonly string[]): {
+  restored: string[]
+  contradictsExclusion: boolean
+} {
+  const accepted = rewritten.filter(t => t.trim())
+  const actual = accepted.flatMap(sourceStatements).filter(t => !STANDALONE_EXCLUSION.test(t))
+  const restored: string[] = []
+  for (const source of original.flatMap(sourceStatements)) {
+    if (STANDALONE_EXCLUSION.test(source)) {
+      // Do not print an explicit "did not do X" gap in a tailored résumé,
+      // but never replace it with an affirmative paraphrase of X.
+      if (wordingCovered(source.replace(STANDALONE_EXCLUSION, ''), actual)) return { restored: [], contradictsExclusion: true }
+      continue
+    }
+    if (wordingCovered(source, [...accepted, ...restored])) continue
+    const line = source.replace(/^[a-z](?=[a-z]+\b)/, c => c.toUpperCase())
+    restored.push(/[.!?]$/.test(line) ? line : line + '.')
+  }
+  return { restored, contradictsExclusion: false }
+}
+
 export async function writeV3(profile: CareerProfileFull, targetTitle: string, jd: string | null, a: AnalysisV3, level: OptimizationLevel, route = 'opt-lab/v3'): Promise<WriteV3Result> {
   const t0 = Date.now()
   const keys = jobKeys(profile)
@@ -520,7 +625,7 @@ export async function writeV3(profile: CareerProfileFull, targetTitle: string, j
   }
   if (finalSummary && !failedOwners.has('summary')) {
     const opened = withOpener(finalSummary, profile)
-    if (opened !== finalSummary) caught.push('summary_opener_restored')
+    if (opened !== finalSummary) caught.push('summary_opener_refined')
     finalSummary = opened
   }
   const summaryKeptOriginal = !finalSummary || failedOwners.has('summary')
@@ -558,16 +663,16 @@ export async function writeV3(profile: CareerProfileFull, targetTitle: string, j
     // Keep the model's order; drop rejected new points.
     const okSet = new Set(newOk)
     const final = written.filter((b) => !b.isNew || okSet.has(b)).map((b) => ({ ...b, text: trimFiller(b.text, source, allTerms) }))
-    // A line with a number is the strongest evidence in a CV ("a team of 25
-    // technicians"). One the rewrite lost comes back exactly as the profile has it.
-    const out = final.filter((b) => !b.isNew).map((b) => b.text).join('\n')
-    const lost = original.filter(o => {
-      const words = contentStems(o.text)
-      const retained = final.some(b => !b.isNew && words.length > 0 && ownShare(o.text, b.text, []) >= 0.6)
-      return !retained || numbersIn(o.text).some(n => !hasNumber(out, n))
-    })
-    if (lost.length) caught.push(`fact_restored@${key}`)
-    return { id, bullets: [...final, ...lost], keptOriginal, droppedNew }
+    const { restored, contradictsExclusion } = restoreRoleStatements(
+      original.map(b => b.text),
+      final.filter(b => !b.isNew).map(b => b.text),
+    )
+    if (contradictsExclusion) {
+      caught.push(`excluded_claim@${key}`)
+      return { id, bullets: [...original, ...newOk], keptOriginal: true, droppedNew }
+    }
+    if (restored.length) caught.push(`fact_restored@${key}`)
+    return { id, bullets: [...final, ...restored.map(text => ({ text, isNew: false }))], keptOriginal, droppedNew }
   })
 
   // ---- skills: reorder only
@@ -613,6 +718,7 @@ export function targetFromAnalysis(a: AnalysisV3, targetTitle: string, mode: 'jo
     education_evidence_version: 2,
     duty_evidence_version: 1,
     screening_as_of: new Date().toISOString(),
+    screening_evidence_version: 1,
     screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind)).map(r => ({term:r.term, importance:r.importance, kind:r.kind, status:r.educationAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const), ...(r.educationAssessment ? { evidence_reason: r.educationAssessment.reason, profile_evidence: r.educationAssessment.evidence ?? undefined } : {}), ...(r.kind === 'experience_years' && r.group === 'U' ? {uncertainty_reason: 'insufficient_date_precision' as const} : {})})),
     job_title: targetTitle,
     title_variants: [],

@@ -70,6 +70,7 @@ export interface JobTargetProfile {
   /** Opt-in for new targets; saved reports retain their original matching rules. */
   education_evidence_version?: 1 | 2
   duty_evidence_version?: 1
+  screening_evidence_version?: 1
   /** Fixed assessment date keeps ongoing employment arithmetic identical across clients and later edits. */
   screening_as_of?: string
   /** Frozen server checks, bound to the exact scored document signature. */

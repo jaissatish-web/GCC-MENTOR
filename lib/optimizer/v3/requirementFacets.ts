@@ -90,3 +90,121 @@ export function recordedFacet(source: string, term: string, duty: boolean): bool
     return containsTermRaw(line, term) || (duty && containsTermInSentence(line, term, []))
   })
 }
+
+/*
+ * Narrow equivalences verified against the candidate's exact sentence.
+ * The advert can suggest an action, but never supplies the action or authority.
+ * Keep this list bounded; avoid acronym generation, especially for short terms.
+ */
+const SCOPE = /\b(?:approv\w*|authori[sz]\w*|sign(?:ed|ing)?[- ]off|lead|led|leading|manag\w*|supervis\w*|overse\w*|oversaw|own\w*|independent(?:ly)?|certif\w*)\b/i
+const NEGATED = /\b(?:no|without|not|never|cannot|denied|lacks?|unconfirmed|didn['’]?t|doesn['’]?t|wasn['’]?t|weren['’]?t|hasn['’]?t|haven['’]?t|couldn['’]?t|can['’]?t)\b/i
+const INDIRECT = /\b(?:observ\w*|shadow\w*|awareness|exposure|training|learning|planning to|planned to|asked to|ready to|intended to|seeking|familiarity)\b/i
+const ASSISTED = /\b(?:assist\w*|help\w*|support\w*|aid\w*|participat\w*|coordinat\w*|observ\w*|shadow\w*)\b/i
+const EHR = /\b(?:ehr|electronic health records?)\b/i
+const SBAR = /\b(?:sbar|situation background assessment recommendation)\b/i
+const WPS = /\b(?:wps|welding procedure specifications?)\b/i
+const PQR = /\b(?:pqr|procedure qualification records?)\b/i
+const HYDRO = /\b(?:hydro[- ]?tests?|hydro[- ]?testing|hydrostatic tests?|hydrostatic testing)\b/i
+const FAT = /\b(?:fat|factory acceptance tests?|factory acceptance testing)\b/i
+const SAT = /\b(?:sat|site acceptance tests?|site acceptance testing)\b/i
+const NCR = /\b(?:ncrs?|non[- ]?conform(?:ance|ity) reports?)\b/i
+const HANDOVER_DOC = /\b(?:turnover dossiers?|handover (?:dossiers?|documentation|records?|packs?)|turnover (?:documentation|records?|packs?))\b/i
+const PIVOT = /\b(?:pivot\s*tables?)\b/i
+const ACCRUAL = /\baccruals?\b/i
+const INSTRUMENT = /\b(?:instruments?|transmitters?)\b/i
+const CALIBRATION = /\bcalibrat\w*\b/i
+const USE = /\b(?:us(?:e|ed|ing)|log(?:ged|ging)|record\w*|document\w*|chart\w*|enter\w*|maintain\w*|updat\w*)\b/i
+const DOC = /\b(?:document\w*|record\w*|log(?:ged|ging)|chart\w*|enter\w*|prepar\w*|compil\w*|wrote|writ\w*)\b/i
+const REVIEW = /\breview(?:ed|ing)?\b/i
+const WITNESS = /\bwitness(?:ed|ing)?\b/i
+const EXECUTE = /\b(?:perform\w*|conduct\w*|execut\w*|carry out|carried out|complet\w*)\b/i
+const normEvidence = (text: string) => text.replace(/[,;/:()\-–—]/g, ' ').replace(/\s+/g, ' ').trim()
+const hasBothTests = (line: string) => FAT.test(line) && SAT.test(line)
+const hasReviewPair = (line: string) => WPS.test(line) && PQR.test(line)
+
+type EvidenceRule = { term: RegExp; recorded: (line: string, duty: boolean) => boolean }
+const DIRECT_RULES: EvidenceRule[] = [
+  {
+    term: /^(?:(?:experience with|perform|conduct) )?(?:piping fabrication inspections?|inspect(?:ion of)? (?:fabricated piping|piping fabrication))$/i,
+    recorded: (line, duty) => /\bpip(?:e|ing)\b/i.test(line) && /\bfabricat\w*\b/i.test(line) &&
+      (!duty || /\b(?:inspected|inspect(?:s|ing)?|conducted inspections?|performed inspections?)\b/i.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:use|maintain|work with|document in|record in|chart in) )?(?:ehr|electronic health records?)(?: (?:use|documentation|charting))?$/i,
+    recorded: (line, duty) => EHR.test(line) && (!duty || USE.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:use|document|record|log|conduct|provide) )?(?:sbar|situation background assessment recommendation)(?: (?:documentation|handovers?|hand offs?|handoffs?|communication))?$/i,
+    recorded: (line, duty) => SBAR.test(line) && (!duty || /\b(?:handovers?|hand offs?|handoffs?)\b/i.test(line) && (DOC.test(line) || EXECUTE.test(line) || /\b(?:gave|giv\w*|provid\w*)\b/i.test(line)) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:review) )?(?:wps (?:and )?pqr|welding procedure specifications? (?:and )?procedure qualification records?)(?: (?:pack|packs|review))?$/i,
+    recorded: (line, duty) => hasReviewPair(line) && (!duty || REVIEW.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:witness|participate in) )?(?:hydro ?tests?|hydro ?testing|hydrostatic tests?|hydrostatic testing)(?: (?:witness|witnessing|witness participation))?$/i,
+    recorded: (line, duty) => HYDRO.test(line) &&
+      (!duty || (WITNESS.test(line) || EXECUTE.test(line)) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:support(?: for)?|participate in|perform|conduct|execute|witness) )?(?:fat (?:and )?sat|factory (?:and site acceptance tests?|acceptance tests? (?:and )?site acceptance tests?))(?: (?:testing|tests?|support|participation|witnessing))?$/i,
+    recorded: (line, duty) => hasBothTests(line) && (!duty || EVIDENCE_ACTION.test(line)),
+  },
+  {
+    term: /^(?:(?:write|prepare|log|track|document) )?(?:ncrs?|non conform(?:ance|ity) reports?|nonconform(?:ance|ity) reports?)$/i,
+    recorded: (line, duty) => NCR.test(line) && (!duty || DOC.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:prepare|compile|document) )?(?:system |site )?(?:turnover dossiers?|handover (?:dossiers?|documentation|records?|packs?)|turnover (?:documentation|records?|packs?))$/i,
+    recorded: (line, duty) => HANDOVER_DOC.test(line) && (!duty || DOC.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:use|report using|report with) )?(?:excel|microsoft excel) pivot ?tables?(?: (?:reports?|reporting|usage))?$/i,
+    recorded: (line, duty) => /\bexcel\b/i.test(line) && PIVOT.test(line) && (!duty || USE.test(line) || /\breport\w*\b/i.test(line)),
+  },
+  {
+    term: /^(?:(?:support|assist with|prepare|use) )?(?:month end )?accruals?(?: (?:support|schedules?))?$/i,
+    recorded: (line, duty) => ACCRUAL.test(line) && (!duty || /\bschedules?\b/i.test(line) && EVIDENCE_ACTION.test(line) || /\bsupport\w*\b/i.test(line)),
+  },
+  {
+    term: /^(?:(?:perform|conduct) )?(?:(?:instrument|transmitter) calibration|calibrate (?:instruments?|transmitters?)|calibration of (?:instruments?|transmitters?))$/i,
+    recorded: (line, duty) => INSTRUMENT.test(line) && CALIBRATION.test(line) &&
+      !ASSISTED.test(line) && !/\b(?:records?|certificates?|paperwork|reports?)\b/i.test(line) &&
+      (!duty || /\bcalibrat(?:ed|ing|e)\b/i.test(line) || EXECUTE.test(line)),
+  },
+]
+
+const directRule = (term: string) => DIRECT_RULES.find(rule => rule.term.test(normEvidence(term)))
+export const controlledRequirementEvidence = (term: string) => Boolean(directRule(term)) || SCOPE.test(term) ||
+  /\b(?:(?:review\w*|approv\w*) .{0,40}(?:wps|pqr)|(?:hydro(?:static)? test|hydrotest).{0,20}(?:witness|perform|conduct)|(?:perform|conduct|witness) .{0,20}(?:fat|sat))\b/i.test(normEvidence(term))
+
+/** Source sentence supporting a requirement without promoting involvement. */
+export function directRequirementQuote(source: string, term: string, duty: boolean): string | null {
+  const target = normEvidence(term)
+  const rule = directRule(target)
+  const authority = SCOPE.test(target)
+  const clauses = source.split(/(?<=[.!?])\s+|[;\n]+/u).flatMap(sentence => {
+    // Keep negation in scope; split only affirmative actions ("prepared dossiers
+    // and supported FAT/SAT"), never a compound object ("FAT and SAT").
+    if (NEGATED.test(sentence)) return [sentence]
+    const pieces = sentence.split(/(?:,\s*|\s+and\s+)(?=(?:assisted|authori[sz]ed|approved|calibrated|commissioned|completed|conducted|coordinated|documented|executed|led|logged|monitored|performed|prepared|recorded|reviewed|supported|tested|used|verified|witnessed)\b)/i)
+    return [sentence, ...pieces.filter(piece => piece!==sentence)]
+  })
+  for (const clause of clauses) {
+    const line = normEvidence(clause)
+    if (!line || NEGATED.test(line) || INDIRECT.test(line)) continue
+    if (authority && (ASSISTED.test(line) || !SCOPE.test(line) || !containsTermRaw(line, target))) continue
+    // “Witnessed” is not “conducted”; “supported testing” is neither.
+    if (/\bwitness(?:ing)?\b/i.test(target) && !WITNESS.test(line)) continue
+    if (/\b(?:perform|conduct|execute)\b/i.test(target) && (!EXECUTE.test(line) || ASSISTED.test(line))) continue
+    if (/\breview\b/i.test(target) && (!REVIEW.test(line) || ASSISTED.test(line))) continue
+    if (/\b(?:write|prepare)\b/i.test(target) && NCR.test(target) && !/\b(?:prepared|written|wrote|authored)\b/i.test(line)) continue
+    if (rule && rule.recorded(line, duty)) return clause.trim()
+    if (!rule && (containsTermRaw(line, target) || duty && containsTermInSentence(line, target))
+      && (!duty || EVIDENCE_ACTION.test(line))) return clause.trim()
+  }
+  return null
+}
+
+export const directRequirementEvidence = (source: string, term: string, duty: boolean) => directRequirementQuote(source, term, duty) !== null
+export const affirmativeScopeEvidence = (text: string | null) => Boolean(text && !NEGATED.test(text) && !INDIRECT.test(text))

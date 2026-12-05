@@ -126,6 +126,54 @@ assert.equal(scoreResume(scoreDocumentFromResume(stillWorking),yearTarget,100).v
 const deferred=structuredClone(rendered);deferred.experience[0].entry.end_date=null;deferred.experience[0].entry.end_date_unconfirmed=true
 assert.equal(scoreResume(scoreDocumentFromResume(deferred),yearTarget,100).v2?.screening[0].status,'unknown','unconfirmed current employment cannot prove duration')
 assert.equal(scoreResume(doc,yearTarget,100).v2?.screening[0].status,'met','explicit incomplete bare fixtures retain server assessment')
+const auditedWarehouse = structuredClone(rendered)
+const warehouseSeed = auditedWarehouse.experience[0]
+auditedWarehouse.experience = [
+  {...warehouseSeed, entry: {...warehouseSeed.entry, id:'warehouse-supervisor',role:'Warehouse Inventory Supervisor',start_date:'2022-03-01',start_date_precision:'month',end_date:null,end_date_precision:null,end_date_unconfirmed:false},bullets:['Led six inventory associates, ran daily cycle counts for 1,200 SKUs, and resolved WMS variances.']},
+  {...warehouseSeed, entry: {...warehouseSeed.entry, id:'warehouse-clerk',role:'Inventory Clerk',start_date:'2018-01-01',start_date_precision:'year',end_date:'2021-01-01',end_date_precision:'year'},bullets:['Processed inbound receipts, performed bin checks, and tracked short picks in Excel.']},
+]
+const screeningTarget: JobTargetProfile = {...yearTarget, keywords:[], screening_evidence_version:1, screening_as_of:'2026-12-05T00:00:00Z', screening_requirements:[
+  {term:'at least five years in warehouse or logistics',kind:'experience_years',importance:'must',status:'unknown'},
+  {term:'three years leading teams',kind:'experience_years',importance:'must',status:'unknown'},
+]}
+const warehouseAudit = (resume: typeof rendered) => scoreResume(scoreDocumentFromResume(resume),screeningTarget,null).v2!
+assert.deepEqual(warehouseAudit(auditedWarehouse).screening.map(r=>r.status), ['met','met'],'conservative dated warehouse and team-leading evidence resolve separately')
+const noWarehouseHistory = structuredClone(auditedWarehouse)
+noWarehouseHistory.experience.splice(1,1)
+assert.deepEqual(warehouseAudit(noWarehouseHistory).screening.map(r=>r.status), ['unmet','met'],'does not count the removed prior role or infer five years')
+assert.equal(scoreResume(scoreDocumentFromResume(noWarehouseHistory),{...screeningTarget,screening_requirements:[{...screeningTarget.screening_requirements![0],term:'three to five years in warehouse or logistics'}]},null).v2?.screening[0].status,'met','common years ranges use the stated lower threshold, not their upper bound')
+const incidentalLeadership = structuredClone(auditedWarehouse)
+incidentalLeadership.experience[0].entry.role='Warehouse Coordinator'
+const incidental = warehouseAudit(incidentalLeadership).screening[1]
+assert.equal(incidental.status,'unknown','one leadership duty alone does not date the whole role')
+assert.equal(incidental.evidence_reason,'experience_scope_unconfirmed')
+assert.notEqual(incidental.uncertainty_reason,'insufficient_date_precision','scope uncertainty is not missing calendar dates')
+const noLeadership = structuredClone(auditedWarehouse)
+noLeadership.experience[0].bullets=['Observed the team supervisor and performed cycle counts.']
+assert.equal(warehouseAudit(noLeadership).screening[1].status,'unknown','team authority is not inferred from observed activity')
+const qcTarget: JobTargetProfile = {...screeningTarget, screening_requirements:[
+  {term:'CSWIP 3.1 required',kind:'certification',importance:'must',status:'unknown'},
+  {term:'Valid CSWIP 3.1 required',kind:'certification',importance:'must',status:'unknown'},
+  {term:'CSWIP 3.2 required',kind:'certification',importance:'must',status:'unknown'},
+]}
+const qcDoc = {...doc,certifications:['CSWIP 3.1 Welding Inspector']}
+const qcAudit = scoreResume(qcDoc,qcTarget,null).v2!
+assert.deepEqual(qcAudit.screening.map(r=>r.status),['met','unknown','unknown'],'exact recorded credential meets named requirement, not currency or a different level')
+assert.equal(qcAudit.screening[1].evidence_reason,'credential_validity_unconfirmed')
+assert.equal(scoreResume({...qcDoc,certifications:['CSWIP 3.1 Welding Inspector (expired)']},qcTarget,null).v2?.screening[0].status,'unknown','an expired credential is not treated as an active credential')
+assert.equal(scoreResume({...qcDoc,certifications:[],summary:'CSWIP 3.1'},qcTarget,null).v2?.screening[0].status,'unknown','summary does not establish a credential')
+assert.equal(scoreResume(qcDoc,{...qcTarget,screening_evidence_version:undefined},null).v2?.screening[0].status,'unknown','existing reports keep the historical screening calculation')
+const qcExperienceTarget: JobTargetProfile = {...screeningTarget, screening_requirements:[
+  {term:'experience with piping fabrication inspections',kind:'experience_years',importance:'must',status:'unknown'},
+]}
+const qcResume = structuredClone(rendered)
+qcResume.summary = 'Mechanical QC inspector in piping fabrication and brownfield shutdown work.'
+qcResume.experience[0].entry.role = 'Mechanical QC Inspector'
+qcResume.experience[0].entry.description = 'Inspected fabricated piping and logged fit-up deviations.'
+qcResume.experience[0].bullets = ['Reviewed WPS and PQR packs against ASME Section IX.']
+assert.equal(scoreResume(scoreDocumentFromResume(qcResume),qcExperienceTarget,null).v2?.screening[0].status,'met','recorded descriptions can prove the same fabrication inspection in different words')
+qcResume.experience[0].entry.description = 'Observed inspectors checking fabricated piping.'
+assert.equal(scoreResume(scoreDocumentFromResume(qcResume),qcExperienceTarget,null).v2?.screening[0].status,'unmet','observer-only exposure plus a promising summary is not performed inspection experience')
 const legacy={...target,scoring_version:undefined}
 const legacyResult=scoreResume(doc,legacy,100)
 assert.equal(legacyResult.scoring_version,'match-v1')

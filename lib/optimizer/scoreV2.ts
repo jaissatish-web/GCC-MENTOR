@@ -1,4 +1,4 @@
-import { recordedFacet } from './v3/requirementFacets'
+import { controlledRequirementEvidence, directRequirementEvidence, recordedFacet } from './v3/requirementFacets'
 import { dateBounds } from '@/lib/profileDatePrecision'
 /** Job-specific application score. Pure, client/server identical; historical targets retain match-v1. */
 import type { ScoreDocument } from './score'
@@ -54,8 +54,14 @@ export function uniqueScoredRequirements(keywords: readonly TargetKeyword[]): Ta
   return rows
 }
 
-function creditFor(doc: ScoreDocument, k: TargetKeyword, verifiedActionForms: boolean): KeywordCredit {
+function creditFor(doc: ScoreDocument, k: TargetKeyword, verifiedActionForms: boolean, evidenceVersion?: 1): KeywordCredit {
   const where: string[] = []
+  if (evidenceVersion === 1 && controlledRequirementEvidence(k.term)) {
+    const duty = k.kind === 'responsibility'
+    for (const role of doc.experience) if ([role.source?.description ?? '', ...role.bullets].some(text => directRequirementEvidence(text, k.term, duty))) where.push(role.entryId)
+    if (!duty && doc.skills.some(text => directRequirementEvidence(text, k.term, false))) where.push('skills')
+    return { term:k.term, importance:k.importance, kind:k.kind, credit:where.length ? 1 : 0, where }
+  }
   if (k.coverage_facet) {
     const duty = k.kind === 'responsibility'
     for (const role of doc.experience) if (role.bullets.some(text=>recordedFacet(text,k.term,duty))) where.push(role.entryId)
@@ -79,6 +85,27 @@ function creditFor(doc: ScoreDocument, k: TargetKeyword, verifiedActionForms: bo
     ? Math.max(roleCredit, summaryCredit ? 0.5 : 0, listed ? 0.25 : 0)
     : Math.max(roleCredit, summaryCredit, listed ? 1 : 0)
   return { term: k.term, importance: k.importance, kind: k.kind, credit, where }
+}
+
+/** Read a named credential only from a rendered credential row. Applicant
+ * wording can prove the recorded name, not present regulatory validity. */
+export function assessScreeningCredential(
+  lines: readonly string[],
+  term: string,
+  aliases: string[] = [],
+): { status: 'met' | 'unknown'; reason: string } {
+  const requiresValidity = /\b(?:valid|current|active|unexpired|in[ -]date)\b/i.test(term)
+  const certificateTerm = (value: string) => value.replace(/^(?:must (?:hold|have|possess)|holding|hold)\s+/i, '')
+    .replace(/\b(?:required|mandatory|preferred|valid|current|active|unexpired|in[ -]date|certifications?|certificates?|certified|credentials?|licen[cs]es?)\b/gi, ' ')
+    .replace(/\s+/g, ' ').trim()
+  const alternatives = term.replace(/^\s*either\s+/i, '').split(/\s+or\s+/i).map(certificateTerm)
+    .filter(value => value.length >= 2 && !/^(?:any equivalent|equivalent|its equivalent|an equivalent)$/i.test(value))
+  const positiveRows = lines.map(positiveStatements)
+    .filter(line => line && !/\b(?:no|not|never|without|expired|revoked|suspended|lapsed|unconfirmed|pending|pursuing|studying|training|awaiting)\b/i.test(line))
+  const shown = alternatives.some(value => positiveRows.some(line => containsTerm(prepare(line), value, alternatives.length === 1 ? aliases.map(certificateTerm).filter(alias => alias.length >= 2) : [])))
+  return shown
+    ? requiresValidity ? { status: 'unknown', reason: 'credential_validity_unconfirmed' } : { status: 'met', reason: 'recorded_credential' }
+    : { status: 'unknown', reason: 'credential_not_shown' }
 }
 
 function part(max: number, score: number, applicable = true): ScoreV2Part {
@@ -147,7 +174,7 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
       else if (target.screening_as_of && Number.isFinite(new Date(target.screening_as_of).getTime()) && doc.experience.some(e => e.source)) {
         // Rendered entries, never the unchanged master-profile history. Bare
         // ScoreDocument fixtures with no metadata retain their assessed status.
-        const sourced = doc.experience.filter(e => e.source).map(e => ({ ...e.source!, role: positiveStatements(e.role), description: '', highlights: e.bullets.map(positiveStatements).filter(Boolean) }))
+        const sourced = doc.experience.filter(e => e.source).map(e => ({ ...e.source!, role: positiveStatements(e.role), description: target.screening_evidence_version === 1 ? positiveStatements(e.source!.description ?? '') : '', highlights: e.bullets.map(positiveStatements).filter(Boolean) }))
         const asOf = new Date(target.screening_as_of)
         const dateValue = (value: string | null | undefined): number | null => {
           const match = value && /^(\d{4})(?:-(0[1-9]|1[0-2]))?(?:-(0[1-9]|[12]\d|3[01]))?$/.exec(value)
@@ -165,15 +192,20 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
         // from the frozen UTC date so month boundaries agree in every timezone.
         const arithmeticDate = new Date(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate(), 12)
         const eligible = sourced.filter(role => { const start = dateBounds(role.start_date, role.start_date_precision); return !start || Date.parse(start.min) <= asOf.getTime() })
-        const assessed = experienceRequirementMet({ work_experience: eligible }, r.term, arithmeticDate)
+        const assessed = experienceRequirementMet({ work_experience: eligible }, r.term, arithmeticDate, target.screening_evidence_version)
         status = assessed.status === 'unknown' ? 'unknown' : assessed.ok ? 'met' : incomplete ? 'unknown' : 'unmet'
-        r = { ...r, uncertainty_reason: assessed.status === 'unknown' ? 'insufficient_date_precision' : undefined }
+        r = { ...r, uncertainty_reason: assessed.status === 'unknown' && !assessed.scopeUnconfirmed ? 'insufficient_date_precision' : undefined, ...(assessed.scopeUnconfirmed ? { evidence_reason: 'experience_scope_unconfirmed' } : {}) }
       }
     }
     if (r.kind === 'education' && target.education_evidence_version) {
       const assessed = assessEducationLines(doc.education, r.term, target.education_evidence_version === 2)
       status = assessed.status
       r = { ...r, evidence_reason: assessed.reason, profile_evidence: assessed.evidence ?? undefined }
+    } else if (target.screening_evidence_version === 1 && (r.kind === 'certification' || r.kind === 'licence')) {
+      const k = keywords.find(k => identity(k.term) === key)
+      const assessed = assessScreeningCredential(doc.certifications, r.term, k?.aliases ?? [])
+      status = assessed.status === 'unknown' && assessed.reason === 'credential_not_shown' && status === 'unmet' ? 'unmet' : assessed.status
+      r = { ...r, evidence_reason: assessed.reason }
     } else if (r.kind === 'education' || r.kind === 'certification' || r.kind === 'licence') {
       const lines = r.kind === 'education' ? doc.education : doc.certifications
       const k = keywords.find(k => identity(k.term) === key)
@@ -190,7 +222,7 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
 export function scoreResumeV2(doc: ScoreDocument, target: JobTargetProfile): MatchScore {
   const unique = uniqueScoredRequirements(target.keywords)
   const requirements = unique.filter(k => !fixed(k))
-  const credits = requirements.map(k => creditFor(doc, k, target.duty_evidence_version === 1))
+  const credits = requirements.map(k => creditFor(doc, k, target.duty_evidence_version === 1, target.screening_evidence_version))
   const q = quality(doc, target)
   const screen = screening(doc, target, unique)
   const durationPending = screen.some(r => r.uncertainty_reason === 'insufficient_date_precision')
