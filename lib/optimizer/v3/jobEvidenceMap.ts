@@ -1,0 +1,90 @@
+import type { CareerProfileFull } from '@/types/careerProfile'
+import { containsTermRaw } from '../text'
+import { positiveStatements } from './claimChecks'
+import type { Requirement } from './engine'
+
+export type EvidenceStatus = 'supported' | 'related' | 'ask' | 'gap' | 'unknown'
+export interface JobEvidenceRow {
+  term: string
+  importance: Requirement['importance']
+  status: EvidenceStatus
+  advert: string
+  source: { label: string; quote: string } | null
+  question: boolean
+}
+
+// Copy only an actual passage, never the model's reconstruction or an arbitrary
+// "match". Accept whitespace normalization but preserve the advert's wording.
+export function exactExcerpt(text: string | null, value: unknown): string | null {
+  if (!text || typeof value !== 'string') return null
+  const quote = value.replace(/\s+/g, ' ').trim()
+  const normalized = text.replace(/\s+/g, ' ')
+  if (quote.length < 2 || quote.length > 320) return null
+  const start = normalized.toLowerCase().indexOf(quote.toLowerCase())
+  if (start < 0) return null
+  const end = start + quote.length
+  if ((/\p{L}|\p{N}/u.test(quote[0]) && /\p{L}|\p{N}/u.test(normalized[start - 1] ?? '')) ||
+      (/\p{L}|\p{N}/u.test(quote.at(-1) ?? '') && /\p{L}|\p{N}/u.test(normalized[end] ?? ''))) return null
+  return normalized.slice(start, end)
+}
+
+export function verifiedAdvertExcerpt(jd: string | null, term: string, suggested: unknown): string | null {
+  const passage = exactExcerpt(jd, suggested)
+  // A genuine quote about a different requirement is not supporting evidence.
+  return passage && exactExcerpt(passage, term) ? passage : exactExcerpt(jd, term)
+}
+
+const order = (left: Requirement, right: Requirement) => Number(right.importance === 'must') - Number(left.importance === 'must')
+
+export function jobEvidenceMap(profile: CareerProfileFull, requirements: Requirement[], jd: string | null, eligible: ReadonlySet<string>): JobEvidenceRow[] {
+  const rows: JobEvidenceRow[] = []
+  const highlighted = new Set<string>()
+  for (const r of [...requirements].sort(order)) {
+    const advert = verifiedAdvertExcerpt(jd, r.term, r.advertQuote)
+    if (!advert) continue
+    const role = profile.work_experience.find(e => e.id === r.location)
+    const find = (lines: Array<string | null | undefined>, label: string) => {
+      for (const line of lines) {
+        if (!line) continue
+        for (const text of line.split(/\n/)) {
+          const positive = positiveStatements(text).trim()
+          if (!positive) continue
+          const quote = r.group === 'B' ? exactExcerpt(positive, r.quote) :
+            containsTermRaw(positive, r.term) ? positive.slice(0, 320) : null
+          if (quote) return { label, quote }
+        }
+      }
+      return null
+    }
+    let source: JobEvidenceRow['source'] = null
+    if (r.group === 'A' && r.kind === 'education' && r.educationAssessment?.status === 'met' && r.educationAssessment.evidence) {
+      source = { label: 'Education', quote: r.educationAssessment.evidence }
+    } else if (r.group === 'A' || r.group === 'B') {
+      if (role) source = find([...(r.group === 'A' ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
+      if (!source && r.group === 'A') {
+        if (r.kind === 'certification') {
+          source = find((profile.certifications ?? []).map(c => c.name), 'Certifications')
+        } else if (!['licence', 'experience_years', 'education'].includes(r.kind)) {
+          source = find([profile.professional_summary], 'Career summary') ??
+            find((profile.skills ?? []).map(s => s.name), 'Skills')
+        }
+      }
+    }
+    // Standalone projects are not employer duties. Surface only the person's
+    // responsibility text, not the project's scope, equipment or client names.
+    if (!source && !['education', 'certification', 'licence', 'experience_years'].includes(r.kind) && r.group !== 'B') {
+      for (const p of profile.projects ?? []) {
+        source = find([p.responsibilities, ...(p.achievements ?? [])], 'Project: ' + p.name)
+        if (source) break
+      }
+    }
+    const canAsk = eligible.has(r.term) && r.group !== 'A'
+    const status: EvidenceStatus = r.group === 'A' && (source || r.kind === 'experience_years') ? 'supported' :
+      canAsk ? 'ask' : source ? 'related' : ['A','U'].includes(r.group) ? 'unknown' : 'gap'
+    const key = r.term.toLowerCase()
+    const question = canAsk && highlighted.size < 3 && !highlighted.has(key)
+    if (question) highlighted.add(key)
+    rows.push({ term: r.term, importance: r.importance, status, advert, source, question })
+  }
+  return rows
+}

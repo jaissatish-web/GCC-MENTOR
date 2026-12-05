@@ -375,7 +375,7 @@ function PreviewInner({ packageId }: { packageId: string }) {
                 ) : block && !block.was_optimized ? (
                   <p className="type-helper text-ink-muted">Original wording retained for this company.</p>
                 ) : null}
-                {source.trim() || item.entry.description?.trim() ? <details className="rounded-ctl border border-line bg-canvas p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View original responsibilities</summary><p className="whitespace-pre-wrap type-helper leading-relaxed text-ink-soft">{source.trim() || item.entry.description}</p></details> : null}
+                {source.trim() || item.entry.description?.trim() ? <details className="rounded-ctl border border-line bg-canvas p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View original responsibilities</summary><p className="whitespace-pre-wrap type-helper leading-relaxed text-ink-soft">{source.trim() || item.entry.description}</p>{report?.trim_candidates?.filter(candidate => candidate.block === id).map(candidate => <p key={candidate.text} className="mt-2 type-helper leading-relaxed text-ink-soft"><strong>Optional trim:</strong> “{candidate.text}” did not match a listed requirement in this check. Keep it if it matters for this role. Nothing was removed.</p>)}</details> : null}
                 {editing === id ? (
                   <EditBox
                     value={bullets.join('\n')}

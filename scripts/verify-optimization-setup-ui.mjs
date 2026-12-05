@@ -31,7 +31,7 @@ try {
  const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
  if(p==='/api/packages/preview-fixture'){if(req.method==='PATCH'){let raw='';for await(const c of req)raw+=c;savedPreview=JSON.parse(raw);return send({success:true})}return send({package:pkg})}
  if(p==='/api/profile')return profileFailure?send({error:'Unavailable'},profileFailure):send({id:'profile-1',work_experience:[{id:'role-1',company:'Fictional Energy',role:'Engineer',highlights:['Maintained controls']}]})
- if(p==='/api/optimize/check')return failCheck?send({error:'Failed'},503):send({check:{mode:'job_description',fieldMatch:'same',candidateField:'Instrumentation',jobField:'Instrumentation',before:55,expected:{easy:65,moderate:80,high:90},recommendedLevel:'moderate',askCertifications:[],askSkills:[],resumeSkills:[{id:'skill-1',term:'SAP PM',kind:'tool',importance:'must'},{id:'skill-2',term:'AutoCAD',kind:'tool',importance:'nice'}],dutySuggestions:[{id:'duty-1',term:'handover documentation',block:'role-1',quote:'Maintained controls',importance:'must',levels:['moderate','high']},{id:'duty-2',term:'team coordination',block:'role-1',quote:'Maintained controls',importance:'nice',levels:['high']}]},consented:true})
+ if(p==='/api/optimize/check')return failCheck?send({error:'Failed'},503):send({check:{mode:'job_description',fieldMatch:'same',candidateField:'Instrumentation',jobField:'Instrumentation',before:55,expected:{easy:65,moderate:80,high:90},recommendedLevel:'moderate',askCertifications:[],askSkills:[],jobEvidence:[{term:'handover documentation',importance:'must',status:'ask',advert:'Control maintenance and handover documentation',source:{quote:'Maintained controls',label:'Engineer · Fictional Energy'},question:true}],resumeSkills:[{id:'skill-1',term:'SAP PM',kind:'tool',importance:'must'},{id:'skill-2',term:'AutoCAD',kind:'tool',importance:'nice'}],dutySuggestions:[{id:'duty-1',term:'handover documentation',block:'role-1',quote:'Maintained controls',importance:'must',levels:['moderate','high']},{id:'duty-2',term:'team coordination',block:'role-1',quote:'Maintained controls',importance:'nice',levels:['high']}]},consented:true})
  if(p==='/api/optimize'){let raw='';for await(const c of req)raw+=c;submitted=JSON.parse(raw);return send({success:true,packageId:'fixture-package'})}
  if(p==='/fixture.js'){res.setHeader('Content-Type','text/javascript');return res.end(readFileSync(dir+'/fixture.js'))}
  if(p.startsWith('/_next/')){try{res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'font/woff2');return res.end(readFileSync(root+'/.next/'+p.slice(7)))}catch{res.statusCode=404;return res.end()}}
@@ -86,6 +86,12 @@ try {
    }
  }
  await checkCardContrast()
+ const disclosure = 'Why your profile matches this job'
+ assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Check these first')))
+ await clickText('summary',disclosure)
+ assert.ok(await page.evaluate(()=>['Check these first','Control maintenance and handover documentation','Engineer · Fictional Energy','Confirm only if true'].every(t=>document.body.innerText.includes(t))))
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Evidence map must fit viewport')
+ await clickText('summary',disclosure)
 
  assert.equal(await page.$$eval(choices,es=>es.filter(e=>e.checked).length),0,'Recommendations are not automatically selected')
  const cards=await page.$$eval('label[for^="optimization-level-"]', es=>es.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,height:r.height,text:e.innerText}}))

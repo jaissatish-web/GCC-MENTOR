@@ -1,3 +1,4 @@
+import { jobEvidenceMap, type JobEvidenceRow } from './jobEvidenceMap'
 /**
  * Optimizer v3 — the bridge between the engine (./engine.ts) and the product
  * (2026-10-02, founder-approved, tested in scripts/opt-lab — docs/18).
@@ -22,9 +23,10 @@ import { analysisInputHash, baselineDocument, profileFingerprint, sha256 } from 
 import { getAnalysisByHash, saveAnalysis } from '../analysisStore'
 import { scoreDocumentFromResume, scoreResume, type ScoreDocument } from '../score'
 import { applySuggestionsToDocument, type Suggestion } from '../suggestions'
-import { containsTermRaw } from '../text'
+import { containsTermRaw, containsTermInSentence } from '../text'
+import { maxNewPoints } from './prompts'
 import type { KeywordKind, MatchReport, MatchScore } from '../types'
-import { addableAt, analyzeV3, targetFromAnalysis, writeV3, type AnalysisV3 } from './engine'
+import { addableAt, analyzeV3, confirmedDutyText, regroupEducationRequirement, targetFromAnalysis, writeV3, type AnalysisV3 } from './engine'
 import { assessedMaximum, assessedGain } from '../scoreAvailability'
 import { experienceRequirementMet } from '../experienceMet'
 import { reviewScoreQuality } from '../qualityReview'
@@ -36,7 +38,7 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v4-date-precision:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v6-job-evidence-map:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
 /** The profile's version without its certificates: a certificate added on the level screen keeps the analysis. */
@@ -73,6 +75,7 @@ export function regroupCertifications(a: AnalysisV3, profile: CareerProfileFull)
         const group = assessed.status === 'unknown' ? ('U' as const) : assessed.ok ? ('A' as const) : ('C' as const)
         return group === r.group ? r : { ...r, group, location: 'summary' }
       }
+      if (r.kind === 'education') return regroupEducationRequirement(r, profile)
       return r.group === 'C' && ((ASKABLE.has(r.kind) && profileHolds(profile, r.term)) || (ASK_SKILL.has(r.kind) && profileListsSkill(profile, r.term)))
         ? { ...r, group: 'A' as const, location: null, regrouped: HELD }
         : r
@@ -164,6 +167,7 @@ function ceilingAt(base: ScoreDocument, a: AnalysisV3, level: OptimizationLevel,
 }
 
 export interface CheckReport {
+  jobEvidence: JobEvidenceRow[]
   recommendedLevel: OptimizationLevel | null
   resumeSkills: ResumeSkillSuggestion[]
   beforeScore: MatchScore
@@ -225,7 +229,8 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   // licences/certificates remain screening gaps, never assumed to close.
   const all = promote(skillQs)
   const highIfConfirmed = assessedMaximum(expected.high, ceilingAt(base, all, 'high', target, qualificationsOf(all), [], skillQs.map((q) => q.term)))
-  return { beforeScore, resumeSkills: resumeSkillSuggestions(analysis), mode: modeOf(jd), fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: dutySuggestions(a, profile.work_experience.map(e => e.id)) }
+  const eligible = new Set([...offered, ...resumeSkillSuggestions(analysis)].map(s => s.term))
+  return { jobEvidence: jobEvidenceMap(profile, analysis.requirements, jd, eligible), beforeScore, resumeSkills: resumeSkillSuggestions(analysis), mode: modeOf(jd), fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: dutySuggestions(a, profile.work_experience.map(e => e.id)) }
 }
 
 export type BuildV3Result =
@@ -238,6 +243,19 @@ export type BuildV3Result =
       stats: { ms: number; caught: number; keptOriginal: number; newPoints: number; autoApplied: boolean }
     }
   | { ok: false; status: number; error: string }
+
+/** An editorial suggestion only. Never remove a job or saved fact automatically. */
+export function trimCandidates(profile: CareerProfileFull, analysis: AnalysisV3, selectedRoleIds: readonly string[]): NonNullable<MatchReport['trim_candidates']> {
+  const terms = analysis.requirements.filter(r => r.group === 'A' && !FIXED.has(r.kind)).map(r => r.term)
+  if (!terms.length) return []
+  const supported = (text: string) => terms.some(term => containsTermInSentence(text, term, []))
+  return profile.work_experience.flatMap(role => {
+    const bullets = role.highlights ?? []
+    if (!selectedRoleIds.includes(role.id) || bullets.length < 3 || !bullets.some(supported)) return []
+    const text = [...bullets].reverse().find(b => b.length >= 20 && !/\d|\b(certified|licen[cs]e|safety|incident)\b/i.test(b) && !supported(b))
+    return text ? [{ block: role.id, text }] : []
+  }).slice(0, 4)
+}
 
 export async function buildV3(opts: {
   profile: CareerProfileFull
@@ -289,14 +307,14 @@ export async function buildV3(opts: {
       blocks.push({ profile_experience_id: e.id, was_optimized: false, generated_bullets: null, source_bullets: source, claims: [] })
       continue
     }
-    const newPts = job.bullets.filter((b) => {
-      if (!b.isNew) return false
-      if (!preselected) return true
-      // A confirmed duty belongs to the company the user confirmed, even if
-      // the writer placed it elsewhere or mixed two companies' requirements.
-      const matched = addable.filter(r => containsTermRaw(b.text, r.term))
-      return matched.length > 0 && matched.every(r => r.location === e.id)
-    })
+    const newPts = preselected
+      ? addable.filter(r => r.location === e.id && job.bullets.some(b => b.isNew && containsTermRaw(b.text, r.term)))
+        .filter(r => !source.some(b => containsTermRaw(b, r.term)))
+        .map(r => confirmedDutyText(r.term))
+        .filter((text): text is string => text !== null)
+        .slice(0, level === 'easy' ? 0 : maxNewPoints(level))
+        .map(text => ({ text, isNew: true }))
+      : job.bullets.filter(b => b.isNew)
     newPts.forEach((b, i) => {
       suggestions.push({
         id: `${e.id}:v3:${i}`,
@@ -366,6 +384,7 @@ export async function buildV3(opts: {
       ...(after.v2?.screening ?? []).filter(q => q.status !== 'met' && q.uncertainty_reason !== 'insufficient_date_precision').map(q => ({term:q.term, importance:q.importance, kind:kindOf(q.kind)})),
     ].map(q => [`${q.kind}:${q.term.toLowerCase()}`, q])).values()],
     kept_original: kept,
+    ...(jd && !opts.typicalAdvert ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds) } : {}),
     generated_at: new Date().toISOString(),
     suggestions,
     resume_only_skills: additions.map(s => ({id: `resume-skill:${sha256(s.id)}`, term:s.term})),

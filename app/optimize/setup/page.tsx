@@ -17,6 +17,8 @@ import {
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
+import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
+import type { JobEvidenceRow } from '@/lib/optimizer/v3/jobEvidenceMap'
 import { PartBars } from '@/components/optimizer/MatchScore'
 import type { OptimizationLevel } from '@/types/package'
 import { Alert } from '@/components/ui/Alert'
@@ -79,6 +81,7 @@ const LEVELS = [
 ] as const
 
 interface JobCheck {
+  jobEvidence?: JobEvidenceRow[]
   beforeScore?: MatchScore
   resumeSkills?: Array<{ id: string; term: string; importance: 'must' | 'nice'; kind: string }>
   recommendedLevel?: OptimizationLevel | null
@@ -620,8 +623,9 @@ function JobCheckCard({ state, check, title, onPasteAdvert }: { state: 'idle' | 
             ? `Your experience (${check.candidateField}) shares part of the work of this ${check.jobField} role. Requirements outside your field stay unmet, so the score has a ceiling.`
             : `This job is ${check.jobField}; your experience is ${check.candidateField}. Even after optimization your resume will score low for it (up to ${check.expected.high}) — jobs in your own field will score much higher. You can still go ahead.`}
       </p>
-      {check.beforeScore?.v2 ? <p className="type-helper text-ink-muted">Initial scores have pending quality checks. The final before/after comparison checks both versions consistently, including grammar and the Word export.</p> : null}
+      {check.beforeScore?.v2 ? <p className="type-helper text-ink-muted">Level estimates show potential based on your recorded experience. The final comparison scores the actual before and after documents. Grammar and Word export checks may still be incomplete.</p> : null}
       {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Initial screening and score breakdown</summary><div className="mt-3 flex flex-col gap-4"><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
+      {!check.typical && check.jobEvidence?.length ? <JobEvidenceMap rows={check.jobEvidence} /> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
           title — shown, so the user sees exactly what the score is based on. */}
       {check.typical ? (
