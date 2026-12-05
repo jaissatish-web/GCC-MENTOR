@@ -2,6 +2,7 @@
 import { PageSkeleton } from '@/components/ui/Skeleton'
 
 import { useRouter } from 'next/navigation'
+import { Layers3, Pencil, Target } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/Button'
 import { ProcessingOrbit, ProcessingSteps } from '@/components/ui/Processing'
@@ -40,60 +41,33 @@ interface ExperienceRow {
   hasDuties: boolean
 }
 
-// Each level states the ATS score band it aims for
-// (lib/optimizer/suggestions.ts LEVEL_TARGET_BAND).
-// `changes` says the same thing as `explain`, as short lines a user can scan
-// (2026-09-23). The behaviour behind each level is unchanged.
-const LEVELS: ReadonlyArray<{
-  value: OptimizationLevel
-  label: string
-  aim: string
-  tag: string
-  changes: readonly string[]
-  explain: string
-}> = [
-  // Optimizer v3: Moderate is recommended; the user chooses a level explicitly;
-  // added points are duties typical of the candidate's OWN field — never
-  // certificates, education, employers, titles, dates or personal details.
+// Presentation only. Keep the API's `high` value for the Hard option.
+const LEVELS = [
   {
     value: 'easy',
     label: 'Easy',
-    aim: 'Aim: about +10 ATS points',
-    tag: 'Polish existing facts',
-    changes: [
-      'Summary and work activities reworded in the job’s keywords',
-      'Uses only what your profile already says',
-      'Adds nothing new',
-    ],
-    explain: 'Rewrites your summary and work activities in the job’s keywords, using only what your profile already says.',
+    description: 'Polish the wording without adding anything new.',
+    icon: Pencil,
+    surface: 'border-teal-200 bg-teal-50 hover:border-teal-600 peer-checked:border-teal-700 peer-checked:ring-teal-700',
+    accent: 'bg-teal-100 text-teal-900',
   },
   {
     value: 'moderate',
     label: 'Moderate',
-    aim: 'Aim: about +25 ATS points',
-    tag: 'Targeted rewrite',
-    changes: [
-      'Everything in Easy, rewritten to lead with what this job needs',
-      'Suggests relevant duties separately for your confirmation',
-      'Never adds certificates, dates, companies or personal details',
-    ],
-    explain:
-      'Everything in Easy, plus separate suggestions for relevant duties. Choose truthful suggestions below before running; only your choices enter the resume. Certificates, education, employers, dates and personal details are never added or changed.',
+    description: 'Lead with relevant experience. Review any suggested duties.',
+    icon: Target,
+    surface: 'border-blue-200 bg-blue-50 hover:border-blue-600 peer-checked:border-blue-700 peer-checked:ring-blue-700',
+    accent: 'bg-blue-100 text-blue-900',
   },
   {
     value: 'high',
     label: 'Hard',
-    aim: 'Aim: 75–95% ATS match',
-    tag: 'Comprehensive tailoring',
-    changes: [
-      'Natural rewriting around this job’s requirements',
-      'Includes only additional duties you confirm before running',
-      'Lets you confirm missing skills for this resume only',
-    ],
-    explain:
-      'Thorough tailoring towards 75–95% match, using your existing facts and only the relevant duties you confirm below. Missing qualifications or unrelated experience can keep the actual match below this goal.',
+    description: 'Tailor more closely. Review any suggested duties and skills.',
+    icon: Layers3,
+    surface: 'border-violet-200 bg-violet-50 hover:border-violet-600 peer-checked:border-violet-700 peer-checked:ring-violet-700',
+    accent: 'bg-violet-100 text-violet-900',
   },
-]
+] as const
 
 interface JobCheck {
   beforeScore?: MatchScore
@@ -342,8 +316,6 @@ function SetupScreen() {
     )
   }
 
-  const levelInfo = LEVELS.find((l) => l.value === level) ?? LEVELS[1]
-
   return (
     <main className="flex min-h-dvh flex-col font-redesign-sans">
       <div className="ui-page ui-page-form page-gutter mx-auto flex w-full flex-1 flex-col pb-10">
@@ -352,7 +324,7 @@ function SetupScreen() {
           onBack={() => router.push('/optimize/target')}
           backLabel="Back to Job Details"
           title={`Choose your ${NAMES.level.toLowerCase()}`}
-          subtitle="Review your job match, choose a level and select what to optimise."
+          subtitle="Pick how closely to tailor your resume to this job."
         />
 
         {loadError ? <Alert variant="danger">{loadError}</Alert> : null}
@@ -411,64 +383,55 @@ function SetupScreen() {
         {/* 2. The level */}
         <Card tone="light" className="p-5">
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
-            <legend className="mb-3 type-caption font-semibold uppercase tracking-[0.12em] text-ink-muted">{NAMES.level}</legend>
-            {/* Full cards, stacked on a phone: three 100px buttons could only say
-                "Easy · Aims for 60–75", and what each level DOES sat in a box
-                below that changed as you tapped. Now every level says what it
-                changes before it is chosen. */}
+            <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
             <div role="radiogroup" aria-label={NAMES.level} className="grid gap-2.5 sm:grid-cols-3">
-              {LEVELS.map((l) => {
-                const selected = levelSelected && level === l.value
+              {LEVELS.map((option) => {
+                const selected = levelSelected && level === option.value
+                const recommended = check?.recommendedLevel === option.value
+                const estimate = check?.expected[option.value]
+                const Icon = option.icon
+                const id = `optimization-level-${option.value}`
                 return (
-                  <button
-                    key={l.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() => { setLevel(l.value); setLevelSelected(true) }}
-                    className={cn(
-                      'flex flex-col gap-2 rounded-card border-2 p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal focus-visible:ring-offset-2',
-                      selected ? 'border-teal bg-teal-soft/60' : 'border-line bg-white hover:border-teal/40',
-                    )}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            'flex size-5 items-center justify-center rounded-full border-2',
-                            selected ? 'border-teal' : 'border-line-strong',
-                          )}
-                        >
-                          {selected ? <span className="size-2.5 rounded-full bg-teal" /> : null}
-                        </span>
-                        <span className="text-[16px] font-semibold text-ink">{l.label}</span>
+                  <div key={option.value} className="relative flex min-w-0">
+                    <input
+                      id={id}
+                      type="radio"
+                      name="optimization-level"
+                      className="peer sr-only"
+                      value={option.value}
+                      aria-labelledby={`${id}-title${recommended ? ` ${id}-recommended` : ''}`}
+                      aria-describedby={`${id}-description ${id}-estimate`}
+                      checked={selected}
+                      onChange={() => { setLevel(option.value); setLevelSelected(true) }}
+                    />
+                    <label
+                      htmlFor={id}
+                      className={cn(
+                        'grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1 rounded-card border p-3 text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none sm:p-4',
+                        option.surface,
+                      )}
+                    >
+                      <span className={cn('flex size-8 items-center justify-center rounded-lg', option.accent)}>
+                        <Icon aria-hidden="true" className="size-4" />
                       </span>
-                      <span className="rounded-full bg-white px-2 py-0.5 type-caption font-semibold text-ink-soft">{check?.recommendedLevel === l.value ? 'Recommended' : l.tag}</span>
-                    </span>
-                    <span className="type-helper font-semibold text-teal">
-                      {check ? check.expected[l.value] === null ? 'Pending clarification · Insufficient date precision' : `Estimated ${check.expected[l.value]}% from supported wording` : checkState === 'loading' ? 'Working out your score…' : l.aim}
-                    </span>
-                    {l.value === 'high' && typeof check?.highIfConfirmed === 'number' && typeof check.expected.high === 'number' && check.highIfConfirmed > check.expected.high ? (
-                      <span className="-mt-1 type-caption font-semibold text-gold-ink">
-                        potential {check.highIfConfirmed}% if you can confirm the listed skills for this resume
+                      <span id={`${id}-title`} className="self-center text-base font-semibold leading-tight text-ink">{option.label}</span>
+                      <span aria-hidden="true" className={cn('flex size-4 items-center justify-center self-center rounded-full border', selected ? 'border-slate-800 bg-slate-800' : 'border-slate-500 bg-white')}>
+                        {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
                       </span>
-                    ) : null}
-                    <p className="type-helper font-semibold text-ink">{check?.expected[l.value] === null ? 'Tailor supported wording while the duration-based score awaits clarification.' : l.aim}</p>
-                    <ul className="flex flex-col gap-1.5">
-                      {l.changes.map((c) => (
-                        <li key={c} className="flex gap-1.5 type-helper leading-snug text-ink-soft">
-                          <span aria-hidden="true" className="mt-[7px] size-1 shrink-0 rounded-full bg-ink-muted" />
-                          {c}
-                        </li>
-                      ))}
-                    </ul>
-                  </button>
+                      {recommended ? <span id={`${id}-recommended`} className={cn('col-span-2 col-start-2 w-fit rounded px-1.5 py-0.5 text-xs font-semibold leading-tight sm:col-span-3 sm:col-start-1', option.accent)}>Recommended</span> : null}
+                      <span id={`${id}-description`} className="col-span-2 col-start-2 text-sm leading-snug text-ink sm:col-span-3 sm:col-start-1">{option.description}</span>
+                      <span id={`${id}-estimate`} className="col-span-2 col-start-2 mt-0.5 text-xs font-medium leading-snug text-slate-700 sm:col-span-3 sm:col-start-1 sm:self-end">
+                        {estimate === null ? 'Estimate pending: confirm dates' : estimate === undefined ? 'Checking job match…' : `Estimated match: ${estimate}%`}
+                      </span>
+                    </label>
+                  </div>
                 )
               })}
             </div>
-            <p className="type-helper leading-relaxed text-ink-soft">These are improvement goals, not guaranteed scores. This is GCC Mentor’s estimate of job alignment; an employer’s ATS can assess your resume differently. Aim for a clear, relevant resume rather than chasing 100%. Estimates assume all eligible changes and are provisional until final quality checks; your selected sections and confirmed duties determine the measured result. Existing strong resumes may have less room to improve.</p>
-            {levelSelected ? <Alert variant={level === 'easy' ? 'info' : 'warning'}>{levelInfo.explain}</Alert> : null}
+            <p className="type-helper leading-snug text-ink-soft">Estimates use your saved experience, not an employer’s ATS. Confirm only duties or skills you actually have.</p>
+            {levelSelected && level === 'high' && typeof check?.highIfConfirmed === 'number' && typeof check.expected.high === 'number' && check.highIfConfirmed > check.expected.high ? (
+              <p className="type-helper leading-snug text-ink-soft">Potential match: {check.highIfConfirmed}% if you confirm the listed skills.</p>
+            ) : null}
 
             {/* Explicit skills are added only to this application resume. */}
             {levelSelected && level !== 'easy' && check?.resumeSkills?.length ? (
