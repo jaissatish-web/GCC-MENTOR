@@ -39,13 +39,12 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v8-job-evidence-map:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v9-requirement-coverage:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
-/** The profile's version without its certificates: a certificate added on the level screen keeps the analysis. */
-// Certificates AND skills are left out: both can be confirmed on the level
-// screen ("Yes, I have it" / High's tick-list), and both are applied in code.
-const workKey = (p: CareerProfileFull) => profileFingerprint({ ...p, certifications: [], skills: [] })
+/** Certificates are rechecked after cache reads. Saved skill changes must
+ * invalidate grouping because they can establish or remove a scored facet. */
+const workKey = (p: CareerProfileFull) => profileFingerprint({ ...p, certifications: [] })
 
 const CERT_WORDS = /\b(certifications?|certificates?|certified|credentials?|licen[cs]es?|card)\b/gi
 
@@ -157,7 +156,7 @@ export function qualificationsOf(a: AnalysisV3): number | null {
 
 /** The best score a level can honestly reach: every allowed keyword placed. */
 function ceilingAt(base: ScoreDocument, a: AnalysisV3, level: OptimizationLevel, target: ReturnType<typeof targetFromAnalysis>, quals: number | null, extraCerts: string[] = [], extraSkills: string[] = []) {
-  const allowed = [...a.requirements.filter((q) => q.group === 'A' && !FIXED.has(q.kind)), ...addableAt(a, level)].map((q) => q.term)
+  const allowed = [...a.requirements.filter((q) => q.group === 'A' && !q.coverageFacet && !q.scopeReview && !FIXED.has(q.kind)), ...addableAt(a, level)].map((q) => q.term)
   const doc: ScoreDocument = {
     ...base,
     experience: [...base.experience, { entryId: 'ceiling', role: '', bullets: allowed }],
@@ -403,7 +402,18 @@ export async function buildV3(opts: {
       ...(after.v2?.screening ?? []).filter(q => q.status !== 'met' && q.uncertainty_reason !== 'insufficient_date_precision').map(q => ({term:q.term, importance:q.importance, kind:kindOf(q.kind)})),
     ].map(q => [`${q.kind}:${q.term.toLowerCase()}`, q])).values()],
     kept_original: kept,
-    ...(plan?.count ? { application_notes_applied: plan.count, application_note_roles: [...new Set([...plan.roles.keys(), ...plan.companies.keys()])], application_note_projects: [...plan.projects.keys()] } : {}),
+    ...(a.requirements.some(row=>row.scopeReview) ? { requirement_scope_review: a.requirements.filter(row=>row.scopeReview).map(row=>row.advertQuote ?? row.term).slice(0,12) } : {}),
+    ...(plan?.count ? {
+      application_notes_applied: plan.count,
+      application_note_roles: [...new Set([...plan.roles.keys(), ...plan.companies.keys()])],
+      application_note_projects: [...plan.projects.keys()],
+      application_note_bullets: documentSnapshot.experience.flatMap(row => {
+        const original = profile.work_experience.find(role=>role.id===row.entry.id)
+        const originalLines = [...(original?.highlights ?? []), ...(original?.description ?? '').split(/\r?\n/)]
+        return (plan.roles.get(row.entry.id) ?? []).filter(edit=>edit.action==='add' && row.bullets.includes(edit.value) && !originalLines.includes(edit.value))
+          .map(edit=>({block:row.entry.id,text:edit.value}))
+      }),
+    } : {}),
     ...(jd && !opts.typicalAdvert ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds.filter(id => !plan?.roles.has(id))) } : {}),
     generated_at: new Date().toISOString(),
     suggestions,

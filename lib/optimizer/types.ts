@@ -25,6 +25,8 @@ export interface TargetKeyword {
   term: string
   /** Other spellings that mean exactly the same thing: acronyms, expansions. Never "related" skills. */
   aliases: string[]
+  /** Recovered advert list component; score from the rendered evidence only. */
+  coverage_facet?: true
   /**
    * Options the advert accepts instead ("Accounting or Finance"). Also present in
    * `aliases` for matching; kept here so re-validation does not drop them.
@@ -66,7 +68,7 @@ export interface JobTargetProfile {
   scoring_version?: 'match-v1' | 'match-v2'
   screening_requirements?: ScreeningRequirement[]
   /** Opt-in for new targets; saved reports retain their original matching rules. */
-  education_evidence_version?: 1
+  education_evidence_version?: 1 | 2
   duty_evidence_version?: 1
   /** Fixed assessment date keeps ongoing employment arithmetic identical across clients and later edits. */
   screening_as_of?: string
@@ -208,12 +210,14 @@ export interface MatchReport {
   why_fits?: Array<{ term: string; where: string[] }>
   gaps?: Array<{ term: string; importance: KeywordImportance; kind: KeywordKind }>
   trim_candidates?: Array<{ block: string; text: string }>
+  requirement_scope_review?: string[]
   kept_original?: Array<{ block: EvidenceLocation; reason: KeptOriginalReason }>
   generated_at?: string
   /** Count of explicitly applied résumé-only instructions at build time. */
   application_notes_applied?: number
   application_note_roles?: string[]
   application_note_projects?: string[]
+  application_note_bullets?: Array<{ block:string; text:string }>
   /** Moderate/High: drafted lines for missing requirements, awaiting the candidate. */
   suggestions?: Array<{ id: string; block: string; requirement: string; text: string; status: 'pending' | 'confirmed' | 'dismissed' }>
   /** Score if every pending suggestion were confirmed. */

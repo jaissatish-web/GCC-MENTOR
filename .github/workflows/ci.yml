@@ -95,6 +95,9 @@ jobs:
       - name: Verify referral and credit wallet in the browser
         run: |
           CHROME_PATH="$(node --input-type=module -e "import puppeteer from 'puppeteer'; console.log(await puppeteer.executablePath())")" node scripts/verify-referral-browser.mjs
+      - name: Verify optimizer evidence, score and résumé review UI
+        run: |
+          CHROME_PATH="$(node --input-type=module -e "import puppeteer from 'puppeteer'; console.log(await puppeteer.executablePath())")" node scripts/verify-optimization-setup-ui.mjs
       - name: Verify shared resume intake with PDF, Word and pasted text
         run: |
           CHROME_PATH="$(node --input-type=module -e "import puppeteer from 'puppeteer'; console.log(await puppeteer.executablePath())")" npm run test:readiness-input

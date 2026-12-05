@@ -1,3 +1,4 @@
+import { isBroadRequirement, recordedFacet, requirementFacets } from './requirementFacets'
 import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './jobEvidenceMap'
 /**
  * Optimizer v3 engine — default production optimizer.
@@ -44,6 +45,8 @@ export interface Requirement {
   /** Why code changed the model's group, if it did. */
   regrouped?: string
   educationAssessment?: EducationAssessment
+  coverageFacet?: boolean
+  scopeReview?: boolean
 }
 
 export interface AnalysisV3 {
@@ -87,7 +90,7 @@ function locationText(p: CareerProfileFull, loc: string | null): string {
 }
 
 export function regroupEducationRequirement(r: Requirement, profile: CareerProfileFull): Requirement {
-  const educationAssessment = assessEducationRequirement(profile.education ?? [], r.term)
+  const educationAssessment = assessEducationRequirement(profile.education ?? [], r.term, true)
   return { ...r,
     group: educationAssessment.status === 'met' ? 'A' : educationAssessment.status === 'unknown' ? 'U' : 'C',
     location: educationAssessment.status === 'met' ? 'summary' : null,
@@ -126,31 +129,69 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
   const seen = new Set<string>()
   const nested = nestedExperienceClauses(jd)
   const listedSkills = new Set((profile.skills ?? []).map(skill => skill.name.trim().toLowerCase()))
-  const parsed = (raw.requirements as Array<Record<string, unknown>>).flatMap(row => {
-    if (row.kind !== 'skill' && row.kind !== 'tool') return [row]
-    const phrase = typeof row.term === 'string' ? row.term : ''
-    const items = phrase.split(/\s+and\s+/i).map(value => value.trim())
-    // Never guess how to break a title, a branded tool, or a compound domain.
-    // Split only when the advert has this list verbatim and each item is already
-    // independently named in the candidate's own Skills list.
-    if (items.length < 2 || items.length > 4 || listedSkills.has(phrase.toLowerCase()) ||
-        !exactExcerpt(jd, phrase) || !items.every(item => listedSkills.has(item.toLowerCase()))) return [row]
-    return items.map(term => ({ ...row, term, advert_quote: phrase }))
+  // These flags are created in application code, never trusted from the model.
+  type AnalysisRow = Record<string, unknown> & { facet?: true; scope?: true }
+  const rows: AnalysisRow[] = (raw.requirements as unknown[]).filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row))).map(row => {
+    const { facet: _facet, scope: _scope, ...fields } = row
+    const term = typeof row.term==='string' ? row.term.trim() : ''
+    const kind = KINDS.has(String(row.kind)) ? String(row.kind) : 'skill'
+    return { ...fields, kind: /^\s*(?:(?:min(?:imum)?|at least)\s+)?\d{1,2}\s*\+?\s*(?:years?|yrs?)\b/i.test(term) ? 'experience_years' : kind }
   })
+  const expanded = rows.map(row => {
+    const term = typeof row.term === 'string' ? row.term.trim() : ''
+    const quote = verifiedAdvertExcerpt(jd, term, row.advert_quote)
+    if (!quote) return { row, facets: [] as AnalysisRow[], scope: null as AnalysisRow | null }
+    // A positive radio decision can never cover a bundled fragment. Where
+    // the structure is clear use coverage facets and keep parent scope visible.
+    const facets: AnalysisRow[] = requirementFacets(term, String(row.kind)).flatMap(atom =>
+      exactExcerpt(quote, atom.term) ? [{ term:atom.term, kind:atom.kind, advert_quote:quote, importance:row.importance, facet:true as const }] : [])
+    if (facets.length >= 2) return { row, facets, scope: {...row, scope:true as const} }
+    if (row.kind === 'skill' || row.kind === 'tool') {
+      const items = term.split(/\s+and\s+/i).map(value => value.trim())
+      if (items.length >= 2 && items.length <= 4 && !listedSkills.has(term.toLowerCase()) && items.every(item => listedSkills.has(item.toLowerCase()))) {
+        return { row, facets:items.map(term => ({ ...row, term, advert_quote:quote })), scope:null }
+      }
+    }
+    return { row, facets:[], scope:isBroadRequirement(term,String(row.kind))?{...row,scope:true as const}:null }
+  })
+  const explicit = new Set(expanded.filter(x=>!x.facets.length && !x.scope).map(x=>String(x.row.term).trim().toLowerCase()))
+  // Fixed screens remain first. Put required coverage ahead of preferred
+  // groups; scope details may not consume slots reserved for the scorer.
+  const parsed: AnalysisRow[] = [
+    ...expanded.filter(x=>FIXED_KINDS.has(String(x.row.kind))).map(x=>x.row),
+    ...(['must','nice'] as const).flatMap(importance => {
+      const subset = expanded.filter(x=>!FIXED_KINDS.has(String(x.row.kind)) && (x.row.importance==='nice'?'nice':'must')===importance)
+      return [...subset.flatMap(x=>x.scope ? [] : x.facets.length ? x.facets : [x.row]),
+        ...subset.flatMap(x=>x.facets.filter(a=>a.facet && !explicit.has(String(a.term).toLowerCase())))]
+    }),
+    ...expanded.flatMap(x=>x.scope?[x.scope]:[]),
+  ]
   const nestedExcerpts = nested.map(r => r.advert_quote)
   const overlapsNested = (r: Record<string, unknown>) =>
     r.kind === 'experience_years' && nestedExcerpts.some(text =>
       exactExcerpt(text, r.term) || exactExcerpt(typeof r.advert_quote === 'string' ? r.advert_quote : null, text))
   for (const r of [...nested.map(row => ({ ...row, kind: 'experience_years' })), ...parsed.filter(r => !overlapsNested(r))] as Array<Record<string, unknown>>) {
     const term = String(r.term ?? '').trim()
-    if (requirements.length >= 30) break
-    if (!term || term.length > 200 || seen.has(term.toLowerCase())) continue
+    if (requirements.length >= 52) break
+    if (r.scope !== true && requirements.filter(x=>!x.scopeReview).length >= 40) continue
+    if (!term || term.length > (r.scope === true ? 320 : 200) || seen.has(term.toLowerCase())) continue
     const parsedKind = KINDS.has(String(r.kind)) ? String(r.kind) : 'skill'
     const kind = parsedKind !== 'education' && assessEducationRequirement([], term).reason === 'no_degree_record' ? 'education' : parsedKind
     const advertQuote = verifiedAdvertExcerpt(jd, term, r.advert_quote)
     if (jd?.trim() && !advertQuote) continue
     seen.add(term.toLowerCase())
     const importance = r.importance === 'nice' ? 'nice' : 'must'
+    if (r.scope === true) {
+      requirements.push({ term, importance, kind, group:'U', location:null, quote:null, advertQuote, scopeReview:true })
+      continue
+    }
+    if (r.facet === true) {
+      const duty = kind === 'responsibility'
+      const role = profile.work_experience.find(role => recordedFacet(entrySourceText(role), term, duty))
+      const skill = !duty && (profile.skills ?? []).some(s => recordedFacet(s.name, term, false))
+      requirements.push({ term, importance, kind, group:role || skill?'A':'C', location:role?.id ?? (skill?'summary':null), quote:null, advertQuote, coverageFacet:true })
+      continue
+    }
     let group: Group = r.group === 'A' || r.group === 'B' ? r.group : 'C'
     let location = toId(r.job)
     const quote = typeof r.quote === 'string' && r.quote.trim() ? r.quote.trim() : null
@@ -220,7 +261,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
 /** Which B requirements a level may add. */
 export function addableAt(a: AnalysisV3, level: OptimizationLevel): Requirement[] {
   if (level === 'easy') return []
-  const b = a.requirements.filter((r) => r.group === 'B')
+  const b = a.requirements.filter((r) => r.group === 'B' && !r.coverageFacet && !r.scopeReview)
   return level === 'moderate' ? b.filter((r) => r.importance === 'must') : b
 }
 
@@ -234,9 +275,9 @@ export function writerLists(profile: CareerProfileFull, a: AnalysisV3, level: Op
     // Years, education, certificates and licences are fixed facts shown elsewhere
     // on the CV — a "must appear exactly" keyword for them could only be met by
     // copying the advert's numbers. They stay off the writer's list.
-    a: a.requirements.filter((r) => r.group === 'A' && !FIXED_KINDS.has(r.kind)).map((r) => ({ term: r.term, where: literalLocations(profile, r.term).map(keyOf).slice(0, 3).concat(literalLocations(profile, r.term).length ? [] : [keyOf(r.location)]) })),
+    a: a.requirements.filter((r) => r.group === 'A' && !r.coverageFacet && !r.scopeReview && !FIXED_KINDS.has(r.kind)).map((r) => ({ term: r.term, where: literalLocations(profile, r.term).map(keyOf).slice(0, 3).concat(literalLocations(profile, r.term).length ? [] : [keyOf(r.location)]) })),
     b: addable.map((r) => ({ term: r.term, job: keyOf(r.location), quote: r.quote ?? '' })),
-    c: a.requirements.filter((r) => r.group === 'C' || (r.group === 'B' && !addSet.has(r))).map((r) => r.term),
+    c: a.requirements.filter((r) => !r.coverageFacet && !r.scopeReview && (r.group === 'C' || (r.group === 'B' && !addSet.has(r)))).map((r) => r.term),
   }
 }
 
@@ -569,14 +610,14 @@ export function targetFromAnalysis(a: AnalysisV3, targetTitle: string, mode: 'jo
     version: 1,
     mode,
     scoring_version: 'match-v2',
-    education_evidence_version: 1,
+    education_evidence_version: 2,
     duty_evidence_version: 1,
     screening_as_of: new Date().toISOString(),
     screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind)).map(r => ({term:r.term, importance:r.importance, kind:r.kind, status:r.educationAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const), ...(r.educationAssessment ? { evidence_reason: r.educationAssessment.reason, profile_evidence: r.educationAssessment.evidence ?? undefined } : {}), ...(r.kind === 'experience_years' && r.group === 'U' ? {uncertainty_reason: 'insufficient_date_precision' as const} : {})})),
     job_title: targetTitle,
     title_variants: [],
     seniority: null,
-    keywords: a.requirements.filter((r) => r.kind !== 'experience_years').map((r) => ({ term: r.term, aliases: [], importance: r.importance, kind: (kindMap[r.kind] ?? r.kind) as KeywordKind })),
+    keywords: a.requirements.filter((r) => r.kind !== 'experience_years' && !r.scopeReview).map((r) => ({ term: r.term, aliases: [], importance: r.importance, kind: (kindMap[r.kind] ?? r.kind) as KeywordKind, ...(r.coverageFacet ? { coverage_facet:true as const } : {}) })),
     structured: null,
   }
 }

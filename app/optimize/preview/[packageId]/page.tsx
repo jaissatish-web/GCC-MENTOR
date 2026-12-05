@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/Alert'
 import { readMatchReport } from '@/components/optimizer/MatchResult'
 import { applySuggestionsToDocument, type Suggestion } from '@/lib/optimizer/suggestions'
 import { scoreDocumentFromResume, scoreResume } from '@/lib/optimizer/score'
+import { ResumeFitSummary } from '@/components/optimizer/JobFitSummary'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { PartBars } from '@/components/optimizer/MatchScore'
 import { NAMES } from '@/lib/serviceLabels'
@@ -286,9 +287,17 @@ function PreviewInner({ packageId }: { packageId: string }) {
           </span>
         </div>
 
-        <p className="type-helper leading-relaxed text-ink-soft">Review each change against your original experience. Labels distinguish rewritten wording, duties you confirmed and any suggestions still awaiting your choice. The match score is GCC Mentor’s estimate, not a guarantee of an employer’s ATS result.</p>
+        <p className="type-helper text-ink-soft">Review the résumé before saving. Unconfirmed suggestions stay out.</p>
 
-        {liveMatchScore?.v2 ? <Section title="Readiness for this job" tone="border-line" accent="text-teal" icon={FileText}><PartBars score={liveMatchScore} compare={report?.before} /><JobScoreDetails score={liveMatchScore} before={report?.before} /></Section> : null}
+        {liveMatchScore?.v2 ? <Section title="Readiness for this job" tone="border-line" accent="text-teal" icon={FileText}><ResumeFitSummary score={liveMatchScore} /><details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score breakdown</summary><div className="mt-2 grid gap-3"><PartBars score={liveMatchScore} compare={report?.before} /><JobScoreDetails score={liveMatchScore} before={report?.before} /></div></details></Section> : null}
+
+        {report?.requirement_scope_review?.length ? (
+          <details className="rounded-ctl border border-line bg-white p-3">
+            <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Check the full scope of combined requirements</summary>
+            <p className="type-helper text-ink-soft">A documented component does not prove the full duty or level of responsibility.</p>
+            <ul className="mt-2 list-disc space-y-1 pl-4 type-helper text-ink-soft">{report.requirement_scope_review.map((quote,i)=><li key={i} className="break-words">{quote}</li>)}</ul>
+          </details>
+        ) : null}
 
         {/* SUMMARY */}
         <Section title="Professional summary" tone="border-sec-summary/40" accent="text-sec-summary" icon={FileText}>
@@ -408,6 +417,7 @@ function PreviewInner({ packageId }: { packageId: string }) {
                     <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[14px] leading-relaxed text-ink">
                       {bullets.filter((b) => b.trim()).map((b, i) => {
                         const autoId = autoAdded.get(b.trim())
+                        const fromNote = report?.application_note_bullets?.some(row=>row.block===id && row.text===b)
                         return autoId ? (
                           <li key={i} className="rounded-ctl bg-gold-soft px-2 py-1.5 marker:text-gold-ink">
                             <span className="text-ink">{b}</span>
@@ -428,7 +438,7 @@ function PreviewInner({ packageId }: { packageId: string }) {
                           </li>
                         ) : (
                           <li key={i}>
-                            <span className="mb-0.5 block type-caption font-semibold text-ink-soft">{!item.bullets.includes(b) ? 'Edited by you' : block?.was_optimized && !(block.source_bullets ?? []).includes(b) ? 'Rewritten from your profile' : 'Original wording'}</span>
+                            <span className="mb-0.5 block type-caption font-semibold text-ink-soft">{!item.bullets.includes(b) ? 'Edited by you' : fromNote ? 'Added from your instruction' : block?.was_optimized && !(block.source_bullets ?? []).includes(b) ? 'Rewritten from your profile' : 'Original wording'}</span>
                             <Colored text={b} source={block?.was_optimized ? source : null} re={keywordRe} added={addedTerms} />
                           </li>
                         )
