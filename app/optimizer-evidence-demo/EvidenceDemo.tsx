@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
 import { jobEvidenceMap } from '@/lib/optimizer/v3/jobEvidenceMap'
 import type { Requirement } from '@/lib/optimizer/v3/engine'
@@ -14,14 +15,15 @@ const samples = [
     label: 'Technician → Maintenance',
     description: 'An instrument technician is applying for an instrument maintenance role.',
     title: 'Instrument Maintenance Technician',
-    advert: 'Experience with loop checks and transmitter calibration. Electrical isolation permit required.',
-    role: { id: 'role', role: 'Instrument Technician', company: 'Example Controls', highlights: ['Performed loop checks and documented equipment readings.'] },
+    advert: 'Experience with loop checks and transmitter calibration. Handover documentation preferred. Electrical isolation permit required.',
+    role: { id: 'role', role: 'Instrument Technician', company: 'Example Controls', highlights: ['Performed loop checks and documented equipment readings.', 'Prepared equipment test records.'] },
     requirements: [
       req('loop checks', { group: 'A', location: 'role' }),
       req('transmitter calibration', { group: 'B', location: 'role', quote: 'Performed loop checks' }),
+      req('Handover documentation', { group: 'B', location: 'role', quote: 'Prepared equipment test records', importance: 'nice' }),
       req('Electrical isolation permit', { kind: 'licence' }),
     ],
-    ask: ['transmitter calibration'],
+    ask: ['transmitter calibration', 'Handover documentation'],
   },
   {
     label: 'Supervisor → Manager',
@@ -53,6 +55,7 @@ const samples = [
 
 export function EvidenceDemo() {
   const [selected, setSelected] = useState(0)
+  const [checkedTerms, setCheckedTerms] = useState<string[]>([])
   const sample = samples[selected]
   const profile = { work_experience: [sample.role] } as unknown as CareerProfileFull
   const rows = jobEvidenceMap(profile, sample.requirements, sample.advert, new Set(sample.ask))
@@ -63,14 +66,22 @@ export function EvidenceDemo() {
       <p className="type-helper text-ink-soft">These are fictional profiles and job adverts with preset analysis results. The same evidence checks and display run here; no AI, credits or saved data are used.</p>
     </header>
     <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a sample career">
-      {samples.map((item, idx) => <button key={item.label} type="button" aria-pressed={idx === selected} onClick={() => setSelected(idx)}
+      {samples.map((item, idx) => <button key={item.label} type="button" aria-pressed={idx === selected} onClick={() => { setSelected(idx); setCheckedTerms([]) }}
         className={`min-h-11 rounded-ctl border px-3 type-helper font-semibold ${idx === selected ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-white text-ink'}`}>{item.label}</button>)}
     </div>
     <section className="space-y-3 rounded-card border border-line bg-white p-4" aria-label="Selected fictional job">
       <h2 className="type-label font-semibold">{sample.title}</h2>
       <p className="type-helper text-ink-soft">{sample.description}</p>
       <p className="type-helper text-ink-soft"><strong className="text-ink">Sample advert:</strong> {sample.advert}</p>
-      <JobEvidenceMap key={selected} rows={rows} />
+      <div className="space-y-2 rounded-ctl border border-line bg-canvas p-3">
+        <h3 className="type-label font-semibold">{selected === 2 ? 'Choose skills for this resume only' : 'Choose additional duties you have actually performed'}</h3>
+        <p className="type-helper text-ink-soft">Tick only what is true. This sample does not save anything.</p>
+        {rows.filter(row => row.status === 'ask').map(row => <EvidenceSuggestion key={row.term} term={row.term} importance={row.importance}
+          kind={selected === 2 ? 'skill' : 'duty'} evidence={row} roleLabel={`${sample.role.role} · ${sample.role.company}`} sourceQuote={row.source?.quote}
+          checked={checkedTerms.includes(row.term)} onChange={checked => setCheckedTerms(prev => checked ? [...prev, row.term] : prev.filter(term => term !== row.term))} />)}
+        <p role="status" className="type-helper font-semibold text-teal">{checkedTerms.length} selected for this sample resume</p>
+      </div>
+      <JobEvidenceMap key={selected} rows={rows.filter(row => row.status !== 'ask')} />
     </section>
   </main>
 }
