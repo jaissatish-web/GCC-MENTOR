@@ -2,7 +2,7 @@ import './resolve-paths'
 import assert from 'node:assert/strict'
 import { makeTemplateFixture } from './fixtures/templateFixture'
 import { analyzeV3, writeV3, type AnalysisV3, type Requirement } from '../lib/optimizer/v3/engine'
-import { trimCandidates } from '../lib/optimizer/v3/service'
+import { checkReport, trimCandidates } from '../lib/optimizer/v3/service'
 import { jobKeys } from '../lib/optimizer/v3/prompts'
 
 const provider = require('../lib/ai/provider') as typeof import('../lib/ai/provider')
@@ -63,6 +63,23 @@ async function verify() {
     assert.ok(trim.length<=1 && trim.every(t=>t.block===first.id && t.text!==c.source))
     assert.equal(profile.work_experience[0].highlights?.length,3,'trim candidates never alter the master bullets')
   }
+  const { profile } = makeTemplateFixture()
+  const [role, assignment] = profile.work_experience
+  profile.work_experience = [
+    { ...role, company: 'Fictional Oil and Gas Company', role:'Controls Engineer', start_date:'2016-01-01', end_date:'2021-01-01', is_current:false },
+    { ...assignment, company: 'Fictional Oil and Gas Company', role:'Project Management Team Engineer', start_date:'2021-01-01', end_date:'2023-01-01', is_current:false },
+  ]
+  const advert = '6 years in oil and gas, of which 4 years are in project management team role.'
+  provider.generate = (async () => ({
+    text: JSON.stringify({job_field:'Controls',candidate_field:'Controls',field_match:'same',requirements:[
+      { term:advert, kind:'experience_years', importance:'must', group:'A', advert_quote:advert }
+    ]}), inputTokens:1, outputTokens:1, truncated:false,
+  })) as typeof originalGenerate
+  const compound = await analyzeV3(profile, 'Controls Engineer', advert, 'optimizer-fixture')
+  assert.deepEqual(compound.requirements.map(x=>x.group), ['A','C'], 'The real analyzer must assess the two thresholds even if the model combines them')
+  const report = checkReport(profile, compound, 'Controls Engineer', advert)
+  assert.deepEqual(report.jobEvidence.map(x=>x.status), ['supported','gap'])
+  assert.equal(report.jobEvidence[1].advert, '4 years are in project management team role')
   console.log('PASS: eight distinct engineering and non-engineering profiles × three levels: role evidence, fallback, no embellished suggestions and non-destructive trimming')
 }
 verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{provider.generate=originalGenerate})
