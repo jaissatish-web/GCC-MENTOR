@@ -1,6 +1,6 @@
 import type { CareerProfileFull } from '@/types/careerProfile'
 import { containsTermRaw } from '../text'
-import { positiveStatements } from './claimChecks'
+import { inflectedDutyEvidence, positiveStatements } from './claimChecks'
 import type { Requirement } from './engine'
 
 export type EvidenceStatus = 'supported' | 'related' | 'ask' | 'gap' | 'unknown'
@@ -69,7 +69,7 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
           const positive = positiveStatements(text).trim()
           if (!positive) continue
           const quote = r.group === 'B' ? exactExcerpt(positive, r.quote) :
-            containsTermRaw(positive, r.term) ? positive.slice(0, 320) : null
+            (containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
           if (quote) return { label, quote }
         }
       }

@@ -3,7 +3,7 @@ import { dateBounds } from '@/lib/profileDatePrecision'
 import type { ScoreDocument } from './score'
 import type { JobTargetProfile, KeywordCredit, MatchScore, QualityCheck, ScoreV2Bucket, ScoreV2Part, ScreeningRequirement, TargetKeyword } from './types'
 import { containsTerm, containsTermInSentence, prepare, wordCount } from './text'
-import { positiveStatements } from './v3/claimChecks'
+import { inflectedDutyEvidence, positiveStatements } from './v3/claimChecks'
 import { experienceRequirementMet } from './experienceMet'
 import { assessEducationLines } from './v3/educationEvidence'
 
@@ -53,9 +53,9 @@ export function uniqueScoredRequirements(keywords: readonly TargetKeyword[]): Ta
   return rows
 }
 
-function creditFor(doc: ScoreDocument, k: TargetKeyword): KeywordCredit {
+function creditFor(doc: ScoreDocument, k: TargetKeyword, verifiedActionForms: boolean): KeywordCredit {
   const where: string[] = []
-  const exact = (text: string) => containsTerm(prepare(positiveStatements(text)), k.term, k.aliases)
+  const exact = (text: string) => containsTerm(prepare(positiveStatements(text)), k.term, k.aliases) || (verifiedActionForms && k.kind === 'responsibility' && inflectedDutyEvidence(text, k.term))
   const loose = (text: string) => containsTermInSentence(positiveStatements(text), k.term, k.aliases)
   let roleCredit = 0
   for (const role of doc.experience) {
@@ -183,7 +183,7 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
 export function scoreResumeV2(doc: ScoreDocument, target: JobTargetProfile): MatchScore {
   const unique = uniqueScoredRequirements(target.keywords)
   const requirements = unique.filter(k => !fixed(k))
-  const credits = requirements.map(k => creditFor(doc, k))
+  const credits = requirements.map(k => creditFor(doc, k, target.duty_evidence_version === 1))
   const q = quality(doc, target)
   const screen = screening(doc, target, unique)
   const durationPending = screen.some(r => r.uncertainty_reason === 'insufficient_date_precision')

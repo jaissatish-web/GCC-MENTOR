@@ -4,6 +4,7 @@ import { makeTemplateFixture } from './fixtures/templateFixture'
 import { analyzeV3, writeV3, type AnalysisV3, type Requirement } from '../lib/optimizer/v3/engine'
 import { checkReport, trimCandidates } from '../lib/optimizer/v3/service'
 import { jobKeys } from '../lib/optimizer/v3/prompts'
+import { inflectedDutyEvidence } from '../lib/optimizer/v3/claimChecks'
 
 const provider = require('../lib/ai/provider') as typeof import('../lib/ai/provider')
 const originalGenerate = provider.generate
@@ -80,6 +81,37 @@ async function verify() {
   const report = checkReport(profile, compound, 'Controls Engineer', advert)
   assert.deepEqual(report.jobEvidence.map(x=>x.status), ['supported','gap'])
   assert.equal(report.jobEvidence[1].advert, '4 years are in project management team role')
+  const calibration = 'verify instrument calibration records'
+  const records = 'Commissioned control loops and verified instrument calibration records.'
+  assert.ok(inflectedDutyEvidence(records, calibration))
+  assert.ok(!inflectedDutyEvidence('Observed the team as they verified instrument calibration records.', calibration))
+  assert.ok(!inflectedDutyEvidence('Maintained equipment and never verified instrument calibration records.', calibration))
+  assert.ok(!inflectedDutyEvidence('Verified instrument calibration procedures.', calibration))
+  assert.ok(!inflectedDutyEvidence(records, 'verify field transmitter calibration records'))
+  assert.ok(!inflectedDutyEvidence('Verified instrument calibration records.', 'calibrate field transmitters'))
+  profile.work_experience[0].highlights = [records]
+  profile.skills = ['DCS','commissioning documentation','Oil and Gas'].map((name,i)=>({...profile.skills[0],name,id:'qa-skill-'+i}))
+  const jd = 'Required: verify instrument calibration records. DCS and commissioning documentation. Oil and Gas experience. SAP PM preferred.'
+  provider.generate = (async () => ({
+    text: JSON.stringify({job_field:'Controls',candidate_field:'Controls',field_match:'same',requirements:[
+      {term:calibration,kind:'responsibility',importance:'must',group:'B',job:jobKeys(profile).find(x=>x.id===role.id)?.key,quote:'verified instrument calibration records'},
+      {term:'DCS and commissioning documentation',kind:'skill',importance:'must',group:'C'},
+      {term:'Oil and Gas',kind:'skill',importance:'must',group:'C'},
+      {term:'SAP PM',kind:'tool',importance:'nice',group:'C'},
+    ]}),inputTokens:1,outputTokens:1,truncated:false,
+  })) as typeof originalGenerate
+  const corrected = await analyzeV3(profile, 'Controls Engineer', jd, 'optimizer-fixture')
+  assert.deepEqual(corrected.requirements.map(r=>[r.term,r.group]), [
+    [calibration,'A'], ['DCS','A'], ['commissioning documentation','A'], ['Oil and Gas','A'], ['SAP PM','C'],
+  ])
+  const checked = checkReport(profile, corrected, 'Controls Engineer', jd)
+  assert.deepEqual(checked.resumeSkills.map(x=>x.term), ['SAP PM'])
+  assert.equal(checked.dutySuggestions.length,0)
+  assert.equal(checked.beforeScore.keywords.find(x=>x.term===calibration)?.credit, 1)
+  assert.equal(checked.beforeScore.keywords.find(x=>x.term==='DCS')?.credit, 1)
+  assert.equal(checked.jobEvidence.find(x=>x.term===calibration)?.source?.quote, records)
+  assert.equal(checked.jobEvidence.find(x=>x.term==='DCS')?.advert, 'DCS and commissioning documentation')
+  console.log('PASS: live-QA regression: already recorded duty and skills are kept out of confirmations without broadening evidence')
   console.log('PASS: eight distinct engineering and non-engineering profiles × three levels: role evidence, fallback, no embellished suggestions and non-destructive trimming')
 }
 verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{provider.generate=originalGenerate})
