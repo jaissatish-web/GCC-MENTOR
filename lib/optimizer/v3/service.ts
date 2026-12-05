@@ -40,7 +40,7 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v10-grounded-review:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v11-gap-decisions:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
 /** Certificates are rechecked after cache reads. Saved skill changes must
@@ -188,14 +188,20 @@ export interface CheckReport {
   highIfConfirmed: number | null
 }
 
-export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, title: string, jd: string | null, fv?: Partial<FieldVisibility> | null): CheckReport {
+/** A generated typical advert is role context, not an employer's requirements. */
+function decisionTarget(a: AnalysisV3, title: string, jd: string | null, typical: boolean) {
+  const t = targetFromAnalysis(a, title, modeOf(typical ? null : jd))
+  return typical ? { ...t, screening_requirements: [] } : t
+}
+
+export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, title: string, jd: string | null, fv?: Partial<FieldVisibility> | null, typical = false): CheckReport {
   // Only duties the setup can actually offer count toward its honest ceiling.
   // Inferred summary-only soft skills and invalid owner/kind rows remain gaps.
   const roleIds = profile.work_experience.map(e => e.id)
-  const offered = dutySuggestions(analysis, roleIds)
+  const offered = typical ? [] : dutySuggestions(analysis, roleIds)
   const a = selectedAnalysis(analysis, { summary: true, experienceIds: roleIds, confirmedRequirements: offered.map(s => s.id) }, 'high')
-  const target = targetFromAnalysis(a, title, modeOf(jd))
-  const quals = qualificationsOf(a)
+  const target = decisionTarget(a, title, jd, typical)
+  const quals = typical ? null : qualificationsOf(a)
   const base = scoreDocumentFromResume(baselineDocument(profile, title, fv))
   const beforeScore = scoreResume(base, target, quals)
   const before = beforeScore.total
@@ -206,7 +212,7 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   }
   // What a certificate the user really holds would add, at the default level.
   const askCertifications = a.requirements
-    .filter((q) => q.group === 'C' && ASKABLE.has(q.kind) && profileCredential(profile, q.term).reason === 'credential_not_shown')
+    .filter((q) => !typical && q.group === 'C' && ASKABLE.has(q.kind) && profileCredential(profile, q.term).reason === 'credential_not_shown')
     .map((q) => {
       const withCert = { ...a, requirements: a.requirements.map((r) => (r === q ? { ...r, group: 'A' as const } : r)) }
       const gain = assessedGain(ceilingAt(base, withCert, 'moderate', target, qualificationsOf(withCert), [q.term]), expected.moderate)
@@ -219,7 +225,7 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   const promote = (qs: typeof a.requirements) => ({ ...a, requirements: a.requirements.map((r) => (qs.includes(r) ? { ...r, group: 'A' as const } : r)) })
   // Explicitly confirmed skills are application-only, even for a career change;
   // they never imply the candidate performed this job's responsibilities.
-  const skillQs = a.requirements.filter(q => resumeSkillSuggestions(analysis).some(s => s.term === q.term && s.kind === q.kind))
+  const skillQs = typical ? [] : a.requirements.filter(q => resumeSkillSuggestions(analysis).some(s => s.term === q.term && s.kind === q.kind))
   const askSkills = skillQs
     .map((q) => {
       const withIt = promote([q])
@@ -232,7 +238,7 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   const all = promote(skillQs)
   const highIfConfirmed = assessedMaximum(expected.high, ceilingAt(base, all, 'high', target, qualificationsOf(all), [], skillQs.map((q) => q.term)))
   const eligible = new Set([...offered, ...resumeSkillSuggestions(analysis)].map(s => s.term))
-  return { jobEvidence: jobEvidenceMap(profile, analysis.requirements, jd, eligible), beforeScore, resumeSkills: resumeSkillSuggestions(analysis), mode: modeOf(jd), fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: dutySuggestions(a, profile.work_experience.map(e => e.id)) }
+  return { jobEvidence: typical ? [] : jobEvidenceMap(profile, analysis.requirements, jd, eligible), beforeScore, resumeSkills: typical ? [] : resumeSkillSuggestions(analysis), mode: target.mode, fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: typical ? 'easy' : before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: typical ? [] : dutySuggestions(a, profile.work_experience.map(e => e.id)) }
 }
 
 export type BuildV3Result =
@@ -273,7 +279,11 @@ export async function buildV3(opts: {
   route: string
   giveUpAt?: number
 }): Promise<BuildV3Result> {
-  const { profile, target: tf, level, selectedBlocks, jobDescription: jd } = opts
+  const { profile, target: tf, level, jobDescription: jd } = opts
+  const typical = opts.typicalAdvert === true || !jd?.trim()
+  const selectedBlocks = typical
+    ? { ...opts.selectedBlocks, confirmedRequirements: [], confirmedSkills: [] }
+    : opts.selectedBlocks
   const notes = selectedBlocks.applicationNotes && planApplicationNotes(selectedBlocks.applicationNotes, profile, level)
   if (notes && 'error' in notes) return { ok: false, status: 422, error: notes.error }
   const plan = notes ? notes.plan : null
@@ -375,9 +385,9 @@ export async function buildV3(opts: {
 
   // ---- the report the result screens read
   const baseDocument = baselineDocument(profile, title, profile.field_visibility)
-  const target = await reviewScoreQuality([baseDocument, documentSnapshot], targetFromAnalysis(a, title, modeOf(jd)), opts.route, opts.giveUpAt)
-  const quals = qualificationsOf(a)
-  const check = checkReport(profile, a, title, jd, profile.field_visibility)
+  const target = await reviewScoreQuality([baseDocument, documentSnapshot], decisionTarget(a, title, jd, typical), opts.route, opts.giveUpAt)
+  const quals = typical ? null : qualificationsOf(a)
+  const check = checkReport(profile, a, title, jd, profile.field_visibility, typical)
   const score = (d: ResumeDocument): MatchScore => scoreResume(scoreDocumentFromResume(d), target, quals)
   const before = score(baseDocument)
   const after = score(documentSnapshot)
@@ -386,7 +396,7 @@ export async function buildV3(opts: {
   const report: MatchReport = {
     report_version: 1,
     engine: 'v3',
-    mode: modeOf(jd),
+    mode: target.mode,
     analysis_id: opts.analysisId,
     target,
     bridges: [],
@@ -404,7 +414,7 @@ export async function buildV3(opts: {
       ...(after.v2?.screening ?? []).filter(q => q.status !== 'met' && q.uncertainty_reason !== 'insufficient_date_precision').map(q => ({term:q.term, importance:q.importance, kind:kindOf(q.kind)})),
     ].map(q => [`${q.kind}:${q.term.toLowerCase()}`, q])).values()],
     kept_original: kept,
-    ...(a.requirements.some(row=>row.scopeReview) ? { requirement_scope_review: a.requirements.filter(row=>row.scopeReview).map(row=>row.advertQuote ?? row.term).slice(0,12) } : {}),
+    ...(!typical && a.requirements.some(row=>row.scopeReview) ? { requirement_scope_review: a.requirements.filter(row=>row.scopeReview).map(row=>row.advertQuote ?? row.term).slice(0,12) } : {}),
     ...(plan?.count ? {
       application_notes_applied: plan.count,
       application_note_roles: [...new Set([...plan.roles.keys(), ...plan.companies.keys()])],
@@ -416,7 +426,20 @@ export async function buildV3(opts: {
           .map(edit=>({block:row.entry.id,text:edit.value}))
       }),
     } : {}),
-    ...(jd && !opts.typicalAdvert ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds.filter(id => !plan?.roles.has(id))) } : {}),
+    ...(jd && !typical ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds.filter(id => !plan?.roles.has(id))) } : {}),
+    decision_outcomes: [
+      ...addable.filter(row => preselected && row.location && selectedBlocks.experienceIds.includes(row.location)).map(row => {
+        const role = scopedProfile.work_experience.find(entry => entry.id === row.location)
+        return {
+          term: row.term, kind: 'duty' as const, role: role ? [role.role, role.company].filter(Boolean).join(' · ') : undefined,
+          status: suggestions.some(item => item.block === row.location && item.requirement === row.term && item.status === 'confirmed') ? 'included' as const : 'not_added' as const,
+        }
+      }),
+      ...confirmedResumeSkills(opts.analysis, selectedBlocks, level).map(row => ({
+        term: row.term, kind: 'skill' as const,
+        status: additions.some(skill => skill.id === row.id) ? 'included' as const : 'not_added' as const,
+      })),
+    ],
     generated_at: new Date().toISOString(),
     suggestions,
     resume_only_skills: additions.map(s => ({id: `resume-skill:${sha256(s.id)}`, term:s.term})),

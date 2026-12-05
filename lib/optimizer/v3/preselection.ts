@@ -2,6 +2,10 @@ import type { SelectedBlocks } from '@/lib/ai/buildOptimizationPrompt'
 import type { OptimizationLevel } from '@/types/package'
 import type { AnalysisV3, Requirement } from './engine'
 
+// A mistyped analysis row must not turn a screening decision into a skill
+// checkbox. These are requirement cues, not a list of permitted professions.
+const SCREENING_OR_AUTHORITY = /\b(?:certifi\w*|licen[cs]\w*|registrat\w*|registered with|accredit\w*|degree|diploma|bachelor|master['’]?s|PMP|CSWIP|ACLS|BLS|SCFHS|SCE membership|\d{1,2}\s*\+?\s*(?:years?|yrs?)|approv(?:e|es|ed|al|ing)|authori[sz]\w*|sign[- ]off)\b/i
+
 export interface DutySuggestion {
   id: string
   term: string
@@ -19,7 +23,7 @@ export function requirementId(r: Requirement): string {
 export function dutySuggestions(a: AnalysisV3, roleIds: readonly string[]): DutySuggestion[] {
   if (a.fieldMatch === 'different') return []
   const permitted = new Set(['responsibility', 'skill', 'domain', 'soft_skill', 'equipment'])
-  return a.requirements.filter(r => !r.scopeReview && !r.coverageFacet && permitted.has(r.kind) && r.group === 'B' && !!r.location && roleIds.includes(r.location) && !!r.quote)
+  return a.requirements.filter(r => !r.scopeReview && !r.coverageFacet && !SCREENING_OR_AUTHORITY.test(r.term) && permitted.has(r.kind) && r.group === 'B' && !!r.location && roleIds.includes(r.location) && !!r.quote)
     .map(r => ({ id: requirementId(r), term: r.term, block: r.location!, quote: r.quote!, importance: r.importance,
       levels: r.importance === 'must' ? ['moderate', 'high'] : ['high'] }))
 }
@@ -51,7 +55,7 @@ export interface ResumeSkillSuggestion {
 /** A missing skill is a question, never evidence of work at any employer. */
 export function resumeSkillSuggestions(a: AnalysisV3): ResumeSkillSuggestion[] {
   const kinds = new Set(['skill', 'tool', 'standard', 'equipment'])
-  return a.requirements.filter(r => !r.scopeReview && !r.coverageFacet && r.group !== 'A' && kinds.has(r.kind))
+  return a.requirements.filter(r => !r.scopeReview && !r.coverageFacet && !SCREENING_OR_AUTHORITY.test(r.term) && r.group !== 'A' && kinds.has(r.kind))
     .map(r => ({id: JSON.stringify(['resume-skill', r.kind, r.term, r.location, r.quote]), term:r.term, importance:r.importance, kind:r.kind}))
 }
 

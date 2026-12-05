@@ -119,9 +119,10 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
   if (sb.confirmedSkills !== undefined && (!Array.isArray(sb.confirmedSkills) || sb.confirmedSkills.length > 30 || sb.confirmedSkills.some(x => typeof x !== 'string' || x.length > 4000))) {
     return { error: 'selectedBlocks.confirmedSkills' }
   }
+  const jd = typeof body.jobDescription === 'string' ? body.jobDescription.trim().slice(0, 20_000).trim() || null : null
   // "Optimize nothing" (open item B8) is rejected: it would spend a build and
   // deliver the candidate's own text back.
-  if (!sb.summary && sb.experienceIds.length === 0 && sb.skills !== true && !(Array.isArray(sb.confirmedSkills) && sb.confirmedSkills.length > 0 && body.level !== 'easy')) return { error: 'selectedBlocks' }
+  if (!sb.summary && sb.experienceIds.length === 0 && sb.skills !== true && !(Array.isArray(sb.confirmedSkills) && sb.confirmedSkills.length > 0 && jd && body.level !== 'easy')) return { error: 'selectedBlocks' }
 
   if (typeof body.level !== 'string' || !OPTIMIZATION_LEVELS.includes(body.level as OptimizationLevel)) {
     return { error: 'level' }
@@ -133,7 +134,6 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
   const notes = validateNotesInput(sb.applicationNotes)
   if ('error' in notes || (notes.value && body.confirmApplicationNotes !== true)) return { error: 'selectedBlocks.applicationNotes' }
 
-  const jd = typeof body.jobDescription === 'string' && body.jobDescription.trim() !== '' ? body.jobDescription : null
   return {
     body: {
       profileId: body.profileId,

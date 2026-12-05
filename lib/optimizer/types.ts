@@ -215,6 +215,7 @@ export interface MatchReport {
   kept_original?: Array<{ block: EvidenceLocation; reason: KeptOriginalReason }>
   generated_at?: string
   /** Count of explicitly applied résumé-only instructions at build time. */
+  decision_outcomes?: Array<{ term: string; kind: 'skill' | 'duty'; status: 'included' | 'not_added'; role?: string }>
   application_notes_applied?: number
   application_note_roles?: string[]
   application_note_projects?: string[]

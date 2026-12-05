@@ -34,7 +34,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const title = typeof tf?.target_job_title === 'string' ? tf.target_job_title.trim() : ''
   if (!profileId || !title) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
   const industry = typeof tf?.target_industry === 'string' && tf.target_industry.trim() ? tf.target_industry.trim() : null
-  const jd = typeof body?.jobDescription === 'string' && body.jobDescription.trim() ? body.jobDescription.slice(0, 20_000) : null
+  const jd = typeof body?.jobDescription === 'string' && body.jobDescription.trim() ? body.jobDescription.trim().slice(0, 20_000).trim() : null
 
   let profile
   try {
@@ -64,7 +64,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     if (!advert) advert = (await getTypicalAdvert(title, industry, '/api/optimize/check')).advert
     const { analysis } = await getAnalysisV3({ userId: user.id, profile, targetJobTitle: title, targetIndustry: industry, jobDescription: advert, route: '/api/optimize/check' })
-    const report = checkReport(profile, analysis, title, advert, profile.field_visibility)
+    const report = checkReport(profile, analysis, title, advert, profile.field_visibility, !jd)
     ok = true
     return NextResponse.json({
       success: true,
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     })
   } catch (e) {
     console.error('optimize check: failed user=' + user.id, e instanceof Error ? e.message : String(e))
-    return NextResponse.json({ error: 'We could not check this job just now. You can still optimize.' }, { status: 503 })
+    return NextResponse.json({ error: 'We could not check this job just now. Please retry before tailoring.' }, { status: 503 })
   } finally {
     if (reservation) await reservation.finish(ok)
   }

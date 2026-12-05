@@ -347,12 +347,13 @@ function TargetScreen() {
               Paste the job advert
             </div>
             <p id="job-description-hint" className="type-helper leading-snug text-ink-muted">
-              Without an advert, matching uses the job title and the score is an estimate.
+              A job title alone gives general guidance, not a check of a specific employer’s requirements.
             </p>
             <textarea
               id="f_job_description"
               aria-describedby="job-description-hint"
               rows={8}
+              maxLength={20_000}
               value={draft.job_description}
               onChange={(e) => set('job_description', e.target.value)}
               placeholder="Paste the job posting text here…"
@@ -364,11 +365,8 @@ function TargetScreen() {
 
       {/* Footer */}
       <div className="flex flex-col gap-2.5 pb-6">
-        {/* Was "Still free — you'll see what changes before you pay." There is
-            no checkout yet, so a sentence about paying is a promise about a
-            step that does not exist. What IS true is the preview. */}
         <p className="text-center type-helper leading-snug text-ink-muted">
-          Next: choose your optimization level.
+          See what fits and what you can decide to include.
         </p>
         <Button variant="primary" className="w-full" disabled={!canContinue} onClick={onContinue}>
           {CTA.chooseLevel}

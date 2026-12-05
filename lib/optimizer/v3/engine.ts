@@ -1,4 +1,4 @@
-import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementEvidence, directRequirementQuote, isBroadRequirement, recordedFacet, requirementFacets } from './requirementFacets'
+import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementEvidence, directRequirementQuote, isBroadRequirement, recordedFacet, recoverAdvertSkills, requirementFacets } from './requirementFacets'
 import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './jobEvidenceMap'
 /**
  * Optimizer v3 engine — default production optimizer.
@@ -156,8 +156,13 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     const kind = KINDS.has(String(row.kind)) ? String(row.kind) : 'skill'
     return { ...fields, kind: /^\s*(?:(?:min(?:imum)?|at least)\s+)?\d{1,2}\s*\+?\s*(?:years?|yrs?)\b/i.test(term) ? 'experience_years' : kind }
   })
+  const recoveredSkills = new Map(recoverAdvertSkills(jd).map(atom => [atom.term.toLowerCase(), atom]))
   const expanded = rows.map(row => {
     const term = typeof row.term === 'string' ? row.term.trim() : ''
+    const recovered = recoveredSkills.get(term.toLowerCase())
+    if (recovered && ['tool','skill','equipment','soft_skill'].includes(String(row.kind))) {
+      row = { ...row, advert_quote: recovered.advert_quote, importance: recovered.importance }
+    }
     const quote = verifiedAdvertExcerpt(jd, term, row.advert_quote)
     if (!quote) return { row, facets: [] as AnalysisRow[], scope: null as AnalysisRow | null }
     // A positive radio decision can never cover a bundled fragment. Where
@@ -174,6 +179,9 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     return { row, facets:[], scope:isBroadRequirement(term,String(row.kind))?{...row,scope:true as const}:null }
   })
   const explicit = new Set(expanded.filter(x=>!x.facets.length && !x.scope).map(x=>String(x.row.term).trim().toLowerCase()))
+  const advertSkills: AnalysisRow[] = [...recoveredSkills.values()]
+    .filter(atom => !explicit.has(atom.term.toLowerCase()))
+    .map(atom => ({ ...atom, facet: true }))
   // Fixed screens remain first. Put required coverage ahead of preferred
   // groups; scope details may not consume slots reserved for the scorer.
   const parsed: AnalysisRow[] = [
@@ -181,6 +189,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     ...(['must','nice'] as const).flatMap(importance => {
       const subset = expanded.filter(x=>!FIXED_KINDS.has(String(x.row.kind)) && (x.row.importance==='nice'?'nice':'must')===importance)
       return [...subset.flatMap(x=>x.scope ? [] : x.facets.length ? x.facets : [x.row]),
+        ...advertSkills.filter(row => row.importance === importance),
         ...subset.flatMap(x=>x.facets.filter(a=>a.facet && !explicit.has(String(a.term).toLowerCase())))]
     }),
     ...expanded.flatMap(x=>x.scope?[x.scope]:[]),
@@ -208,7 +217,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
       const duty = kind === 'responsibility'
       const role = profile.work_experience.find(role => controlledRequirementEvidence(term)
         ? directRequirementEvidence(roleDuties(role), term, duty)
-        : recordedFacet(duty ? roleDuties(role) : entrySourceText(role), term, duty))
+        : recordedFacet(roleDuties(role), term, duty))
       const skill = !duty && (profile.skills ?? []).some(s => controlledRequirementEvidence(term)
         ? directRequirementEvidence(s.name, term, false) : recordedFacet(s.name, term, false))
       requirements.push({ term, importance, kind, group:role || skill?'A':'C', location:role?.id ?? (skill?'summary':null), quote:null, advertQuote, coverageFacet:true })

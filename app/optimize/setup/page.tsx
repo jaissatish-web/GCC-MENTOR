@@ -16,10 +16,9 @@ import {
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
-import { ProfileFitSummary, ResumeFitSummary } from '@/components/optimizer/JobFitSummary'
-import { JobScoreDetails, ScreeningPriorities } from '@/components/optimizer/JobScoreDetails'
+import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
-import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
+import { GapDecisionPlan, getPriorityGapDecisions } from '@/components/optimizer/GapDecisionPlan'
 import type { JobEvidenceRow } from '@/lib/optimizer/v3/jobEvidenceMap'
 import { PartBars } from '@/components/optimizer/MatchScore'
 import type { OptimizationLevel } from '@/types/package'
@@ -210,7 +209,13 @@ function SetupScreen() {
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data) => {
         if (!data.check?.expected) throw new Error('Missing job check')
-        setCheck(data.check as JobCheck)
+        const result = data.check as JobCheck
+        setCheck(result)
+        setLevel(result.typical || result.mode === 'target_title_only' ? 'easy' : 'moderate')
+        setLevelSelected(true)
+        setConfirmedSkills([])
+        setConfirmedRequirements([])
+        setNotesConfirmed(false)
         setFirstTime(!!data.firstTime)
         setConsented(!!data.consented)
         setCheckState('done')
@@ -221,15 +226,38 @@ function SetupScreen() {
   }, [draft, profileId, checkRun])
 
   const selectedIds = useMemo(() => experiences.filter((e) => expOn[e.id]).map((e) => e.id), [experiences, expOn])
-  const nothingSelected = !summaryOn && !skillsOn && selectedIds.length === 0 && (level === 'easy' || !(check?.resumeSkills ?? []).some(item => confirmedSkills.includes(item.id)))
   const allSelected = summaryOn && skillsOn && selectedIds.length === experiences.length
-  const availableSuggestions = (check?.dutySuggestions ?? []).filter((item) => item.levels.includes(level) && (item.block === 'summary' ? summaryOn : selectedIds.includes(item.block)))
-  const resumeSkills = check?.resumeSkills
+  const availableSuggestions = (check?.typical || check?.mode === 'target_title_only' ? [] : check?.dutySuggestions ?? []).filter((item) => item.levels.includes(level) && (item.block === 'summary' ? summaryOn : selectedIds.includes(item.block)))
+  const resumeSkills = check?.typical || check?.mode === 'target_title_only' ? [] : check?.resumeSkills
   const evidenceFor = (term: string) => check?.typical ? undefined : check?.jobEvidence?.find(row => row.term === term && row.status === 'ask')
   const prioritize = <T extends {term: string},>(items: T[]) => [...items].sort((a, b) => Number(!!evidenceFor(b.term)?.question) - Number(!!evidenceFor(a.term)?.question))
-  const visibleSuggestions = levelSelected && level !== 'easy' ? new Set([...availableSuggestions, ...(resumeSkills ?? [])].map(item => item.term)) : new Set<string>()
-  const selectedSkills = useMemo(() => level === 'easy' ? [] : (resumeSkills ?? []).filter((item) => confirmedSkills.includes(item.id)).map((item) => item.id), [level, resumeSkills, confirmedSkills])
-  const selectedRequirements = availableSuggestions.filter((item) => confirmedRequirements.includes(item.id)).map((item) => item.id)
+  const decisionOptions = levelSelected && level !== 'easy' && !check?.typical && check?.mode !== 'target_title_only' ? [
+    ...prioritize(availableSuggestions).map(item => ({
+      id: item.id, term: item.term, kind: 'duty' as const, importance: item.importance,
+      roleLabel: experiences.find(entry => entry.id === item.block)?.label,
+      sourceQuote: item.quote, checked: confirmedRequirements.includes(item.id),
+      onChange: (checked: boolean) => setConfirmedRequirements(prev => checked ? [...new Set([...prev, item.id])] : prev.filter(id => id !== item.id)),
+    })),
+    ...prioritize(resumeSkills ?? []).map(item => ({
+      id: item.id, term: item.term, kind: 'skill' as const, importance: item.importance,
+      checked: confirmedSkills.includes(item.id),
+      onChange: (checked: boolean) => setConfirmedSkills(prev => checked ? [...new Set([...prev, item.id])] : prev.filter(id => id !== item.id)),
+    })),
+  ] : []
+  const screening = check?.beforeScore?.v2?.screening ?? []
+  const evidence = check?.jobEvidence ?? []
+  const termKey = (term: string) => term.toLowerCase().trim().replace(/\s+/g, ' ').replace(/[.!:;,]+$/g, '').trim()
+  const readOnly = new Set([
+    ...screening.map(item => termKey(item.term)),
+    ...evidence.filter(item => item.employerReview || item.scopeReview || item.status === 'supported').map(item => termKey(item.term)),
+  ])
+  const reviewableOptions = decisionOptions.filter(item => !readOnly.has(termKey(item.term)))
+  const gapPlan = { screening, evidence, options: reviewableOptions }
+  const topOptions = new Set(getPriorityGapDecisions(gapPlan).flatMap(row => row.option ? [row.option.id] : []))
+  const otherOptions = reviewableOptions.filter(item => !topOptions.has(item.id))
+  const selectedSkills = reviewableOptions.filter(item => item.kind === 'skill' && item.checked).map(item => item.id)
+  const selectedRequirements = reviewableOptions.filter(item => item.kind === 'duty' && item.checked).map(item => item.id)
+  const nothingSelected = !summaryOn && !skillsOn && selectedIds.length === 0 && selectedSkills.length === 0
   const hasJobDescription = !!draft && draft.job_description.trim() !== ''
 
   // Named steps for the build screen, from what is selected.
@@ -237,13 +265,13 @@ function SetupScreen() {
     if (!draft) return []
     const list: string[] = [
       hasJobDescription ? 'Reading the job description' : `Working out what ${draft.target_job_title} roles ask for`,
-      'Scoring your current resume (before)',
+      'Finding your strongest recorded experience',
     ]
     if (summaryOn) list.push('Rewriting your summary')
     for (const e of experiences) if (expOn[e.id]) list.push(e.hasDuties ? `Rewriting your activities at ${e.company || 'this role'}` : `Checking what fits this job at ${e.company || 'this role'}`)
     if (skillsOn) list.push('Ordering skills by relevance')
     list.push('Checking recorded facts and your confirmations for this resume')
-    list.push('Scoring your optimized resume (after)')
+    list.push('Preparing your review and change summary')
     return Array.from(new Set(list))
   }, [draft, hasJobDescription, summaryOn, skillsOn, experiences, expOn])
 
@@ -354,8 +382,8 @@ function SetupScreen() {
           step={2}
           onBack={() => router.push('/optimize/target')}
           backLabel="Back to Job Details"
-          title={`Choose your ${NAMES.level.toLowerCase()}`}
-          subtitle="Pick how closely to tailor your resume to this job."
+          title="Review your job fit"
+          subtitle="See what you can prove, what to check, and what to include."
         />
 
         {loadError ? <Alert variant="danger">{loadError}</Alert> : null}
@@ -400,7 +428,15 @@ function SetupScreen() {
         </Card>
 
         {/* 1b. Job check — field match, honest scores, certificates to ask about */}
-        <JobCheckCard state={checkState} check={check} selectableTerms={visibleSuggestions} title={draft.target_job_title} onPasteAdvert={() => router.push('/optimize/target')} />
+        <JobCheckCard state={checkState} check={check} title={draft.target_job_title} onPasteAdvert={() => router.push('/optimize/target')}
+          decisions={check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null} />
+
+        {otherOptions.length ? <details className="rounded-card border border-line bg-white px-4 py-2 text-ink">
+          <summary className="min-h-11 cursor-pointer py-2 type-label font-semibold">Review more suggestions ({otherOptions.length})</summary>
+          <div className="grid gap-2 pb-3">
+            {otherOptions.map(item => <EvidenceSuggestion key={item.id} {...item} evidence={evidenceFor(item.term)} />)}
+          </div>
+        </details> : null}
 
         {checkState === 'error' ? (
           <Alert variant="danger">
@@ -412,13 +448,15 @@ function SetupScreen() {
         ) : null}
 
         {/* 2. The level */}
-        <Card tone="light" className="p-5">
+        <details className="rounded-card border border-line bg-white px-4 py-2 text-ink">
+          <summary className="min-h-11 cursor-pointer py-2 type-label font-semibold">Change tailoring approach · {LEVELS.find(option => option.value === level)?.label}</summary>
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
+            <p className="type-helper text-ink-soft">Changing the approach clears any selected additions so you can review them again.</p>
             <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 lg:grid-cols-3">
               {LEVELS.map((option) => {
                 const selected = levelSelected && level === option.value
-                const recommended = check?.recommendedLevel === option.value
+                const recommended = checkReady && (check?.typical || check?.mode === 'target_title_only' ? option.value === 'easy' : option.value === 'moderate')
                 const Icon = option.icon
                 const id = `optimization-level-${option.value}`
                 return (
@@ -432,7 +470,15 @@ function SetupScreen() {
                       aria-labelledby={`${id}-title${recommended ? ` ${id}-recommended` : ''}`}
                       aria-describedby={`${id}-description`}
                       checked={selected}
-                      onChange={() => { setLevel(option.value); setLevelSelected(true) }}
+                      onChange={() => {
+                        if (option.value !== level) {
+                          setConfirmedSkills([])
+                          setConfirmedRequirements([])
+                          setNotesConfirmed(false)
+                        }
+                        setLevel(option.value)
+                        setLevelSelected(true)
+                      }}
                     />
                     <label
                       htmlFor={id}
@@ -471,22 +517,8 @@ function SetupScreen() {
                 )
               })}
             </div>
-            <p className="type-helper leading-snug text-ink-soft">Select only skills or duties you can confirm.</p>
-
-            {/* Explicit skills are added only to this application resume. */}
-            {levelSelected && level !== 'easy' && resumeSkills?.length ? (
-              <div className="flex flex-col gap-3 rounded-ctl border border-teal/30 bg-canvas p-4">
-                <h2 className="type-label font-semibold text-ink">Choose skills for this resume only</h2>
-                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">For this résumé only, not your saved profile.</p>
-                {prioritize(resumeSkills).map(item => <EvidenceSuggestion key={item.id} kind="skill" term={item.term} importance={item.importance}
-                  evidence={evidenceFor(item.term)} checked={confirmedSkills.includes(item.id)}
-                  onChange={checked => setConfirmedSkills(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />)}
-                <p role="status" className="type-helper font-semibold text-teal">{selectedSkills.length} resume-only {selectedSkills.length === 1 ? 'skill' : 'skills'} selected</p>
-              </div>
-            ) : null}
-
             {/* Parts to rewrite — all by default, adjustable. */}
-            <details open className="group rounded-ctl border border-line bg-canvas px-3 py-2">
+            <details className="group rounded-ctl border border-line bg-canvas px-3 py-2">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 type-helper font-semibold text-ink">
                 <span>Choose which parts to rewrite</span>
                 <span className="type-caption font-normal text-ink-muted">
@@ -500,29 +532,21 @@ function SetupScreen() {
                     key={e.id}
                     label={e.label || 'Work experience'}
                     on={!!expOn[e.id]}
-                    onToggle={() => setExpOn((prev) => ({ ...prev, [e.id]: !prev[e.id] }))}
+                    onToggle={() => {
+                      if (expOn[e.id]) {
+                        const scoped = new Set((check?.dutySuggestions ?? []).filter(item => item.block === e.id).map(item => item.id))
+                        setConfirmedRequirements(prev => prev.filter(id => !scoped.has(id)))
+                      }
+                      setExpOn(prev => ({ ...prev, [e.id]: !prev[e.id] }))
+                    }}
                   />
                 ))}
                 <PartToggle label="Skills — order existing skills by relevance" on={skillsOn} onToggle={() => setSkillsOn((v) => !v)} />
-                <p className="type-helper text-ink-muted">Deselected parts keep their original content. Existing skills can be reordered; only the extra skills you explicitly select above are added.</p>
+                <p className="type-helper text-ink-muted">Deselected parts keep their original content. Existing skills can be reordered; we add only the skills and duties you confirm.</p>
               </div>
             </details>
-            {levelSelected && level !== 'easy' ? (
-              <div className="flex flex-col gap-3 rounded-ctl border border-line bg-canvas p-3">
-                <h2 className="type-label font-semibold text-ink">Choose additional duties you have actually performed</h2>
-                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Tick only duties you actually performed in the role shown.</p>
-                {availableSuggestions.length ? prioritize(availableSuggestions).map(item => (
-                  <EvidenceSuggestion key={item.id} kind="duty" term={item.term} importance={item.importance}
-                    evidence={evidenceFor(item.term)} sourceQuote={item.quote}
-                    roleLabel={item.block === 'summary' ? 'Professional summary' : experiences.find(entry => entry.id === item.block)?.label}
-                    checked={confirmedRequirements.includes(item.id)}
-                    onChange={checked => setConfirmedRequirements(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />
-                )) : <p className="type-helper text-ink-soft">No additional duties available for this level and your selected sections. You can continue by polishing your recorded facts.</p>}
-                <p role="status" className="type-helper font-semibold text-teal">{selectedRequirements.length} additional {selectedRequirements.length === 1 ? 'duty' : 'duties'} selected</p>
-              </div>
-            ) : null}
           </fieldset>
-        </Card>
+        </details>
 
         {levelSelected ? (
           <Card tone="light" className="flex flex-col gap-3 border-teal/25 p-4 sm:p-5">
@@ -559,12 +583,6 @@ function SetupScreen() {
           </Card>
         ) : null}
 
-        {/* 3. What you get */}
-        <div className="rounded-card border border-teal/30 bg-teal-soft/50 px-4 py-3 type-helper leading-relaxed text-ink-soft">
-          <strong className="text-ink">You will see:</strong> your {NAMES.atsScore} before and after for this job,
-          your full original data and optimised resume, with the existing edit, keep and undo choices before saving or downloading.
-        </div>
-
         {/* First time only: how it works, and the one-time agreement (migration 061). */}
         {needsAgreement ? (
           <Card tone="light" className="flex flex-col gap-3 border-gold/50 p-5">
@@ -587,11 +605,12 @@ function SetupScreen() {
           <p className="text-center type-helper text-ink-muted">Select the summary, skills ordering or at least one role to optimise.</p>
         ) : null}
 
+        <div className="sticky bottom-0 z-10 mt-3 grid gap-2 rounded-card border border-line bg-white p-3 shadow-sm" data-workspace-light>
         <p id="optimization-status" role="status" className="text-center type-helper text-ink-soft">
           {!checkReady
-            ? checkState === 'error' ? 'Retry ATS checking to continue.' : 'Checking ATS compatibility — optimization unlocks when your results are ready.'
-            : !levelSelected ? 'Review your ATS results, then choose Easy, Moderate or Hard and confirm any relevant suggestions.'
-            : 'Review your selected level and suggestions, then optimize your resume when you are ready.'}
+            ? checkState === 'error' ? 'Retry ATS checking to continue.' : 'Checking your profile against this target.'
+            : !levelSelected ? 'Review the job fit and choose a tailoring approach.'
+            : `${selectedSkills.length + selectedRequirements.length} additions selected. Anything unchecked stays out of your draft.`}
         </p>
         <Button
           variant="purchase"
@@ -601,6 +620,7 @@ function SetupScreen() {
         >
           {CTA.optimizeCv}
         </Button>
+        </div>
       </div>
     </main>
   )
@@ -611,7 +631,7 @@ function SetupScreen() {
  * plainly, with the honest low score — then certificates the job asks for that
  * the profile does not show: never added for the user, shown as screening gaps, never fabricated for the user.
  */
-function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: { selectableTerms: ReadonlySet<string>; state: 'idle' | 'loading' | 'done' | 'error'; check: JobCheck | null; title: string; onPasteAdvert: () => void }) {
+function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decisions: React.ReactNode; state: 'idle' | 'loading' | 'done' | 'error'; check: JobCheck | null; title: string; onPasteAdvert: () => void }) {
   const [showAdvert, setShowAdvert] = useState(false)
   if (state === 'idle' || state === 'error') return null
   if (state === 'loading' || !check) {
@@ -633,17 +653,22 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
   return (
     <Card tone="light" className={cn('flex flex-col gap-2.5 border-2 p-5', tone.box)}>
       <p className={cn('type-label font-semibold', tone.title)}>{tone.label}</p>
-      {check.beforeScore?.v2 ? <ScreeningPriorities score={check.beforeScore} /> : null}
-      {check.beforeScore?.v2 ? <ResumeFitSummary score={check.beforeScore} original /> : check.jobEvidence?.length ? <ProfileFitSummary rows={check.jobEvidence} /> : null}
-      {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
-      {!check.typical && check.jobEvidence?.length ? <JobEvidenceMap rows={check.jobEvidence.filter(row => !selectableTerms.has(row.term))} /> : null}
+      {!check.typical && check.mode !== 'target_title_only' ? (
+        <p className="type-helper font-medium text-ink">
+          {check.jobEvidence?.some(row => row.status === 'supported')
+            ? 'Lead with: ' + [...new Set(check.jobEvidence.filter(row => row.status === 'supported').map(row => row.term))].slice(0, 2).join(' · ')
+            : 'We’ll tailor what’s recorded without claiming any gaps are filled.'}
+        </p>
+      ) : null}
+      {decisions}
+      {!check.typical && check.mode !== 'target_title_only' && check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
           title — shown, so the user sees exactly what the score is based on. */}
       {check.typical ? (
         <div className="flex flex-col gap-2 rounded-ctl border border-gold/40 bg-gold-soft/60 p-3">
-          <p className="type-helper font-semibold text-ink">No job advert pasted — matched against typical {title} requirements in the Gulf</p>
+          <p className="type-helper font-semibold text-ink">General résumé guidance for {title}</p>
           <p className="type-helper leading-snug text-ink-soft">
-            Paste the real advert to check that employer’s requirements rather than typical ones.
+            No employer requirements verified. We’ll tailor your recorded experience; paste the advert to check specific gaps.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={onPasteAdvert} className={buttonVariants({ variant: 'primary', size: 'sm' })}>

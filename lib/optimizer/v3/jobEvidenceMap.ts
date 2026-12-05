@@ -1,4 +1,4 @@
-import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementQuote, recordedFacet } from './requirementFacets'
+import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementQuote, recordedFacetQuote } from './requirementFacets'
 import type { CareerProfileFull } from '@/types/careerProfile'
 import { containsTermRaw } from '../text'
 import { assessScreeningCredential } from '../scoreV2'
@@ -81,7 +81,8 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
           if (!positive) continue
           const quote = r.group === 'B' ? (!controlledRequirementEvidence(r.term) || affirmativeScopeEvidence(r.quote) ? exactExcerpt(positive, r.quote) : null) :
             controlledRequirementEvidence(r.term) ? directRequirementQuote(text, r.term, r.kind === 'responsibility')?.slice(0, 320) ?? null :
-            (r.coverageFacet ? recordedFacet(positive,r.term,r.kind==='responsibility') : containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
+            r.coverageFacet ? recordedFacetQuote(text, r.term, r.kind === 'responsibility')?.slice(0, 320) ?? null :
+            (containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
           if (quote) return { label, quote }
         }
       }

@@ -81,14 +81,86 @@ export function requirementFacets(term: string, kind: string): RequirementFacet[
   return result.length >= 2 && result.length <= 12 ? result : []
 }
 
+type AdvertSkill = RequirementFacet & { advert_quote: string; importance: 'must' | 'nice' }
+
+// Scoped vocabulary rather than an uppercase-word detector (which confuses
+// vendors, degrees, certificates and abbreviations for tools).
+const ADVERT_SKILLS: ReadonlyArray<{ pattern: RegExp; kind: 'tool' | 'skill' }> = [
+  { pattern: /\b(?:DCS|distributed control systems?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:PLCs?|programmable logic controllers?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:ESD|emergency shutdown systems?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:F\s*&\s*G systems?|fire (?:and|&) gas systems?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:compressor control systems?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:vibration monitoring systems?)\b/i, kind: 'tool' },
+  { pattern: /\b(?:Yokogawa CENTUM(?: VP)?|ProSafe-RS|Honeywell Experion|Triconex|SAP(?: S\/4HANA)?|Microsoft Excel(?: PivotTables)?|Excel PivotTables|Excel|Power BI|Tableau|QuickBooks|Salesforce|HubSpot|Jira|Asana|Zendesk|Epic (?:EHR|EMR))\b/i, kind: 'tool' },
+  { pattern: /\b(?:SQL|Python|AutoCAD|advanced Excel|accounts payable|variance analysis|financial modelling|financial modeling|cycle counting|medication reconciliation|wound care)\b/i, kind: 'skill' },
+]
+
+const SKILL_CONTEXT = /\b(?:proficien\w*\s+(?:in|with)|skilled\s+in|knowledge\s+of|(?:experience|familiarity)\s+(?:in|with|of)|hands[- ]on\s+(?:(?:experience|knowledge)\s+(?:with|of|in)\s+)?|(?:configure|operate|maintain|troubleshoot|use|using|utili[sz]e|apply|administer|prepare|perform|conduct|document|reconcile|analy[sz]e)\b)\s*|^\s*(?:technical\s+)?(?:skills|tools|software|systems|platforms)\s*:/i
+const EXAMPLE = /\b(?:such as|for example|examples? include|e\.g\.)\s+/i
+const SCOPE_GATING = /\b(?:or|either|one of|any of|both|at least|at most|minimum|maximum|years?|months?|unless|only if|where applicable|certifi\w*|licen[sc]\w*|degree|diploma|equivalent|approv\w*|authori[sz]\w*|sign[- ]off|must have all|required together|including but not limited to|not required|not necessary)\b/i
+
+/** Recover named items from explicit advert wording, even when the model has
+ * skipped that clause or produced just one mixed responsibility. These are
+ * score/review facets only. Protected screening clauses remain whole. */
+export function recoverAdvertSkills(jd: string | null): AdvertSkill[] {
+  if (!jd) return []
+  const result: AdvertSkill[] = []
+  const seen = new Map<string, number>()
+  let preferred = false
+  for (const rawLine of jd.split(/\r?\n/)) {
+    const heading = rawLine.trim().replace(/:$/, '')
+    if (/^(?:preferred (?:qualifications|skills)|desirable (?:qualifications|skills)|nice to have)$/i.test(heading)) preferred = true
+    else if (/^(?:minimum qualifications|required (?:qualifications|skills)|qualifications|responsibilities|requirements|key responsibilities)$/i.test(heading)) preferred = false
+    for (const clause of rawLine.split(/;|(?<=[.!?])\s+(?=[A-Z])/)) {
+      const line = clause.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()
+      if (!line || line.length > 320 || SCOPE_GATING.test(line)) continue
+      // A brand in a parenthetical example does not become a mandatory skill.
+      const [substantive, ...examples] = line.replace(/\([^()]*\)/g, ' ').split(EXAMPLE)
+      // With a dangling "such as CCC, Vibration Monitoring System" only
+      // re-enter on a comma-delimited generic equipment class, not a brand
+      // that might still belong to the example list.
+      const independentEquipment = examples.flatMap(part => part.split(',').slice(1).map(item => item.trim())
+        .filter(item => /^(?:and\s+)?(?:compressor control systems?|vibration monitoring systems?)[.!]?$/i.test(item))).join(', ')
+      if (!SKILL_CONTEXT.test(substantive)) continue
+      const importance = preferred || /\b(?:preferred|desirable|a plus|nice to have)\b/i.test(line) ? 'nice' : 'must'
+      const found = ADVERT_SKILLS.flatMap(({ pattern, kind }) =>
+        [...(substantive + ', ' + independentEquipment).matchAll(new RegExp(pattern.source, 'gi'))].map(match => ({ term: match[0], kind })))
+      // Tool labels explicitly name their contents; recover unfamiliar vendor
+      // names too, but only from a short list with no extra prose.
+      const labeled = substantive.match(/^\s*(?:tools|software|platforms)\s*:\s*(.*?)\s*[.]?$/i)?.[1]
+      if (labeled) {
+        const items = labeled.split(/\s*,\s*|\s+(?:and|&)\s+/i).map(item => item.replace(/^and\s+/i, '').trim()).filter(Boolean)
+        if (items.length <= 8 && items.every(item => /^(?:[A-Z0-9][\w.+#/-]{1,19})(?: [A-Z0-9][\w.+#/-]{0,19}){0,3}$/.test(item))) {
+          for (const term of items) {
+            if (!found.some(atom => atom.term.toLowerCase() === term.toLowerCase())) found.push({ term, kind: 'tool' })
+          }
+        }
+      }
+      for (const { term, kind } of found) {
+        const key = term.toLowerCase()
+        const index = seen.get(key)
+        if (index !== undefined && (result[index].importance === 'must' || importance === 'nice')) continue
+        const row = { term, kind, advert_quote: line, importance } satisfies AdvertSkill
+        if (index !== undefined) result[index] = row
+        else if (result.length < 18) { seen.set(key,result.length); result.push(row) }
+      }
+    }
+  }
+  return result
+}
+
 /** A scored duty facet needs affirmative work wording, never a title or pure
  * skill list. A fragment cannot authorize a claim about the parent bundle. */
-export function recordedFacet(source: string, term: string, duty: boolean): boolean {
-  return positiveStatements(source).split(/(?<=[.!?])\s+|[;\n]+/u).some(line => {
-    if (WEAK.test(line)) return false
+export function recordedFacetQuote(source: string, term: string, duty: boolean): string | null {
+  return positiveStatements(source).split(/(?<=[.!?])\s+|[;\n]+/u).find(line => {
+    if (WEAK.test(line) || NEGATED.test(line) || /^(?:the\s+)?(?:client|vendor|subcontractor|contractor|supplier|team)\s+(?:us\w*|operat\w*|appl\w*|configur\w*|maintain\w*)\b/i.test(line.trim())) return false
     if (duty && !EVIDENCE_ACTION.test(line)) return false
     return containsTermRaw(line, term) || (duty && containsTermInSentence(line, term, []))
-  })
+  })?.trim() ?? null
+}
+export function recordedFacet(source: string, term: string, duty: boolean): boolean {
+  return Boolean(recordedFacetQuote(source, term, duty))
 }
 
 /*

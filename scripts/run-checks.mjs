@@ -82,6 +82,7 @@ const TS_CHECKS = [
   'verify-optimizer-evidence-isolation.ts',
   'verify-optimizer-requirement-coverage.ts',
   'verify-optimizer-trust-matrix.ts',
+  'verify-optimizer-gap-selection.ts',
   'verify-optimizer-application-notes.ts',
   'verify-optimizer-job-evidence-map.ts',
   'verify-optimizer-preselection.ts',
