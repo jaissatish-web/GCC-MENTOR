@@ -14,7 +14,7 @@
  */
 
 import './resolve-paths'
-import { hasNumber, hasOwnDuties, numbersIn, ownShare, trimFiller, trimStuffedTails, withOpener, workedInGcc, type WrittenJob } from '../lib/optimizer/v3/engine'
+import { hasNumber, hasOwnDuties, numbersIn, ownShare, restoreRoleStatements, trimFiller, trimStuffedTails, withOpener, workedInGcc, type WrittenJob } from '../lib/optimizer/v3/engine'
 import { profileHolds, profileListsSkill, regroupCertifications, v3Hash } from '../lib/optimizer/v3/service'
 import type { AnalysisV3 } from '../lib/optimizer/v3/engine'
 import { looksLikeAdvert, normTitle, typicalKey } from '../lib/optimizer/v3/typicalAdvert'
@@ -60,6 +60,31 @@ check('25 is not in 2025', !hasNumber('Since 2025 the team grew', '25'))
 check('3 is not in 30', !hasNumber('30 foremen', '3'))
 check('25 found', hasNumber('a team of 25 technicians', '25'))
 check('separators may differ', hasNumber('budget of AED 1.200.000', '1,200,000'))
+
+console.log('role-local recovery without repeating composite fields')
+const finance = 'Matched 450 purchase invoices per month against purchase orders and goods receipts in SAP FI. Reconciled vendor statements and prepared payment proposals; the finance manager approved releases.'
+const financeRewrite = [
+  'Matched 450 purchase invoices monthly in SAP FI against purchase orders and goods receipts.',
+  'Prepared payment proposals and reconciled vendor statements; releases were approved by the finance manager.',
+]
+check('finance split keeps 450 and ownership without adding the whole original', restoreRoleStatements([finance], financeRewrite).restored.length === 0)
+check('finance loss restores just the omitted 450-invoice statement', JSON.stringify(restoreRoleStatements([finance], financeRewrite.slice(1)).restored) === JSON.stringify(['Matched 450 purchase invoices per month against purchase orders and goods receipts in SAP FI.']))
+check('same number in an unrelated line cannot prevent finance recovery', restoreRoleStatements([finance], [financeRewrite[0].replace('450 ', ''), financeRewrite[1], 'Received 450 requests.']).restored.some(t => t.startsWith('Matched 450')))
+check('manager approval scope returns without duplicating the rest of the original', JSON.stringify(restoreRoleStatements([finance], [financeRewrite[0], 'Prepared payment proposals and reconciled vendor statements.']).restored) === JSON.stringify(['The finance manager approved releases.']))
+
+const qc = 'Reviewed WPS and PQR packs against ASME Section IX. Witnessed hydrotests and checked fit-up. Logged NCRs and verified corrective actions under the QC lead. Did not approve welding procedures.'
+const qcSplit = ['Reviewed WPS and PQR packs against ASME Section IX.', 'Witnessed hydrotests.', 'Checked fit-up.', 'Logged NCRs and verified corrective actions under the QC lead.']
+check('QC positive split is covered without printing a non-duty', restoreRoleStatements([qc], qcSplit).restored.length === 0)
+check('QC approval inversion is caught', restoreRoleStatements([qc], [...qcSplit, 'Approved welding procedures.']).contradictsExclusion)
+check('QC role qualification is not treated as redundant wording', restoreRoleStatements([qc], [...qcSplit.slice(0, 3), 'Logged NCRs and verified corrective actions.']).restored.includes('Logged NCRs and verified corrective actions under the QC lead.'))
+
+const nurse = 'Provided bedside care on a 28-bed medical-surgical ward. Administered medications within policy, performed wound dressing, and logged SBAR handovers in the EHR. Escalated deteriorating patients; did not lead ICU ventilator management.'
+const nurseSplit = ['Provided bedside care on a 28-bed medical-surgical ward, administering medications within policy and performing wound dressing.', 'Logged SBAR handovers in the EHR and escalated deteriorating patients.']
+check('nursing facts can be split/reordered without a duplicate composite line', restoreRoleStatements([nurse], nurseSplit).restored.length === 0)
+check('nursing scope qualifier is not lost', restoreRoleStatements([nurse], nurseSplit.map(t => t.replace(' within policy',''))).restored.some(t => t.includes('within policy')))
+const noDates = { professional_summary: '', work_experience: [{ role: 'Mechanical QC Engineer' }] } as unknown as CareerProfileFull
+check('no invented duration or bland experienced-title opener', withOpener('Experienced Mechanical QC Engineer. Witnessed hydrotests and checked fit-up.', noDates) === 'Witnessed hydrotests and checked fit-up.')
+check('boilerplate-only rewrite allows fallback to verified source', withOpener('Experienced Mechanical QC Engineer.', noDates) === '')
 
 console.log('filler cut, facts and keywords kept')
 const acc = 'Processed high-volume AP transactions (500+ per month) and ensured timely payments to vendors'

@@ -16,8 +16,8 @@ import {
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
-import { ProfileFitSummary } from '@/components/optimizer/JobFitSummary'
-import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
+import { ProfileFitSummary, ResumeFitSummary } from '@/components/optimizer/JobFitSummary'
+import { JobScoreDetails, ScreeningPriorities } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
 import type { JobEvidenceRow } from '@/lib/optimizer/v3/jobEvidenceMap'
@@ -369,7 +369,7 @@ function SetupScreen() {
               <p className="mt-1 type-helper text-ink-soft">
                 {hasJobDescription
                   ? `${NAMES.jobDescription} added`
-                  : `No ${NAMES.jobDescription.toLowerCase()} — the ATS score will be an estimate`}
+                  : `No ${NAMES.jobDescription.toLowerCase()} — using typical Gulf requirements`}
               </p>
             </div>
             <button
@@ -419,7 +419,6 @@ function SetupScreen() {
               {LEVELS.map((option) => {
                 const selected = levelSelected && level === option.value
                 const recommended = check?.recommendedLevel === option.value
-                const estimate = check?.expected[option.value]
                 const Icon = option.icon
                 const id = `optimization-level-${option.value}`
                 return (
@@ -431,7 +430,7 @@ function SetupScreen() {
                       className="peer sr-only"
                       value={option.value}
                       aria-labelledby={`${id}-title${recommended ? ` ${id}-recommended` : ''}`}
-                      aria-describedby={`${id}-description ${id}-estimate`}
+                      aria-describedby={`${id}-description`}
                       checked={selected}
                       onChange={() => { setLevel(option.value); setLevelSelected(true) }}
                     />
@@ -467,18 +466,12 @@ function SetupScreen() {
                           ))}
                         </span>
                       </span>
-                      <span id={`${id}-estimate`} className="mt-auto border-t border-slate-100 px-3 py-2 text-xs font-medium leading-snug text-slate-700">
-                        {estimate === null ? 'Estimate pending: confirm dates' : estimate === undefined ? 'Checking job match…' : `Estimated match: ${estimate}%`}
-                      </span>
                     </label>
                   </div>
                 )
               })}
             </div>
             <p className="type-helper leading-snug text-ink-soft">Select only skills or duties you can confirm.</p>
-            {levelSelected && level === 'high' && typeof check?.highIfConfirmed === 'number' && typeof check.expected.high === 'number' && check.highIfConfirmed > check.expected.high ? (
-              <p className="type-helper leading-snug text-ink-soft">Potential match: {check.highIfConfirmed}% if you confirm the listed skills.</p>
-            ) : null}
 
             {/* Explicit skills are added only to this application resume. */}
             {levelSelected && level !== 'easy' && resumeSkills?.length ? (
@@ -631,7 +624,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
   }
   const tone =
     check.before === null
-      ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'ATS score pending clarification' }
+      ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'Some dates need a check' }
       : check.fieldMatch === 'same'
       ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'In your field' }
       : check.fieldMatch === 'related'
@@ -639,15 +632,10 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
         : { box: 'border-alert/30 bg-alert-soft', title: 'text-alert', label: 'Outside your field' }
   return (
     <Card tone="light" className={cn('flex flex-col gap-2.5 border-2 p-5', tone.box)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className={cn('type-label font-semibold', tone.title)}>{tone.label}</p>
-        <p className="type-helper text-ink-muted">
-          Your resume today: <strong className="font-mono text-ink">{check.before === null ? 'Pending clarification' : check.before}</strong>
-        </p>
-      </div>
-      <p className="type-helper text-ink-soft">{check.before === null ? 'Check dates to complete the estimate.' : 'Based on saved experience, not the employer’s ATS.'}</p>
-      {check.jobEvidence?.length ? <ProfileFitSummary rows={check.jobEvidence} /> : null}
-      {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Initial screening and score breakdown</summary><div className="mt-3 flex flex-col gap-4"><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
+      <p className={cn('type-label font-semibold', tone.title)}>{tone.label}</p>
+      {check.beforeScore?.v2 ? <ScreeningPriorities score={check.beforeScore} /> : null}
+      {check.beforeScore?.v2 ? <ResumeFitSummary score={check.beforeScore} original /> : check.jobEvidence?.length ? <ProfileFitSummary rows={check.jobEvidence} /> : null}
+      {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {!check.typical && check.jobEvidence?.length ? <JobEvidenceMap rows={check.jobEvidence.filter(row => !selectableTerms.has(row.term))} /> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
           title — shown, so the user sees exactly what the score is based on. */}
@@ -655,8 +643,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
         <div className="flex flex-col gap-2 rounded-ctl border border-gold/40 bg-gold-soft/60 p-3">
           <p className="type-helper font-semibold text-ink">No job advert pasted — matched against typical {title} requirements in the Gulf</p>
           <p className="type-helper leading-snug text-ink-soft">
-            Your resume is written for what most Gulf adverts for this title ask. A real advert uses its own words, and the ATS
-            looks for those exact words — so if you have the advert (even a WhatsApp message), paste it for a much stronger match.
+            Paste the real advert to check that employer’s requirements rather than typical ones.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={onPasteAdvert} className={buttonVariants({ variant: 'primary', size: 'sm' })}>
@@ -673,7 +660,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
           ) : null}
         </div>
       ) : null}
-      {check.askCertifications.length ? (
+      {!check.beforeScore?.v2 && check.askCertifications.length ? (
         <div className="flex flex-col gap-2 rounded-ctl border border-line bg-white p-3">
           <p className="type-helper font-semibold text-ink">This job asks for certificates your profile does not show</p>
           <p className="type-helper leading-snug text-ink-muted">Check these before applying. None are added automatically.</p>

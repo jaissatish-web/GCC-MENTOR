@@ -1,6 +1,7 @@
-import { recordedFacet } from './requirementFacets'
+import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementQuote, recordedFacet } from './requirementFacets'
 import type { CareerProfileFull } from '@/types/careerProfile'
 import { containsTermRaw } from '../text'
+import { assessScreeningCredential } from '../scoreV2'
 import { inflectedDutyEvidence, positiveStatements } from './claimChecks'
 import type { Requirement } from './engine'
 
@@ -23,12 +24,15 @@ export function exactExcerpt(text: string | null, value: unknown): string | null
   const quote = value.replace(/\s+/g, ' ').trim()
   const normalized = text.replace(/\s+/g, ' ')
   if (quote.length < 2 || quote.length > 320) return null
-  const start = normalized.toLowerCase().indexOf(quote.toLowerCase())
-  if (start < 0) return null
-  const end = start + quote.length
-  if ((/\p{L}|\p{N}/u.test(quote[0]) && /\p{L}|\p{N}/u.test(normalized[start - 1] ?? '')) ||
-      (/\p{L}|\p{N}/u.test(quote.at(-1) ?? '') && /\p{L}|\p{N}/u.test(normalized[end] ?? ''))) return null
-  return normalized.slice(start, end)
+  const lower = normalized.toLowerCase(), sought = quote.toLowerCase()
+  const word = /[\p{L}\p{N}]/u
+  for (let start = lower.indexOf(sought); start >= 0; start = lower.indexOf(sought, start + 1)) {
+    const end = start + quote.length
+    if ((word.test(quote[0]) && word.test(normalized[start - 1] ?? '')) ||
+        (word.test(quote.at(-1) ?? '') && word.test(normalized[end] ?? ''))) continue
+    return normalized.slice(start, end)
+  }
+  return null
 }
 
 const YEAR = String.raw`\b\d{1,2}\s*\+?\s*(?:years?|yrs?)\b`
@@ -75,7 +79,8 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
         for (const text of line.split(/\n/)) {
           const positive = positiveStatements(text).trim()
           if (!positive) continue
-          const quote = r.group === 'B' ? exactExcerpt(positive, r.quote) :
+          const quote = r.group === 'B' ? (!controlledRequirementEvidence(r.term) || affirmativeScopeEvidence(r.quote) ? exactExcerpt(positive, r.quote) : null) :
+            controlledRequirementEvidence(r.term) ? directRequirementQuote(text, r.term, r.kind === 'responsibility')?.slice(0, 320) ?? null :
             (r.coverageFacet ? recordedFacet(positive,r.term,r.kind==='responsibility') : containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
           if (quote) return { label, quote }
         }
@@ -86,10 +91,11 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
     if (r.group === 'A' && r.kind === 'education' && (r.educationAssessment?.status === 'met' || r.educationAssessment?.reason === 'employer_equivalence') && r.educationAssessment.evidence) {
       source = { label: 'Education', quote: r.educationAssessment.evidence }
     } else if (r.group === 'A' || r.group === 'B') {
-      if (role) source = find([...(r.group === 'A' && !r.coverageFacet ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
+      if (role) source = find([...(r.group === 'A' && !r.coverageFacet && !controlledRequirementEvidence(r.term) ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
       if (!source && r.group === 'A') {
         if (r.kind === 'certification') {
-          source = find((profile.certifications ?? []).map(c => c.name), 'Certifications')
+          const recorded = (profile.certifications ?? []).find(c => assessScreeningCredential([c.name], r.term).status === 'met')
+          source = recorded ? { label:'Certifications', quote:recorded.name } : null
         } else if (!['licence', 'experience_years', 'education'].includes(r.kind)) {
           source = find([profile.professional_summary], 'Career summary') ??
             find((profile.skills ?? []).map(s => s.name), 'Skills')

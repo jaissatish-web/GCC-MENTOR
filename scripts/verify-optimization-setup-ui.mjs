@@ -71,7 +71,7 @@ try {
    const pairs=await page.$$eval('label[for^="optimization-level-"]',cards=>cards.flatMap(card=>{
      const ink=(e)=>getComputedStyle(e).color
      const bg=(e)=>getComputedStyle(e).backgroundColor
-     const header=card.firstElementChild,body=card.children[1],estimate=card.lastElementChild
+     const header=card.firstElementChild,body=card.children[1]
      const title=header.querySelector('[id$="-title"]'), fit=body.querySelector('.text-ink')
      const recommendation=card.querySelector('#'+card.htmlFor+'-recommended')
      const visibleRecommendation=recommendation?.getBoundingClientRect().width?recommendation:body.querySelector('[aria-hidden="true"]')
@@ -80,7 +80,6 @@ try {
        ['Choose if',ink(fit.firstElementChild),bg(card)],
        ['Description',ink(fit),bg(card)],
        ...[...body.querySelectorAll('.text-slate-700 > span > span')].map(e=>['Change detail',ink(e),bg(card)]),
-       ['Estimate',ink(estimate),bg(card)],
        ...(visibleRecommendation?.innerText==='Recommended'?[['Recommended',ink(visibleRecommendation),bg(visibleRecommendation)]]:[]),
      ]
    }))
@@ -108,7 +107,7 @@ try {
  assert.match(cards[0].text,/summary and work bullets/)
  assert.match(cards[1].text,/Review suggested duties and skills/)
  assert.match(cards[2].text,/Review more suggested duties/)
- assert.match(cards[1].text,/Estimated match: 80%/)
+ assert.ok(cards.every(c=>!c.text.includes('Estimated match:')), 'No projected score on level buttons')
  assert.ok(cards.every(c=>!c.text.includes('Aim:')))
  const surfaces=await page.$$eval('label[for^="optimization-level-"]',es=>es.map(e=>getComputedStyle(e.firstElementChild).backgroundColor))
  assert.equal(new Set(surfaces).size,3,'Each level has its own surface colour')
@@ -208,8 +207,10 @@ try {
  await page.waitForFunction(()=>document.body.innerText.includes('New duty — confirmed by you'),{timeout:5000}).catch(async e=>{console.error('Preview body:',await page.evaluate(()=>document.body.innerText));throw e})
  assert.ok(await page.$('[data-job-fit-summary]'))
  if(process.env.OPTIMIZER_PREVIEW_DIR&&width===390) await (await page.$('[data-job-fit-summary]')).screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Result-Summary.png')})
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('Check before applying')&&document.body.innerText.includes('What changed')))
+ assert.ok(await page.evaluate(()=>!document.body.innerText.includes('Estimated match potential')))
  await clickText('summary','View score breakdown')
- assert.ok(await page.evaluate(()=>document.body.innerText.includes('Screening still needs attention')&&document.body.innerText.includes('PMP — not confirmed')&&document.body.innerText.includes('confirmed for this resume')))
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('Screening still needs attention')&&document.body.innerText.includes('PMP · Not established by the résumé')&&document.body.innerText.includes('confirmed for this resume')))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('1 instruction applied to this résumé')&&document.body.innerText.includes('Your résumé instruction was applied here.')&&document.body.innerText.includes('Added from your instruction')))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('New suggestion — not included')&&document.body.innerText.includes('Rewritten from your profile')))
  await clickText('summary','View original summary')

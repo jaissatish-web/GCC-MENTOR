@@ -1,9 +1,35 @@
 'use client'
-import type { MatchScore, ScoreV2Part } from '@/lib/optimizer/types'
+import type { MatchScore, ScoreV2Part, ScreeningRequirement } from '@/lib/optimizer/types'
 
 function coverageCount(part: ScoreV2Part | undefined): string | null {
   if (!part?.applicable || part.score === null || typeof part.matched !== 'number' || typeof part.total !== 'number' || part.total <= 0) return null
   return `${part.matched}/${part.total}`
+}
+
+function screeningCopy(item: ScreeningRequirement): string {
+  if (item.uncertainty_reason === 'insufficient_date_precision') return 'More precise dates needed'
+  switch (item.evidence_reason) {
+    case 'employer_equivalence': return 'Employer to confirm degree equivalence'
+    case 'ambiguous_requirement': return 'Degree requirement needs clarification'
+    case 'different_specialization': case 'missing_specialization': return 'Required specialization not shown'
+    case 'different_degree': case 'no_degree_record': return 'Requested degree not shown on this résumé'
+    case 'experience_scope_unconfirmed': return 'Recorded wording does not establish this scope or duration'
+    case 'credential_validity_unconfirmed': return 'Credential recorded; confirm it is current'
+    case 'credential_not_shown': return 'Credential not shown on this résumé'
+  }
+  if (item.status === 'met') return item.profile_evidence ? 'Recorded as ' + item.profile_evidence : 'Supported by recorded evidence'
+  if (item.status === 'unknown' && item.profile_evidence) return 'Recorded: ' + item.profile_evidence + '. Check the exact requirement.'
+  return item.status === 'unknown' ? 'Not established by the résumé' : 'Not met from the recorded details'
+}
+
+export function ScreeningPriorities({ score }: { score: MatchScore }) {
+  const unresolved = score.v2?.screening.filter(item => item.importance === 'must' && item.status !== 'met') ?? []
+  if (!unresolved.length) return null
+  return <div className="min-w-0 break-words rounded-ctl border border-gold/50 bg-gold-soft p-3 type-helper text-ink">
+    <p className="font-semibold">Check before applying</p>
+    <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.slice(0,3).map((item, i) => <li key={`${item.term}:${i}`}>{item.term} · {screeningCopy(item)}</li>)}</ul>
+    {unresolved.length > 3 ? <p className="mt-2">See all {unresolved.length} under score details.</p> : null}
+  </div>
 }
 
 /** Versioned report: mandatory screening remains visible regardless of the total. */
@@ -15,7 +41,7 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     {unresolved.length ? <div role="note" className="rounded-ctl border border-gold/50 bg-gold-soft p-3 type-helper text-ink">
       <p className="font-semibold">Screening still needs attention</p>
       <p className="mt-1">A strong keyword match does not resolve these mandatory requirements.</p>
-      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} — {item.uncertainty_reason === 'insufficient_date_precision' ? 'More precise dates needed' : item.evidence_reason === 'employer_equivalence' ? 'Employer to confirm degree equivalence' : item.evidence_reason === 'ambiguous_requirement' ? 'Degree requirement needs clarification' : item.evidence_reason === 'different_specialization' || item.evidence_reason === 'missing_specialization' ? 'Required specialization not shown' : item.evidence_reason === 'different_degree' || item.evidence_reason === 'no_degree_record' ? 'Requested degree not shown on this résumé' : item.status === 'unknown' ? 'not confirmed' : 'not met'}</li>)}</ul>
+      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} · {screeningCopy(item)}</li>)}</ul>
     </div> : null}
     <div className="grid gap-2 sm:grid-cols-2">
       {(['skills', 'responsibilities'] as const).map(key => {
@@ -30,7 +56,7 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     </div>
     {v2.screening.length ? <details className="rounded-ctl border border-line bg-canvas p-3">
       <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View all screening requirements</summary>
-      <ul className="space-y-1 type-helper text-ink-soft">{v2.screening.map((item, i) => <li key={`${item.term}:${i}`}>{item.term}: {item.uncertainty_reason === 'insufficient_date_precision' ? 'Insufficient date precision' : item.evidence_reason === 'employer_equivalence' ? `Employer to confirm equivalence${item.profile_evidence ? ` (recorded: ${item.profile_evidence})` : ''}` : item.status === 'met' ? (item.profile_evidence ? `recorded as ${item.profile_evidence}` : 'met from recorded evidence') : item.status === 'unmet' ? 'not met' : 'not confirmed'} · {item.importance === 'must' ? 'required' : 'preferred'}</li>)}</ul>
+      <ul className="space-y-1 type-helper text-ink-soft">{v2.screening.map((item, i) => <li key={`${item.term}:${i}`}>{item.term}: {screeningCopy(item)} · {item.importance === 'must' ? 'required' : 'preferred'}</li>)}</ul>
     </details> : null}
     <details className="rounded-ctl border border-line bg-canvas p-3">
       <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Quality checks and verification</summary>
