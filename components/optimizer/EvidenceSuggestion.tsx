@@ -1,4 +1,5 @@
 import type { JobEvidenceRow } from '@/lib/optimizer/v3/jobEvidenceMap'
+import { sameEvidenceWording } from './evidenceCopy'
 
 interface EvidenceSuggestionProps {
   term: string
@@ -12,21 +13,26 @@ interface EvidenceSuggestionProps {
 }
 
 export function EvidenceSuggestion({ term, importance, kind, evidence, sourceQuote, roleLabel, checked, onChange }: EvidenceSuggestionProps) {
+  const extraAdvert = evidence && !sameEvidenceWording(term, evidence.advert) ? evidence.advert : null
   return (
-    <label data-workspace-light data-evidence-card={checked ? 'selected' : 'unselected'}
-      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-card border p-3 shadow-sm transition-colors focus-within:ring-2 focus-within:ring-teal/60 ${checked ? 'border-teal-600 bg-teal-50' : 'border-line bg-white hover:border-teal-400'}`}>
-      <input type="checkbox" className="mt-1 size-4 shrink-0 accent-teal" checked={checked} onChange={event => onChange(event.target.checked)} />
-      <span className="min-w-0 flex-1 break-words type-helper text-slate-800">
-        <span className="block font-semibold text-slate-900">{kind === 'duty' ? 'I have performed: ' : 'I have this skill: '}{term}</span>
-        <span className="mt-1.5 flex flex-wrap gap-1.5">
-          <span data-evidence-importance className={`rounded-full px-2 py-0.5 type-caption font-semibold ${importance === 'must' ? 'bg-blue-100 text-blue-900' : 'bg-violet-100 text-violet-900'}`}>{importance === 'must' ? 'Required by this role' : 'Preferred for this role'}</span>
-          {checked ? <span data-evidence-selected className="rounded-full bg-teal-700 px-2 py-0.5 type-caption font-semibold text-white">Selected</span>
-            : evidence?.question ? <span data-evidence-priority className="rounded-full bg-amber-100 px-2 py-0.5 type-caption font-semibold text-amber-950">Check first</span> : null}
+    <div data-workspace-light data-evidence-card={checked ? 'selected' : 'unselected'}
+      className={`min-w-0 rounded-card border shadow-sm transition-colors focus-within:ring-2 focus-within:ring-teal/60 ${checked ? 'border-teal-600 bg-teal-50' : 'border-line bg-white hover:border-teal-400'}`}>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 p-3">
+        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-teal" checked={checked} onChange={event=>onChange(event.target.checked)} />
+        <span className="min-w-0 flex-1 break-words text-slate-800 type-helper">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold text-slate-900">{term}</span>
+            <span data-evidence-importance className={`rounded-full px-2 py-0.5 type-caption font-medium ${importance==='must'?'bg-blue-100 text-blue-900':'bg-violet-100 text-violet-900'}`}>{importance==='must'?'Required':'Preferred'}</span>
+            {checked ? <span data-evidence-selected className="rounded-full bg-teal-700 px-2 py-0.5 type-caption font-semibold text-white">Selected</span> : null}
+          </span>
+          {kind==='duty' && sourceQuote ? <span data-evidence-related className="mt-1.5 block rounded-md bg-amber-50 px-2 py-1.5 text-amber-950"><strong>Related:</strong> “{sourceQuote}”</span> : null}
+          <span className="mt-2 block text-slate-700">{kind==='duty' ? <>I did this at <strong>{roleLabel || 'this role'}</strong>.</> : 'I have this skill. Add it to this résumé only.'}</span>
         </span>
-        {evidence ? <span data-evidence-advert className="mt-2 block rounded-md border-l-2 border-blue-400 bg-blue-50 px-2.5 py-2 text-blue-950"><strong>From the job advert:</strong> {evidence.advert}</span> : null}
-        {kind === 'duty' && sourceQuote ? <span data-evidence-related className="mt-1.5 block rounded-md border-l-2 border-amber-400 bg-amber-50 px-2.5 py-2 text-amber-950"><strong>Related experience:</strong> “{sourceQuote}” <span>(does not confirm this duty)</span></span> : null}
-        <span className="mt-2 block text-slate-700">{kind === 'duty' ? <>Add under: {roleLabel || 'Work experience'}</> : 'Add to the skills section of this resume only'}</span>
-      </span>
-    </label>
+      </label>
+      {extraAdvert ? <details className="mx-3 mb-2 ml-10 text-slate-700 type-helper">
+        <summary className="min-h-9 cursor-pointer py-1">View advert wording</summary>
+        <p data-evidence-advert className="break-words rounded-md bg-blue-50 px-2 py-1 text-blue-950">{extraAdvert}</p>
+      </details> : null}
+    </div>
   )
 }

@@ -1,9 +1,10 @@
+import { recordedFacet } from './v3/requirementFacets'
 import { dateBounds } from '@/lib/profileDatePrecision'
 /** Job-specific application score. Pure, client/server identical; historical targets retain match-v1. */
 import type { ScoreDocument } from './score'
 import type { JobTargetProfile, KeywordCredit, MatchScore, QualityCheck, ScoreV2Bucket, ScoreV2Part, ScreeningRequirement, TargetKeyword } from './types'
 import { containsTerm, containsTermInSentence, prepare, wordCount } from './text'
-import { positiveStatements } from './v3/claimChecks'
+import { inflectedDutyEvidence, positiveStatements } from './v3/claimChecks'
 import { experienceRequirementMet } from './experienceMet'
 import { assessEducationLines } from './v3/educationEvidence'
 
@@ -53,9 +54,15 @@ export function uniqueScoredRequirements(keywords: readonly TargetKeyword[]): Ta
   return rows
 }
 
-function creditFor(doc: ScoreDocument, k: TargetKeyword): KeywordCredit {
+function creditFor(doc: ScoreDocument, k: TargetKeyword, verifiedActionForms: boolean): KeywordCredit {
   const where: string[] = []
-  const exact = (text: string) => containsTerm(prepare(positiveStatements(text)), k.term, k.aliases)
+  if (k.coverage_facet) {
+    const duty = k.kind === 'responsibility'
+    for (const role of doc.experience) if (role.bullets.some(text=>recordedFacet(text,k.term,duty))) where.push(role.entryId)
+    if (!duty && doc.skills.some(text=>recordedFacet(text,k.term,false))) where.push('skills')
+    return { term:k.term, importance:k.importance, kind:k.kind, credit:where.length ? 1 : 0, where }
+  }
+  const exact = (text: string) => containsTerm(prepare(positiveStatements(text)), k.term, k.aliases) || (verifiedActionForms && k.kind === 'responsibility' && inflectedDutyEvidence(text, k.term))
   const loose = (text: string) => containsTermInSentence(positiveStatements(text), k.term, k.aliases)
   let roleCredit = 0
   for (const role of doc.experience) {
@@ -163,8 +170,8 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
         r = { ...r, uncertainty_reason: assessed.status === 'unknown' ? 'insufficient_date_precision' : undefined }
       }
     }
-    if (r.kind === 'education' && target.education_evidence_version === 1) {
-      const assessed = assessEducationLines(doc.education, r.term)
+    if (r.kind === 'education' && target.education_evidence_version) {
+      const assessed = assessEducationLines(doc.education, r.term, target.education_evidence_version === 2)
       status = assessed.status
       r = { ...r, evidence_reason: assessed.reason, profile_evidence: assessed.evidence ?? undefined }
     } else if (r.kind === 'education' || r.kind === 'certification' || r.kind === 'licence') {
@@ -183,7 +190,7 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
 export function scoreResumeV2(doc: ScoreDocument, target: JobTargetProfile): MatchScore {
   const unique = uniqueScoredRequirements(target.keywords)
   const requirements = unique.filter(k => !fixed(k))
-  const credits = requirements.map(k => creditFor(doc, k))
+  const credits = requirements.map(k => creditFor(doc, k, target.duty_evidence_version === 1))
   const q = quality(doc, target)
   const screen = screening(doc, target, unique)
   const durationPending = screen.some(r => r.uncertainty_reason === 'insufficient_date_precision')

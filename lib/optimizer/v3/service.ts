@@ -1,3 +1,4 @@
+import { applyRoleInstructions, excludesNewRolePoint, omitInstructionSkill, planApplicationNotes, projectInstructionResponsibilities } from '../applicationNotes'
 import { jobEvidenceMap, type JobEvidenceRow } from './jobEvidenceMap'
 /**
  * Optimizer v3 — the bridge between the engine (./engine.ts) and the product
@@ -38,13 +39,12 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v7-job-evidence-map:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v9-requirement-coverage:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
-/** The profile's version without its certificates: a certificate added on the level screen keeps the analysis. */
-// Certificates AND skills are left out: both can be confirmed on the level
-// screen ("Yes, I have it" / High's tick-list), and both are applied in code.
-const workKey = (p: CareerProfileFull) => profileFingerprint({ ...p, certifications: [], skills: [] })
+/** Certificates are rechecked after cache reads. Saved skill changes must
+ * invalidate grouping because they can establish or remove a scored facet. */
+const workKey = (p: CareerProfileFull) => profileFingerprint({ ...p, certifications: [] })
 
 const CERT_WORDS = /\b(certifications?|certificates?|certified|credentials?|licen[cs]es?|card)\b/gi
 
@@ -156,7 +156,7 @@ export function qualificationsOf(a: AnalysisV3): number | null {
 
 /** The best score a level can honestly reach: every allowed keyword placed. */
 function ceilingAt(base: ScoreDocument, a: AnalysisV3, level: OptimizationLevel, target: ReturnType<typeof targetFromAnalysis>, quals: number | null, extraCerts: string[] = [], extraSkills: string[] = []) {
-  const allowed = [...a.requirements.filter((q) => q.group === 'A' && !FIXED.has(q.kind)), ...addableAt(a, level)].map((q) => q.term)
+  const allowed = [...a.requirements.filter((q) => q.group === 'A' && !q.coverageFacet && !q.scopeReview && !FIXED.has(q.kind)), ...addableAt(a, level)].map((q) => q.term)
   const doc: ScoreDocument = {
     ...base,
     experience: [...base.experience, { entryId: 'ceiling', role: '', bullets: allowed }],
@@ -272,15 +272,25 @@ export async function buildV3(opts: {
   giveUpAt?: number
 }): Promise<BuildV3Result> {
   const { profile, target: tf, level, selectedBlocks, jobDescription: jd } = opts
+  const notes = selectedBlocks.applicationNotes && planApplicationNotes(selectedBlocks.applicationNotes, profile, level)
+  if (notes && 'error' in notes) return { ok: false, status: 422, error: notes.error }
+  const plan = notes ? notes.plan : null
   const a = selectedAnalysis(opts.analysis, selectedBlocks, level)
   const preselected = Array.isArray(selectedBlocks.confirmedRequirements)
   const title = tf.target_job_title
-  const additions = confirmedResumeSkills(opts.analysis, selectedBlocks, level).filter(s => !profileListsSkill(profile, s.term))
+  const additions = confirmedResumeSkills(opts.analysis, selectedBlocks, level).filter(s => !profileListsSkill(profile, s.term) && (!plan || !omitInstructionSkill(plan, s.term)))
   // Application-only facts are never passed to the writer as company evidence.
   // They are appended after writing, exclusively in this document's Skills list.
   const scopedProfile: CareerProfileFull = {
     ...profile,
-    skills: [...profile.skills, ...additions.map((s, i) => ({
+    ...(plan ? {
+      work_experience: profile.work_experience.map(role => {
+        const exact = applyRoleInstructions(plan, role)
+        return { ...role, company: plan.companies.get(role.id) ?? role.company, ...(exact ? { description: exact.description } : {}) }
+      }),
+      projects: profile.projects?.map(p => ({ ...p, responsibilities: projectInstructionResponsibilities(plan, p.id, p.responsibilities) })),
+    } : {}),
+    skills: [...profile.skills.filter(s => !plan || !omitInstructionSkill(plan, s.name)), ...additions.map((s, i) => ({
       id: `resume-skill:${sha256(s.id)}`, profile_id: profile.id, name: s.term,
       sort_order: Math.max(-1, ...profile.skills.map(k => k.sort_order)) + i + 1,
       created_at: profile.updated_at ?? profile.created_at,
@@ -303,11 +313,12 @@ export async function buildV3(opts: {
     const job = w.jobs.find((j) => j.id === e.id)
     const selected = selectedBlocks.experienceIds.includes(e.id)
     const source = e.highlights ?? []
+    const exact = plan && applyRoleInstructions(plan, e)
     if (!job || !selected) {
-      blocks.push({ profile_experience_id: e.id, was_optimized: false, generated_bullets: null, source_bullets: source, claims: [] })
+      blocks.push({ profile_experience_id: e.id, was_optimized: Boolean(exact), generated_bullets: exact?.bullets ?? null, ...(exact ? { user_edited_bullets: exact.bullets } : {}), source_bullets: source, claims: [] })
       continue
     }
-    const newPts = preselected
+    const candidatePoints = preselected
       ? addable.filter(r => r.location === e.id && job.bullets.some(b => b.isNew && containsTermRaw(b.text, r.term)))
         .filter(r => !source.some(b => containsTermRaw(b, r.term)))
         .map(r => confirmedDutyText(r.term))
@@ -315,6 +326,7 @@ export async function buildV3(opts: {
         .slice(0, level === 'easy' ? 0 : maxNewPoints(level))
         .map(text => ({ text, isNew: true }))
       : job.bullets.filter(b => b.isNew)
+    const newPts = candidatePoints.filter(b => !plan || !excludesNewRolePoint(plan, e.id, b.text))
     newPts.forEach((b, i) => {
       suggestions.push({
         id: `${e.id}:v3:${i}`,
@@ -326,11 +338,17 @@ export async function buildV3(opts: {
     })
     if (job.keptOriginal) kept.push({ block: e.id, reason: 'grounding' })
     const rewritten = job.keptOriginal ? source : job.bullets.filter((b) => !b.isNew).map((b) => b.text)
-    const generated = preselected ? [...rewritten, ...newPts.map(b => b.text)] : rewritten
+    const prioritized = plan?.roles.get(e.id)?.some(edit => edit.action !== 'add')
+    // Removing, retaining or prioritizing exact source lines takes precedence
+    // over the writer for this block. Adding alone can preserve its approved rewrite.
+    const fixed = exact && !prioritized && plan ? applyRoleInstructions(plan, { ...e, highlights: rewritten })?.bullets : exact?.bullets
+    const preserved = fixed ?? rewritten
+    const generated = preselected ? [...preserved, ...newPts.map(b => b.text).filter(text => !preserved.some(x => x.toLowerCase() === text.toLowerCase()))] : preserved
     blocks.push({
       profile_experience_id: e.id,
-      was_optimized: !job.keptOriginal || (preselected && newPts.length > 0),
-      generated_bullets: job.keptOriginal && !(preselected && newPts.length > 0) ? null : generated,
+      was_optimized: Boolean(exact) || !job.keptOriginal || (preselected && newPts.length > 0),
+      generated_bullets: !exact && job.keptOriginal && !(preselected && newPts.length > 0) ? null : generated,
+      ...(exact ? { user_edited_bullets: generated } : {}),
       source_bullets: source,
       claims: [],
     })
@@ -384,7 +402,19 @@ export async function buildV3(opts: {
       ...(after.v2?.screening ?? []).filter(q => q.status !== 'met' && q.uncertainty_reason !== 'insufficient_date_precision').map(q => ({term:q.term, importance:q.importance, kind:kindOf(q.kind)})),
     ].map(q => [`${q.kind}:${q.term.toLowerCase()}`, q])).values()],
     kept_original: kept,
-    ...(jd && !opts.typicalAdvert ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds) } : {}),
+    ...(a.requirements.some(row=>row.scopeReview) ? { requirement_scope_review: a.requirements.filter(row=>row.scopeReview).map(row=>row.advertQuote ?? row.term).slice(0,12) } : {}),
+    ...(plan?.count ? {
+      application_notes_applied: plan.count,
+      application_note_roles: [...new Set([...plan.roles.keys(), ...plan.companies.keys()])],
+      application_note_projects: [...plan.projects.keys()],
+      application_note_bullets: documentSnapshot.experience.flatMap(row => {
+        const original = profile.work_experience.find(role=>role.id===row.entry.id)
+        const originalLines = [...(original?.highlights ?? []), ...(original?.description ?? '').split(/\r?\n/)]
+        return (plan.roles.get(row.entry.id) ?? []).filter(edit=>edit.action==='add' && row.bullets.includes(edit.value) && !originalLines.includes(edit.value))
+          .map(edit=>({block:row.entry.id,text:edit.value}))
+      }),
+    } : {}),
+    ...(jd && !opts.typicalAdvert ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds.filter(id => !plan?.roles.has(id))) } : {}),
     generated_at: new Date().toISOString(),
     suggestions,
     resume_only_skills: additions.map(s => ({id: `resume-skill:${sha256(s.id)}`, term:s.term})),

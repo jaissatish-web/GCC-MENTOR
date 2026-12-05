@@ -16,6 +16,7 @@ import {
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
+import { ProfileFitSummary } from '@/components/optimizer/JobFitSummary'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
@@ -24,6 +25,7 @@ import { PartBars } from '@/components/optimizer/MatchScore'
 import type { OptimizationLevel } from '@/types/package'
 import { Alert } from '@/components/ui/Alert'
 import { CTA, NAMES } from '@/lib/serviceLabels'
+import { APPLICATION_NOTES_EXAMPLES, APPLICATION_NOTES_MAX } from '@/lib/optimizer/applicationNotes'
 
 /** Step 2: job check, recommended level and explicit choices before building.
  * Score goals are evidence-limited; final measured scores and editable review
@@ -125,9 +127,15 @@ function SetupScreen() {
   const [firstTime, setFirstTime] = useState(false)
   const [consented, setConsented] = useState(true)
   const [agreed, setAgreed] = useState(false)
+  const [applicationNotes, setApplicationNotes] = useState('')
+  const [notesConfirmed, setNotesConfirmed] = useState(false)
+  const [notesError, setNotesError] = useState<string | null>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
+  const needsNotesConfirmation = Boolean(applicationNotes.trim()) && !notesConfirmed
   const didInit = useRef(false)
   const lastCheck = useRef(-1)
   const [checkRun, setCheckRun] = useState(0)
+  useEffect(() => { if (notesError && !submitting) notesRef.current?.focus() }, [notesError, submitting])
 
   useEffect(() => {
     if (didInit.current) return
@@ -243,8 +251,9 @@ function SetupScreen() {
   const checkReady = checkState === 'done' && check !== null
   const needsAgreement = levelSelected && level !== 'easy' && !consented
   const onSubmit = useCallback(async () => {
-    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || (needsAgreement && !agreed)) return
+    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)) return
     setError(null)
+    setNotesError(null)
     setSubmitting(true)
     try {
       const res = await fetch('/api/optimize', {
@@ -257,7 +266,8 @@ function SetupScreen() {
             target_industry: draft.target_industry.trim() !== '' ? draft.target_industry : null,
           },
           jobDescription: hasJobDescription ? draft.job_description : null,
-          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills },
+          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills, ...(applicationNotes.trim() ? { applicationNotes: applicationNotes.trim() } : {}) },
+          ...(applicationNotes.trim() && notesConfirmed ? { confirmApplicationNotes: true } : {}),
           level,
           analysisId: null,
           ...(needsAgreement && agreed ? { acceptTerms: true } : {}),
@@ -265,7 +275,11 @@ function SetupScreen() {
       })
       const responseBody = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setError((responseBody?.error as string) ?? 'Could not start the optimization. Please try again.')
+        if (responseBody?.code === 'APPLICATION_NOTES') {
+          setNotesError((responseBody?.error as string) ?? 'Please check your résumé instructions.')
+        } else {
+          setError((responseBody?.error as string) ?? 'Could not start the optimization. Please try again.')
+        }
         setSubmitting(false)
         return
       }
@@ -299,7 +313,7 @@ function SetupScreen() {
       setError('Network error. Please check your connection and try again.')
       setSubmitting(false)
     }
-  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed])
+  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed, applicationNotes, notesConfirmed, needsNotesConfirmation])
 
   if (!draft) {
     return (
@@ -461,7 +475,7 @@ function SetupScreen() {
                 )
               })}
             </div>
-            <p className="type-helper leading-snug text-ink-soft">Estimates use your saved experience, not an employer’s ATS. Confirm only duties or skills you actually have.</p>
+            <p className="type-helper leading-snug text-ink-soft">Select only skills or duties you can confirm.</p>
             {levelSelected && level === 'high' && typeof check?.highIfConfirmed === 'number' && typeof check.expected.high === 'number' && check.highIfConfirmed > check.expected.high ? (
               <p className="type-helper leading-snug text-ink-soft">Potential match: {check.highIfConfirmed}% if you confirm the listed skills.</p>
             ) : null}
@@ -470,7 +484,7 @@ function SetupScreen() {
             {levelSelected && level !== 'easy' && resumeSkills?.length ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-teal/30 bg-canvas p-4">
                 <h2 className="type-label font-semibold text-ink">Choose skills for this resume only</h2>
-                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">Tick each skill you have. It won’t be linked to an employer or saved to your Career Profile.</p>
+                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">For this résumé only, not your saved profile.</p>
                 {prioritize(resumeSkills).map(item => <EvidenceSuggestion key={item.id} kind="skill" term={item.term} importance={item.importance}
                   evidence={evidenceFor(item.term)} checked={confirmedSkills.includes(item.id)}
                   onChange={checked => setConfirmedSkills(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />)}
@@ -503,7 +517,7 @@ function SetupScreen() {
             {levelSelected && level !== 'easy' ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-line bg-canvas p-3">
                 <h2 className="type-label font-semibold text-ink">Choose additional duties you have actually performed</h2>
-                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Tick each duty only if you performed it in the role shown. You can edit or undo additions in the final review.</p>
+                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Tick only duties you actually performed in the role shown.</p>
                 {availableSuggestions.length ? prioritize(availableSuggestions).map(item => (
                   <EvidenceSuggestion key={item.id} kind="duty" term={item.term} importance={item.importance}
                     evidence={evidenceFor(item.term)} sourceQuote={item.quote}
@@ -516,6 +530,41 @@ function SetupScreen() {
             ) : null}
           </fieldset>
         </Card>
+
+        {levelSelected ? (
+          <Card tone="light" className="flex flex-col gap-3 border-teal/25 p-4 sm:p-5">
+            <div>
+              <label htmlFor="application-notes" className="type-label font-semibold text-ink">Anything else we should follow?</label>
+              <span className="ml-2 type-helper text-ink-muted">Optional</span>
+              <p id="application-notes-help" className="mt-1 type-helper text-ink-soft">One instruction per line. Name the role or project. Changes apply to this résumé only.</p>
+            </div>
+            <textarea
+              ref={notesRef}
+              id="application-notes"
+              aria-describedby={notesError ? 'application-notes-help application-notes-error' : 'application-notes-help'}
+              aria-invalid={Boolean(notesError)}
+              value={applicationNotes}
+              maxLength={APPLICATION_NOTES_MAX}
+              disabled={submitting}
+              rows={3}
+              placeholder={APPLICATION_NOTES_EXAMPLES[0]}
+              onChange={event => { setApplicationNotes(event.target.value); setNotesConfirmed(false); setNotesError(null) }}
+              className="min-h-24 w-full resize-y rounded-ctl border border-line bg-white px-3 py-2.5 text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+            />
+            <details className="type-helper text-ink-soft">
+              <summary className="min-h-8 cursor-pointer text-ink">See examples</summary>
+              <ul className="list-disc space-y-1 pl-5">{APPLICATION_NOTES_EXAMPLES.map(text => <li key={text}>{text}</li>)}</ul>
+              <p className="mt-2">To add new experience, choose Moderate or Hard. Use the exact saved text for a removal.</p>
+            </details>
+            {notesError ? <p id="application-notes-error" role="alert" className="type-helper font-medium text-red-700">{notesError}</p> : null}
+            {applicationNotes.trim() ? (
+              <label className="flex cursor-pointer items-start gap-2 type-helper text-ink">
+                <input type="checkbox" checked={notesConfirmed} disabled={submitting} onChange={event => setNotesConfirmed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-teal" />
+                <span>I confirm that any added or corrected information is true and for this résumé only.</span>
+              </label>
+            ) : null}
+          </Card>
+        ) : null}
 
         {/* 3. What you get */}
         <div className="rounded-card border border-teal/30 bg-teal-soft/50 px-4 py-3 type-helper leading-relaxed text-ink-soft">
@@ -530,7 +579,7 @@ function SetupScreen() {
             <ul className="flex flex-col gap-1.5 type-helper leading-snug text-ink-soft">
               <li>• <strong className="text-ink">Easy</strong> rewords only what your profile says.</li>
               <li>• <strong className="text-ink">Moderate</strong> and <strong className="text-ink">Hard</strong> offer separate suggestions for duties you may have performed. Select only what is true.</li>
-              <li>• Your certificates, education, employers, job titles, dates and personal details are never added or changed.</li>
+              <li>• The optimizer does not invent or change qualifications, employers, titles or dates. You can explicitly correct an employer spelling for this résumé.</li>
               <li>• Only duties you confirm for this application are included. Unselected suggestions are not added; review every generated line before using it.</li>
             </ul>
             <label className="flex cursor-pointer items-start gap-2.5 rounded-ctl border border-line bg-canvas p-3 type-helper text-ink">
@@ -554,7 +603,7 @@ function SetupScreen() {
         <Button
           variant="purchase"
           className="w-full"
-          disabled={!checkReady || !levelSelected || submitting || !profileId || nothingSelected || (needsAgreement && !agreed)}
+          disabled={!checkReady || !levelSelected || submitting || !profileId || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)}
           onClick={onSubmit}
         >
           {CTA.optimizeCv}
@@ -584,7 +633,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
     check.before === null
       ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'ATS score pending clarification' }
       : check.fieldMatch === 'same'
-      ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'Strong match — this job is in your field' }
+      ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'In your field' }
       : check.fieldMatch === 'related'
         ? { box: 'border-gold-line bg-gold-bg', title: 'text-gold-text', label: 'Partly your field' }
         : { box: 'border-alert/30 bg-alert-soft', title: 'text-alert', label: 'Outside your field' }
@@ -596,14 +645,8 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
           Your resume today: <strong className="font-mono text-ink">{check.before === null ? 'Pending clarification' : check.before}</strong>
         </p>
       </div>
-      <p className="type-helper leading-relaxed text-ink-soft">
-        {check.before === null ? `Insufficient date precision. Your ${check.candidateField} experience and this ${check.jobField} role can still be reviewed; other assessable results remain available.` : check.fieldMatch === 'same'
-          ? `Your experience (${check.candidateField}) matches this ${check.jobField} role.`
-          : check.fieldMatch === 'related'
-            ? `Your experience (${check.candidateField}) shares part of the work of this ${check.jobField} role. Requirements outside your field stay unmet, so the score has a ceiling.`
-            : `This job is ${check.jobField}; your experience is ${check.candidateField}. Even after optimization your resume will score low for it (up to ${check.expected.high}) — jobs in your own field will score much higher. You can still go ahead.`}
-      </p>
-      {check.beforeScore?.v2 ? <p className="type-helper text-ink-muted">Level estimates show potential based on your recorded experience. The final comparison scores the actual before and after documents. Grammar and Word export checks may still be incomplete.</p> : null}
+      <p className="type-helper text-ink-soft">{check.before === null ? 'Check dates to complete the estimate.' : 'Based on saved experience, not the employer’s ATS.'}</p>
+      {check.jobEvidence?.length ? <ProfileFitSummary rows={check.jobEvidence} /> : null}
       {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Initial screening and score breakdown</summary><div className="mt-3 flex flex-col gap-4"><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {!check.typical && check.jobEvidence?.length ? <JobEvidenceMap rows={check.jobEvidence.filter(row => !selectableTerms.has(row.term))} /> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
@@ -633,7 +676,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
       {check.askCertifications.length ? (
         <div className="flex flex-col gap-2 rounded-ctl border border-line bg-white p-3">
           <p className="type-helper font-semibold text-ink">This job asks for certificates your profile does not show</p>
-          <p className="type-helper leading-snug text-ink-muted">These are screening requirements to verify before applying. They are not added automatically. A higher keyword score does not resolve a missing qualification or licence.</p>
+          <p className="type-helper leading-snug text-ink-muted">Check these before applying. None are added automatically.</p>
           <ul className="flex flex-col divide-y divide-line">
             {check.askCertifications.map(cert => <li key={cert.term} className="flex flex-wrap items-center justify-between gap-2 py-2 type-helper"><span className="text-ink">{cert.term}{cert.importance === 'must' ? <span className="ml-1.5 type-caption font-semibold text-alert">required</span> : null}</span></li>)}
           </ul>

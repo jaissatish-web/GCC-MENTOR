@@ -29,4 +29,10 @@ assert.equal(lines(['Master of Public Health Administration — Test University'
 assert.equal(assess([{ degree: 'B.Tech', field_of_study: 'Mechatronics' }], 'B.Tech in Mechatronics').status, 'met')
 assert.equal(assess([{degree:'B.Tech'}], 'B.Tech and MBA').status, 'unknown')
 assert.equal(lines(['Bachelor of Science in Electrical Technology'], 'Bachelor’s degree in Engineering').status, 'unmet')
+const aramco = "Bachelor’s degree in Instrumentation Engineering, Control Engineering, or equivalent"
+assert.deepEqual(assess(controls,aramco,true),{status:'unknown',evidence:'B.Tech — Electronics & Communication Engineering',reason:'employer_equivalence'})
+assert.equal(assess([{degree:'B.Tech',field_of_study:'Control Engineering'}],aramco,true).status,'met')
+assert.equal(assess([{degree:'B.Tech',field_of_study:'Instrumentation Engineering'}],aramco,true).status,'met')
+assert.notEqual(assess([{degree:'B.Com',field_of_study:'Commerce'}],aramco,true).reason,'employer_equivalence')
+assert.equal(assess(controls,'Bachelor’s degree in Instrumentation Engineering',true).status,'unmet')
 console.log('PASS: recorded degree equivalence, exact variants, branch, unrelated profiles, incomplete records, and institution exclusion')

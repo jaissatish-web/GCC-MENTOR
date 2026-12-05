@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import puppeteer from 'puppeteer-core'
 const root=process.cwd(),require=createRequire(import.meta.url),dir=mkdtempSync(join(tmpdir(),'optimizer-setup-'))
-let server,browser,submitted,failCheck=false,profileFailure=0
+let server,browser,submitted,failCheck=false,profileFailure=0,failNotes=false
 const errors=[]
 const pkg=JSON.parse(readFileSync(root+'/scripts/fixtures/studioFixture.json','utf8')).pkg
 const owner=pkg.document_snapshot.experience[0].entry.id
@@ -15,6 +15,11 @@ const confirmedText='Prepared handover documentation for operations.'
 pkg.document_snapshot.experience[0].bullets.push(confirmedText)
 pkg.match_report={report_version:1,before:{total:55},after:{total:80},auto_applied:true,target:{scoring_version:'match-v2',job_title:'Project Engineer',title_variants:[],keywords:[{term:'SAP PM',kind:'tool',importance:'must',aliases:[]},{term:'handover documentation',kind:'responsibility',importance:'must',aliases:[]}],screening_requirements:[{term:'PMP',kind:'certification',importance:'must',status:'unknown'}]},suggestions:[{id:'confirmed-1',block:owner,requirement:'handover documentation',text:confirmedText,status:'confirmed'},{id:'pending-1',block:owner,requirement:'planning',text:'Coordinated planning with operations.',status:'pending'}]}
 pkg.document_snapshot.skills.push({id:'resume-skill-1',profile_id:pkg.profile_id,name:'SAP PM',sort_order:99,created_at:''})
+pkg.match_report.application_notes_applied=1
+pkg.match_report.application_note_roles=[owner]
+const noteLine="Logged calibration checks in the test register."
+pkg.document_snapshot.experience[0].bullets.push(noteLine)
+pkg.match_report.application_note_bullets=[{block:owner,text:noteLine}]
 pkg.match_report.resume_only_skills=[{id:'resume-skill-1',term:'SAP PM'}]
 let savedPreview=null
 try {
@@ -32,7 +37,7 @@ try {
  if(p==='/api/packages/preview-fixture'){if(req.method==='PATCH'){let raw='';for await(const c of req)raw+=c;savedPreview=JSON.parse(raw);return send({success:true})}return send({package:pkg})}
  if(p==='/api/profile')return profileFailure?send({error:'Unavailable'},profileFailure):send({id:'profile-1',work_experience:[{id:'role-1',company:'Fictional Energy',role:'Engineer',highlights:['Maintained controls']}]})
  if(p==='/api/optimize/check')return failCheck?send({error:'Failed'},503):send({check:{mode:'job_description',fieldMatch:'same',candidateField:'Instrumentation',jobField:'Instrumentation',before:55,expected:{easy:65,moderate:80,high:90},recommendedLevel:'moderate',askCertifications:[],askSkills:[],jobEvidence:[{term:'handover documentation',importance:'must',status:'ask',advert:'Control maintenance and handover documentation',source:{quote:'Maintained controls',label:'Engineer · Fictional Energy'},question:true},{term:'SAP PM',importance:'must',status:'ask',advert:'SAP PM experience required',source:null,question:false},{term:'PMP',importance:'must',status:'gap',advert:'PMP required',source:null,question:false}],resumeSkills:[{id:'skill-1',term:'SAP PM',kind:'tool',importance:'must'},{id:'skill-2',term:'AutoCAD',kind:'tool',importance:'nice'}],dutySuggestions:[{id:'duty-1',term:'handover documentation',block:'role-1',quote:'Maintained controls',importance:'must',levels:['moderate','high']},{id:'duty-2',term:'team coordination',block:'role-1',quote:'Maintained controls',importance:'nice',levels:['high']}]},consented:true})
- if(p==='/api/optimize'){let raw='';for await(const c of req)raw+=c;submitted=JSON.parse(raw);return send({success:true,packageId:'fixture-package'})}
+ if(p==='/api/optimize'){let raw='';for await(const c of req)raw+=c;submitted=JSON.parse(raw);return failNotes ? send({error:'Instruction 1: Use the exact saved role name.',code:'APPLICATION_NOTES'},422) : send({success:true,packageId:'fixture-package'})}
  if(p==='/fixture.js'){res.setHeader('Content-Type','text/javascript');return res.end(readFileSync(dir+'/fixture.js'))}
  if(p.startsWith('/_next/')){try{res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'font/woff2');return res.end(readFileSync(root+'/.next/'+p.slice(7)))}catch{res.statusCode=404;return res.end()}}
  res.setHeader('Content-Type','text/html');res.end(`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${css}</head><body class="${fontClass}"><div class="app-shell"${p==='/optimize/setup'?' data-workspace-theme':''}><div id="root"></div></div><script>sessionStorage.setItem('optimization_target_draft',JSON.stringify({target_job_title:'Instrument Engineer',job_description:'Control maintenance and handover documentation',target_industry:'Energy'}))</script><script src="/fixture.js"></script></body></html>`)
@@ -88,7 +93,7 @@ try {
  await checkCardContrast()
  const disclosure = 'Job match details'
  await clickText('summary',disclosure)
- assert.ok(await page.evaluate(()=>document.body.innerText.includes('PMP required')))
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('PMP')))
  assert.equal(await page.$$eval('details',es=>es.filter(e=>e.querySelector('summary')?.textContent.includes('Job match details')).flatMap(e=>[...e.querySelectorAll('input')]).length),0)
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Evidence map must fit viewport')
  await clickText('summary',disclosure)
@@ -119,8 +124,17 @@ try {
  await clickText('label[for^="optimization-level-"]','Moderate')
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.filter(e=>e.checked).length),0)
  assert.ok(await page.$('details[open]'))
- const handoverRow = await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('I have performed: handover documentation'))?.innerText)
- for (const expected of ['Required by this role','From the job advert:','Control maintenance and handover documentation','Related experience:','does not confirm this duty','Check first','Add under: Engineer']) assert.ok(handoverRow.includes(expected),expected)
+ const handoverRow = await page.$$eval('[data-evidence-card] label',rows=>rows.find(row=>row.innerText.includes('handover documentation'))?.innerText)
+ for (const expected of ['Required','Related:','Maintained controls','I did this at Engineer']) assert.ok(handoverRow.includes(expected),expected)
+ assert.ok(!handoverRow.includes('Control maintenance and handover documentation'),'advert wording is behind a separate disclosure')
+ const duplicate = await page.$$eval('[data-evidence-card]',cards=>cards.find(card=>card.querySelector('label')?.innerText.includes('AutoCAD'))?.querySelector('[data-evidence-advert]'))
+ assert.equal(duplicate,null,'do not repeat identical evidence in a separate block')
+ assert.ok(await page.$('[data-job-fit-summary]'))
+ if(process.env.OPTIMIZER_PREVIEW_DIR&&width===390){
+   await (await page.$$eval('[data-evidence-card]',cards=>cards.findIndex(card=>card.querySelector('label')?.innerText.includes('handover documentation'))).then(async index=>(await page.$$('[data-evidence-card]'))[index])).screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Compact-Confirmation.png')})
+ }
+ const advertToggle=await page.evaluate(()=>Array.from(document.querySelectorAll('[data-evidence-card] summary')).find(el=>el.closest('[data-evidence-card]').querySelector('label').innerText.includes('handover documentation'))?.textContent)
+ assert.equal(advertToggle,'View advert wording')
  const checkEvidenceColors = async () => {
    const pairs=await page.$$eval('[data-evidence-advert], [data-evidence-related], [data-evidence-importance], [data-evidence-priority], [data-evidence-selected]', es=>es.map(e=>[e.textContent.trim(), getComputedStyle(e).color,getComputedStyle(e).backgroundColor]))
    const lum=rgb=>rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0)
@@ -139,11 +153,11 @@ try {
  await clickText('summary',disclosure)
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
- const skillRow=await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('I have this skill: SAP PM'))?.innerText)
- assert.ok(skillRow.includes('SAP PM experience required')&&!skillRow.includes('Add under:'))
- await clickText('label','I have this skill: SAP PM')
+ const skillRow=await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('SAP PM')&&row.innerText.includes('I have this skill'))?.innerText)
+ assert.ok(!skillRow.includes('SAP PM experience required')&&!skillRow.includes('I did this at'))
+ await clickText('[data-evidence-card] label','SAP PM')
  assert.deepEqual(await page.$$eval('input[type="checkbox"]',es=>es.map(e=>e.checked)),[true,false,false],'A skill tick must never select a duty or another skill')
- await clickText('label','I have performed: handover documentation')
+ await clickText('[data-evidence-card] label','handover documentation')
  assert.ok(await page.$eval('[data-evidence-card="selected"] [data-evidence-selected]',e=>e.innerText==='Selected'))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('1 additional duty selected')))
  await checkEvidenceColors()
@@ -154,22 +168,35 @@ try {
    await clickText('label[for^="optimization-level-"]','Moderate')
  }
  await clickText('[role="checkbox"]','Engineer')
- assert.ok(!await page.evaluate(()=>document.body.innerText.includes('I have performed: handover documentation')),'Deselected role hides its duties')
+ assert.ok(!await page.evaluate(()=>[...document.querySelectorAll('[data-evidence-card] label')].some(e=>e.innerText.includes('handover documentation'))),'Deselected role hides its duties')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')),'No bulk action for an empty duty list')
  await clickText('[role="checkbox"]','Engineer')
  await page.waitForSelector('input[type="checkbox"]')
- await clickText('label','I have performed: handover documentation') // deselect retained duty
+ await clickText('[data-evidence-card] label','handover documentation') // deselect retained duty
  await clickText('label[for^="optimization-level-"]','Hard')
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.length),4)
  await clickText('label[for^="optimization-level-"]','Easy')
  assert.equal(await page.$('input[type="checkbox"]'),null,'Easy has no additions')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all skills')||document.body.innerText.includes('Select all duties')))
  await clickText('label[for^="optimization-level-"]','Moderate')
- await clickText('label','I have performed: handover documentation')
+ await clickText('[data-evidence-card] label','handover documentation')
  await clickText('[role="checkbox"]','Skills')
+ assert.equal(await page.$eval('#application-notes',e=>e.labels.length),1)
+ const note = 'Add "Verified calibration records" to Fictional Energy'
+ if(width===390){
+   await page.type('#application-notes',note)
+   assert.ok(await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Optimize Resume for This Job')).disabled))
+   await clickText('label','I confirm that any added or corrected information is true')
+   failNotes=true
+   await clickText('button','Optimize Resume for This Job')
+   await page.waitForFunction(()=>document.activeElement.id==='application-notes'&&document.querySelector('#application-notes-error'))
+   assert.equal(await page.$eval('#application-notes',e=>e.value),note)
+   assert.equal(submitted.confirmApplicationNotes,true)
+   failNotes=false
+ }
  await clickText('button','Optimize Resume for This Job')
  await page.waitForFunction(()=>location.pathname.includes('/generate/'))
- assert.deepEqual(submitted.selectedBlocks,{summary:true,experienceIds:['role-1'],skills:false,confirmedRequirements:['duty-1'],confirmedSkills:['skill-1']})
+ assert.deepEqual(submitted.selectedBlocks,{summary:true,experienceIds:['role-1'],skills:false,confirmedRequirements:['duty-1'],confirmedSkills:['skill-1'],...(width===390?{applicationNotes:note}:{})})
  }
  failCheck=true;await page.goto(`http://127.0.0.1:${server.address().port}/optimize/setup`)
  await page.waitForFunction(()=>document.body.innerText.includes('Retry ATS check'))
@@ -179,7 +206,11 @@ try {
  await page.setViewport({width,height:950})
  await page.goto(`http://127.0.0.1:${server.address().port}/optimize/preview/preview-fixture`)
  await page.waitForFunction(()=>document.body.innerText.includes('New duty — confirmed by you'),{timeout:5000}).catch(async e=>{console.error('Preview body:',await page.evaluate(()=>document.body.innerText));throw e})
+ assert.ok(await page.$('[data-job-fit-summary]'))
+ if(process.env.OPTIMIZER_PREVIEW_DIR&&width===390) await (await page.$('[data-job-fit-summary]')).screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Result-Summary.png')})
+ await clickText('summary','View score breakdown')
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('Screening still needs attention')&&document.body.innerText.includes('PMP — not confirmed')&&document.body.innerText.includes('confirmed for this resume')))
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('1 instruction applied to this résumé')&&document.body.innerText.includes('Your résumé instruction was applied here.')&&document.body.innerText.includes('Added from your instruction')))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('New suggestion — not included')&&document.body.innerText.includes('Rewritten from your profile')))
  await clickText('summary','View original summary')
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('Instrumentation and control engineer with fourteen years')))
