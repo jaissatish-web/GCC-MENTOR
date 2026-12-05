@@ -31,7 +31,7 @@ try {
  const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
  if(p==='/api/packages/preview-fixture'){if(req.method==='PATCH'){let raw='';for await(const c of req)raw+=c;savedPreview=JSON.parse(raw);return send({success:true})}return send({package:pkg})}
  if(p==='/api/profile')return profileFailure?send({error:'Unavailable'},profileFailure):send({id:'profile-1',work_experience:[{id:'role-1',company:'Fictional Energy',role:'Engineer',highlights:['Maintained controls']}]})
- if(p==='/api/optimize/check')return failCheck?send({error:'Failed'},503):send({check:{mode:'job_description',fieldMatch:'same',candidateField:'Instrumentation',jobField:'Instrumentation',before:55,expected:{easy:65,moderate:80,high:90},recommendedLevel:'moderate',askCertifications:[],askSkills:[],resumeSkills:[{id:'skill-1',term:'SAP PM',kind:'tool',importance:'must'},{id:'skill-2',term:'AutoCAD',kind:'tool',importance:'nice'}],dutySuggestions:[{id:'duty-1',term:'handover documentation',block:'role-1',quote:'Maintained controls',importance:'must',levels:['moderate','high']},{id:'duty-2',term:'team coordination',block:'role-1',quote:'Maintained controls',importance:'nice',levels:['high']}]},consented:true})
+ if(p==='/api/optimize/check')return failCheck?send({error:'Failed'},503):send({check:{mode:'job_description',fieldMatch:'same',candidateField:'Instrumentation',jobField:'Instrumentation',before:55,expected:{easy:65,moderate:80,high:90},recommendedLevel:'moderate',askCertifications:[],askSkills:[],jobEvidence:[{term:'handover documentation',importance:'must',status:'ask',advert:'Control maintenance and handover documentation',source:{quote:'Maintained controls',label:'Engineer · Fictional Energy'},question:true},{term:'SAP PM',importance:'must',status:'ask',advert:'SAP PM experience required',source:null,question:false},{term:'PMP',importance:'must',status:'gap',advert:'PMP required',source:null,question:false}],resumeSkills:[{id:'skill-1',term:'SAP PM',kind:'tool',importance:'must'},{id:'skill-2',term:'AutoCAD',kind:'tool',importance:'nice'}],dutySuggestions:[{id:'duty-1',term:'handover documentation',block:'role-1',quote:'Maintained controls',importance:'must',levels:['moderate','high']},{id:'duty-2',term:'team coordination',block:'role-1',quote:'Maintained controls',importance:'nice',levels:['high']}]},consented:true})
  if(p==='/api/optimize'){let raw='';for await(const c of req)raw+=c;submitted=JSON.parse(raw);return send({success:true,packageId:'fixture-package'})}
  if(p==='/fixture.js'){res.setHeader('Content-Type','text/javascript');return res.end(readFileSync(dir+'/fixture.js'))}
  if(p.startsWith('/_next/')){try{res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'font/woff2');return res.end(readFileSync(root+'/.next/'+p.slice(7)))}catch{res.statusCode=404;return res.end()}}
@@ -86,6 +86,12 @@ try {
    }
  }
  await checkCardContrast()
+ const disclosure = 'Job match details'
+ await clickText('summary',disclosure)
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('PMP required')))
+ assert.equal(await page.$$eval('details',es=>es.filter(e=>e.querySelector('summary')?.textContent.includes('Job match details')).flatMap(e=>[...e.querySelectorAll('input')]).length),0)
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Evidence map must fit viewport')
+ await clickText('summary',disclosure)
 
  assert.equal(await page.$$eval(choices,es=>es.filter(e=>e.checked).length),0,'Recommendations are not automatically selected')
  const cards=await page.$$eval('label[for^="optimization-level-"]', es=>es.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,height:r.height,text:e.innerText}}))
@@ -113,22 +119,40 @@ try {
  await clickText('label[for^="optimization-level-"]','Moderate')
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.filter(e=>e.checked).length),0)
  assert.ok(await page.$('details[open]'))
- assert.ok(await page.evaluate(()=>document.body.innerText.includes('Required by this role')&&document.body.innerText.includes('Why this matters:')&&document.body.innerText.includes('Add under: Engineer')))
- const readToggles=async id=>page.$eval('#'+id,e=>[...e.parentElement.querySelectorAll('input[type="checkbox"]')].map(input=>input.checked))
- await clickText('button','Select all skills')
- assert.deepEqual(await readToggles('resume-skills-guidance'),[true,true])
- assert.deepEqual(await readToggles('resume-duties-guidance'),[false])
- await clickText('button','Select all duties')
- assert.deepEqual(await readToggles('resume-duties-guidance'),[true])
- await clickText('button','Clear all skills')
- assert.deepEqual(await readToggles('resume-skills-guidance'),[false,false])
- assert.deepEqual(await readToggles('resume-duties-guidance'),[true])
- await clickText('button','Clear all duties')
- assert.deepEqual(await readToggles('resume-duties-guidance'),[false])
+ const handoverRow = await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('I have performed: handover documentation'))?.innerText)
+ for (const expected of ['Required by this role','From the job advert:','Control maintenance and handover documentation','Related experience:','does not confirm this duty','Check first','Add under: Engineer']) assert.ok(handoverRow.includes(expected),expected)
+ const checkEvidenceColors = async () => {
+   const pairs=await page.$$eval('[data-evidence-advert], [data-evidence-related], [data-evidence-importance], [data-evidence-priority], [data-evidence-selected]', es=>es.map(e=>[e.textContent.trim(), getComputedStyle(e).color,getComputedStyle(e).backgroundColor]))
+   const lum=rgb=>rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0)
+   for(const [label,fg,bg] of pairs){
+     assert.ok(bg.match(/[\d.]+/g).length===3,`Evidence color must be opaque for ${label}: ${bg}`)
+     const [high,low]=[lum(fg),lum(bg)].sort((a,b)=>b-a)
+     assert.ok((high+.05)/(low+.05)>=4.5,`${label} needs 4.5:1 contrast at ${width}px`)
+   }
+   const separate=await page.evaluate(()=>getComputedStyle(document.querySelector('[data-evidence-advert]')).backgroundColor!==getComputedStyle(document.querySelector('[data-evidence-related]')).backgroundColor)
+   assert.ok(separate,'Advert and profile evidence must have visibly distinct colors')
+ }
+ await checkEvidenceColors()
+ assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')||document.body.innerText.includes('Select all skills')))
+ await clickText('summary',disclosure)
+ assert.ok(await page.evaluate(()=>!Array.from(document.querySelectorAll('details')).find(e=>e.querySelector('summary')?.textContent.includes('Job match details')).innerText.includes('handover documentation')))
+ await clickText('summary',disclosure)
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+ const skillRow=await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('I have this skill: SAP PM'))?.innerText)
+ assert.ok(skillRow.includes('SAP PM experience required')&&!skillRow.includes('Add under:'))
  await clickText('label','I have this skill: SAP PM')
+ assert.deepEqual(await page.$$eval('input[type="checkbox"]',es=>es.map(e=>e.checked)),[true,false,false],'A skill tick must never select a duty or another skill')
  await clickText('label','I have performed: handover documentation')
+ assert.ok(await page.$eval('[data-evidence-card="selected"] [data-evidence-selected]',e=>e.innerText==='Selected'))
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('1 additional duty selected')))
+ await checkEvidenceColors()
+ if(process.env.OPTIMIZATION_EVIDENCE_SCREENSHOT && width===390){
+   await clickText('label[for^="optimization-level-"]','Hard')
+   const guidance=await page.$('#resume-duties-guidance')
+   await (await guidance.evaluateHandle(e=>e.parentElement)).asElement().screenshot({path:process.env.OPTIMIZATION_EVIDENCE_SCREENSHOT})
+   await clickText('label[for^="optimization-level-"]','Moderate')
+ }
  await clickText('[role="checkbox"]','Engineer')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('I have performed: handover documentation')),'Deselected role hides its duties')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')),'No bulk action for an empty duty list')

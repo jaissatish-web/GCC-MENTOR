@@ -27,6 +27,11 @@ assert.equal(await verifyReferralPreview({ ...options, VERCEL_ENV: 'production' 
 await assert.rejects(verifyReferralPreview({ ...options, DATABASE_URL: 'shared-connection' }, accept), /isolated database/)
 await assert.rejects(verifyReferralPreview({ ...options, SUPABASE_SERVICE_ROLE_KEY: token('bbbbbbbbbbbbbbbbbbbb', 'service_role') }, accept), /verifiable project/)
 await assert.rejects(verifyReferralPreview({ ...options, SUPABASE_SERVICE_ROLE_KEY: 'mock-opaque-key' }, accept), /verifiable project/)
+await assert.rejects(verifyReferralPreview({
+  ...options,
+  VERCEL_GIT_COMMIT_REF: 'preview/optimizer-job-evidence',
+  GCC_MENTOR_PREVIEW_TEST_REF: undefined,
+}, accept), /test Supabase URL/)
 assert.equal(requests, 0)
 assert.equal(await verifyReferralPreview(options, accept), true)
 assert.equal(requests, 1)
