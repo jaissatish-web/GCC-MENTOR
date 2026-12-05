@@ -1,7 +1,7 @@
 import './resolve-paths'
 import assert from 'node:assert/strict'
 import { makeTemplateFixture } from './fixtures/templateFixture'
-import { writeV3, type AnalysisV3, type Requirement } from '../lib/optimizer/v3/engine'
+import { analyzeV3, writeV3, type AnalysisV3, type Requirement } from '../lib/optimizer/v3/engine'
 import { trimCandidates } from '../lib/optimizer/v3/service'
 import { jobKeys } from '../lib/optimizer/v3/prompts'
 
@@ -45,6 +45,15 @@ async function verify() {
       assert.ok(job.bullets.some(b=>b.text===c.source))
       assert.ok(!result.jobs.some(r=>r.bullets.some(b=>b.text.includes(c.suggestion))),`${c.field}/${level}: no wrong-employer suggestion or embellished reminder`)
     }
+    provider.generate = (async () => ({
+      text: JSON.stringify({job_field:c.field,candidate_field:c.field,field_match:'same',requirements:[
+        {term:c.suggestion,importance:'must',kind:'responsibility',group:'B',job:k.find(x=>x.id===first.id)!.key,quote:c.field},
+        {term:'application-specific reporting',importance:'nice',kind:'responsibility',group:'B',job:k.find(x=>x.id===first.id)!.key,quote:c.source},
+      ]}),inputTokens:1,outputTokens:1,truncated:false,
+    })) as typeof originalGenerate
+    const reminderCheck = await analyzeV3(profile,c.field,`${c.suggestion}; application-specific reporting`,'optimizer-fixture')
+    assert.equal(reminderCheck.requirements[0].group,'C','role title alone cannot support a reminder')
+    assert.equal(reminderCheck.requirements[1].group,'B','a specific recorded duty may trigger an optional reminder')
     const matchedFirst = {...analysis, requirements:[{...match, term:c.source.split(' ').slice(1,3).join(' '), location:first.id}]}
     const trim = trimCandidates(profile,matchedFirst,[first.id])
     assert.ok(trim.length<=1 && trim.every(t=>t.block===first.id && t.text!==c.source))

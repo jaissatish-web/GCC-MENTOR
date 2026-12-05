@@ -132,6 +132,8 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     let group: Group = r.group === 'A' || r.group === 'B' ? r.group : 'C'
     let location = toId(r.job)
     const quote = typeof r.quote === 'string' && r.quote.trim() ? r.quote.trim() : null
+    const owner = (profile.work_experience ?? []).find(role => role.id === location)
+    const ownerDuties = [owner?.description, ...(owner?.highlights ?? [])].filter(Boolean).join('\n')
     let regrouped: string | undefined
 
     // Code re-checks every grouping against the profile's own text.
@@ -157,7 +159,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
       if (!(location && quoteIn(locationText(profile, location), quote) && containsTermInSentence(quote, term))) {
         // The model saw it as shown but quoted loosely: same-field and an
         // addable kind -> a new point (judged by the new-point rules), else C.
-        group = B_KINDS.has(kind) && fieldMatch !== 'different' && location && location !== 'summary' ? 'B' : 'C'
+        group = B_KINDS.has(kind) && fieldMatch !== 'different' && location && location !== 'summary' && quoteIn(ownerDuties, quote) ? 'B' : 'C'
         regrouped = `A->${group} (quote not found in the profile)`
       }
     } else if (group === 'B') {
@@ -165,7 +167,7 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
         !B_KINDS.has(kind) ? `kind ${kind} is never added`
         : fieldMatch === 'different' ? 'different field'
         : !location || location === 'summary' ? 'no job given'
-        : !quoteIn(locationText(profile, location), quote) ? 'related quote not found'
+        : !quoteIn(ownerDuties, quote) ? 'related work duty not found'
         : null
       if (why) { group = 'C'; regrouped = `B->C (${why})` }
     }

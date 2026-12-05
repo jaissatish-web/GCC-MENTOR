@@ -15,7 +15,7 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     {unresolved.length ? <div role="note" className="rounded-ctl border border-gold/50 bg-gold-soft p-3 type-helper text-ink">
       <p className="font-semibold">Screening still needs attention</p>
       <p className="mt-1">A strong keyword match does not resolve these mandatory requirements.</p>
-      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} — {item.uncertainty_reason === 'insufficient_date_precision' ? 'More precise dates needed' : item.evidence_reason === 'ambiguous_requirement' ? 'Degree requirement needs clarification' : item.evidence_reason === 'different_specialization' ? 'Required specialization not shown' : item.evidence_reason === 'different_degree' || item.evidence_reason === 'no_degree_record' ? 'Requested degree not shown in your profile' : item.status === 'unknown' ? 'not confirmed' : 'not met'}</li>)}</ul>
+      <ul className="mt-2 list-disc space-y-1 pl-4">{unresolved.map((item, i) => <li key={`${item.term}:${i}`}>{item.term} — {item.uncertainty_reason === 'insufficient_date_precision' ? 'More precise dates needed' : item.evidence_reason === 'ambiguous_requirement' ? 'Degree requirement needs clarification' : item.evidence_reason === 'different_specialization' || item.evidence_reason === 'missing_specialization' ? 'Required specialization not shown' : item.evidence_reason === 'different_degree' || item.evidence_reason === 'no_degree_record' ? 'Requested degree not shown in your profile' : item.status === 'unknown' ? 'not confirmed' : 'not met'}</li>)}</ul>
     </div> : null}
     <div className="grid gap-2 sm:grid-cols-2">
       {(['skills', 'responsibilities'] as const).map(key => {
@@ -30,7 +30,7 @@ export function JobScoreDetails({ score, before }: { score: MatchScore; before?:
     </div>
     {v2.screening.length ? <details className="rounded-ctl border border-line bg-canvas p-3">
       <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View all screening requirements</summary>
-      <ul className="space-y-1 type-helper text-ink-soft">{v2.screening.map((item, i) => <li key={`${item.term}:${i}`}>{item.term}: {item.uncertainty_reason === 'insufficient_date_precision' ? 'Insufficient date precision' : item.status === 'met' ? 'met from recorded evidence' : item.status === 'unmet' ? 'not met' : 'not confirmed'} · {item.importance === 'must' ? 'required' : 'preferred'}</li>)}</ul>
+      <ul className="space-y-1 type-helper text-ink-soft">{v2.screening.map((item, i) => <li key={`${item.term}:${i}`}>{item.term}: {item.uncertainty_reason === 'insufficient_date_precision' ? 'Insufficient date precision' : item.status === 'met' ? (item.profile_evidence ? `recorded as ${item.profile_evidence}` : 'met from recorded evidence') : item.status === 'unmet' ? 'not met' : 'not confirmed'} · {item.importance === 'must' ? 'required' : 'preferred'}</li>)}</ul>
     </details> : null}
     <details className="rounded-ctl border border-line bg-canvas p-3">
       <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Quality checks and verification</summary>
