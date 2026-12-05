@@ -1,3 +1,4 @@
+import { recordedFacet } from './requirementFacets'
 import type { CareerProfileFull } from '@/types/careerProfile'
 import { containsTermRaw } from '../text'
 import { inflectedDutyEvidence, positiveStatements } from './claimChecks'
@@ -11,6 +12,8 @@ export interface JobEvidenceRow {
   advert: string
   source: { label: string; quote: string } | null
   question: boolean
+  scopeReview?: true
+  employerReview?: true
 }
 
 // Copy only an actual passage, never the model's reconstruction or an arbitrary
@@ -61,6 +64,10 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
   for (const r of [...requirements].sort(order)) {
     const advert = verifiedAdvertExcerpt(jd, r.term, r.advertQuote)
     if (!advert) continue
+    if (r.scopeReview) {
+      rows.push({term:r.term, importance:r.importance, advert, status:'unknown', source:null, question:false, scopeReview:true})
+      continue
+    }
     const role = profile.work_experience.find(e => e.id === r.location)
     const find = (lines: Array<string | null | undefined>, label: string) => {
       for (const line of lines) {
@@ -69,17 +76,17 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
           const positive = positiveStatements(text).trim()
           if (!positive) continue
           const quote = r.group === 'B' ? exactExcerpt(positive, r.quote) :
-            (containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
+            (r.coverageFacet ? recordedFacet(positive,r.term,r.kind==='responsibility') : containsTermRaw(positive, r.term) || (r.kind === 'responsibility' && inflectedDutyEvidence(positive, r.term))) ? positive.slice(0, 320) : null
           if (quote) return { label, quote }
         }
       }
       return null
     }
     let source: JobEvidenceRow['source'] = null
-    if (r.group === 'A' && r.kind === 'education' && r.educationAssessment?.status === 'met' && r.educationAssessment.evidence) {
+    if (r.group === 'A' && r.kind === 'education' && (r.educationAssessment?.status === 'met' || r.educationAssessment?.reason === 'employer_equivalence') && r.educationAssessment.evidence) {
       source = { label: 'Education', quote: r.educationAssessment.evidence }
     } else if (r.group === 'A' || r.group === 'B') {
-      if (role) source = find([...(r.group === 'A' ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
+      if (role) source = find([...(r.group === 'A' && !r.coverageFacet ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
       if (!source && r.group === 'A') {
         if (r.kind === 'certification') {
           source = find((profile.certifications ?? []).map(c => c.name), 'Certifications')
@@ -98,12 +105,13 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
       }
     }
     const canAsk = eligible.has(r.term) && r.group !== 'A'
-    const status: EvidenceStatus = r.group === 'A' && (source || r.kind === 'experience_years') ? 'supported' :
+    const employerReview = r.educationAssessment?.reason === 'employer_equivalence'
+    const status: EvidenceStatus = employerReview ? 'unknown' : r.group === 'A' && (source || r.kind === 'experience_years') ? 'supported' :
       canAsk ? 'ask' : source ? 'related' : ['A','U'].includes(r.group) ? 'unknown' : 'gap'
     const key = r.term.toLowerCase()
     const question = canAsk && highlighted.size < 3 && !highlighted.has(key)
     if (question) highlighted.add(key)
-    rows.push({ term: r.term, importance: r.importance, status, advert, source, question })
+    rows.push({ term: r.term, importance: r.importance, status, advert, source, question, ...(employerReview ? {employerReview:true as const} : {}) })
   }
   return rows
 }

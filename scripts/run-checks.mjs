@@ -80,6 +80,7 @@ const TS_CHECKS = [
   'verify-optimizer-level-prompts.ts',
   'verify-optimizer-education-evidence.ts',
   'verify-optimizer-evidence-isolation.ts',
+  'verify-optimizer-requirement-coverage.ts',
   'verify-optimizer-application-notes.ts',
   'verify-optimizer-job-evidence-map.ts',
   'verify-optimizer-preselection.ts',

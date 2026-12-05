@@ -80,6 +80,7 @@ async function main() {
   assert.deepEqual(result.documentSnapshot.skills.map(x=>x.name), ['DCS'])
   assert.ok(result.documentSnapshot.additional.find(x=>x.entry.id==='notes-project')?.entry.value?.includes('Witnessed a loop check'))
   assert.equal(result.report.application_notes_applied,7)
+  assert.deepEqual(result.report.application_note_bullets,[{block:first.id,text:"Calibrated pressure transmitters"}])
   assert.equal(JSON.stringify(profile),before, 'the master profile must stay byte-for-byte unchanged')
   console.log('PASS: application notes apply only exact, confirmed role and project changes; safe ambiguity and conflicts; document and report agree; writer and Career Profile unchanged')
 }

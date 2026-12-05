@@ -16,6 +16,7 @@ import {
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
+import { ProfileFitSummary } from '@/components/optimizer/JobFitSummary'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { JobEvidenceMap } from '@/components/optimizer/JobEvidenceMap'
@@ -474,7 +475,7 @@ function SetupScreen() {
                 )
               })}
             </div>
-            <p className="type-helper leading-snug text-ink-soft">Estimates use your saved experience, not an employer’s ATS. Confirm only duties or skills you actually have.</p>
+            <p className="type-helper leading-snug text-ink-soft">Select only skills or duties you can confirm.</p>
             {levelSelected && level === 'high' && typeof check?.highIfConfirmed === 'number' && typeof check.expected.high === 'number' && check.highIfConfirmed > check.expected.high ? (
               <p className="type-helper leading-snug text-ink-soft">Potential match: {check.highIfConfirmed}% if you confirm the listed skills.</p>
             ) : null}
@@ -483,7 +484,7 @@ function SetupScreen() {
             {levelSelected && level !== 'easy' && resumeSkills?.length ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-teal/30 bg-canvas p-4">
                 <h2 className="type-label font-semibold text-ink">Choose skills for this resume only</h2>
-                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">Tick each skill you have. It won’t be linked to an employer or saved to your Career Profile.</p>
+                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">For this résumé only, not your saved profile.</p>
                 {prioritize(resumeSkills).map(item => <EvidenceSuggestion key={item.id} kind="skill" term={item.term} importance={item.importance}
                   evidence={evidenceFor(item.term)} checked={confirmedSkills.includes(item.id)}
                   onChange={checked => setConfirmedSkills(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />)}
@@ -516,7 +517,7 @@ function SetupScreen() {
             {levelSelected && level !== 'easy' ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-line bg-canvas p-3">
                 <h2 className="type-label font-semibold text-ink">Choose additional duties you have actually performed</h2>
-                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Tick each duty only if you performed it in the role shown. You can edit or undo additions in the final review.</p>
+                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Tick only duties you actually performed in the role shown.</p>
                 {availableSuggestions.length ? prioritize(availableSuggestions).map(item => (
                   <EvidenceSuggestion key={item.id} kind="duty" term={item.term} importance={item.importance}
                     evidence={evidenceFor(item.term)} sourceQuote={item.quote}
@@ -535,7 +536,7 @@ function SetupScreen() {
             <div>
               <label htmlFor="application-notes" className="type-label font-semibold text-ink">Anything else we should follow?</label>
               <span className="ml-2 type-helper text-ink-muted">Optional</span>
-              <p id="application-notes-help" className="mt-1 type-helper text-ink-soft">Add, keep or remove a specific responsibility, or correct an employer spelling. Name the role or project, one instruction per line. This résumé only.</p>
+              <p id="application-notes-help" className="mt-1 type-helper text-ink-soft">One instruction per line. Name the role or project. Changes apply to this résumé only.</p>
             </div>
             <textarea
               ref={notesRef}
@@ -632,7 +633,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
     check.before === null
       ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'ATS score pending clarification' }
       : check.fieldMatch === 'same'
-      ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'Strong match — this job is in your field' }
+      ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'In your field' }
       : check.fieldMatch === 'related'
         ? { box: 'border-gold-line bg-gold-bg', title: 'text-gold-text', label: 'Partly your field' }
         : { box: 'border-alert/30 bg-alert-soft', title: 'text-alert', label: 'Outside your field' }
@@ -644,14 +645,8 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
           Your resume today: <strong className="font-mono text-ink">{check.before === null ? 'Pending clarification' : check.before}</strong>
         </p>
       </div>
-      <p className="type-helper leading-relaxed text-ink-soft">
-        {check.before === null ? `Insufficient date precision. Your ${check.candidateField} experience and this ${check.jobField} role can still be reviewed; other assessable results remain available.` : check.fieldMatch === 'same'
-          ? `Your experience (${check.candidateField}) matches this ${check.jobField} role.`
-          : check.fieldMatch === 'related'
-            ? `Your experience (${check.candidateField}) shares part of the work of this ${check.jobField} role. Requirements outside your field stay unmet, so the score has a ceiling.`
-            : `This job is ${check.jobField}; your experience is ${check.candidateField}. Even after optimization your resume will score low for it (up to ${check.expected.high}) — jobs in your own field will score much higher. You can still go ahead.`}
-      </p>
-      {check.beforeScore?.v2 ? <p className="type-helper text-ink-muted">Level estimates show potential based on your recorded experience. The final comparison scores the actual before and after documents. Grammar and Word export checks may still be incomplete.</p> : null}
+      <p className="type-helper text-ink-soft">{check.before === null ? 'Check dates to complete the estimate.' : 'Based on saved experience, not the employer’s ATS.'}</p>
+      {check.jobEvidence?.length ? <ProfileFitSummary rows={check.jobEvidence} /> : null}
       {check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">Initial screening and score breakdown</summary><div className="mt-3 flex flex-col gap-4"><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {!check.typical && check.jobEvidence?.length ? <JobEvidenceMap rows={check.jobEvidence.filter(row => !selectableTerms.has(row.term))} /> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
@@ -681,7 +676,7 @@ function JobCheckCard({ state, check, selectableTerms, title, onPasteAdvert }: {
       {check.askCertifications.length ? (
         <div className="flex flex-col gap-2 rounded-ctl border border-line bg-white p-3">
           <p className="type-helper font-semibold text-ink">This job asks for certificates your profile does not show</p>
-          <p className="type-helper leading-snug text-ink-muted">These are screening requirements to verify before applying. They are not added automatically. A higher keyword score does not resolve a missing qualification or licence.</p>
+          <p className="type-helper leading-snug text-ink-muted">Check these before applying. None are added automatically.</p>
           <ul className="flex flex-col divide-y divide-line">
             {check.askCertifications.map(cert => <li key={cert.term} className="flex flex-wrap items-center justify-between gap-2 py-2 type-helper"><span className="text-ink">{cert.term}{cert.importance === 'must' ? <span className="ml-1.5 type-caption font-semibold text-alert">required</span> : null}</span></li>)}
           </ul>
