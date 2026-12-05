@@ -32,7 +32,7 @@ export const NAMES = {
 
 export const CTA = {
   addTargetJob: 'Optimize Resume for a New Job',
-  chooseLevel: 'Next: choose level',
+  chooseLevel: 'Review job fit',
   optimizeCv: 'Optimize Resume for This Job',
   viewOptimizedCv: 'View Optimized Resume',
   editCv: 'Edit Resume',

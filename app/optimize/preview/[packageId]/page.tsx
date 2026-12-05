@@ -284,8 +284,9 @@ function PreviewInner({ packageId }: { packageId: string }) {
         ) : null}
 
         {liveMatchScore?.v2 ? <Section title="Readiness for this job" tone="border-line" accent="text-teal" icon={FileText}>
-          <ScreeningPriorities score={liveMatchScore} />
-          <ResumeFitSummary score={liveMatchScore} />
+          {report?.mode === 'target_title_only' ?
+            <p className="type-helper text-ink-soft">Tailored by job title. This is general guidance, not a check against an employer’s requirements.</p> :
+            <><ScreeningPriorities score={liveMatchScore} /><ResumeFitSummary score={liveMatchScore} /></>}
           <details className="rounded-ctl border border-line bg-white p-3">
             <summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score breakdown</summary>
             <div className="mt-2 grid gap-3">
@@ -300,6 +301,14 @@ function PreviewInner({ packageId }: { packageId: string }) {
           <p className="mt-1 text-ink-soft">{changed.length ? changed.join(' · ') : 'Original wording kept. No rewrite to review.'}</p>
           <p className="mt-1 text-ink-soft">Compare with the original below. Unconfirmed additions stay out.</p>
         </div>
+        {report?.decision_outcomes?.length ? <details className="rounded-ctl border border-line bg-white px-3 pb-1 text-ink">
+          <summary className="min-h-11 cursor-pointer py-2 type-helper font-semibold">What happened to your selections</summary>
+          <ul className="space-y-2 pb-3 type-helper text-ink-soft">
+            {report.decision_outcomes.map((decision, index) => <li key={index} className="break-words">
+              <strong className="text-ink">{decision.term}</strong>{decision.role ? ` · ${decision.role}` : ' · Skills'}: {decision.status === 'included' ? 'Included in the generated draft' : 'No new line added. Include it only if you can substantiate it.'}
+            </li>)}
+          </ul>
+        </details> : null}
         <details className="rounded-ctl border border-line bg-white px-3 type-helper text-ink-soft">
           <summary className="min-h-11 cursor-pointer py-2 font-semibold text-ink">What the highlights mean</summary>
           <p className="pb-2">Green: reworded from your profile. Blue: job wording. Yellow: an additional duty with its approval label.</p>

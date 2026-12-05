@@ -5,7 +5,7 @@ import { analyzeV3, targetFromAnalysis, writerLists } from '../lib/optimizer/v3/
 import { buildV3, checkReport } from '../lib/optimizer/v3/service'
 import { jobKeys } from '../lib/optimizer/v3/prompts'
 import { scoreResume, type ScoreDocument } from '../lib/optimizer/score'
-import { requirementFacets } from '../lib/optimizer/v3/requirementFacets'
+import { recoverAdvertSkills, requirementFacets } from '../lib/optimizer/v3/requirementFacets'
 
 const provider = require('../lib/ai/provider') as typeof import('../lib/ai/provider')
 const original = provider.generate
@@ -49,6 +49,45 @@ async function verify() {
   assert.ok(score.v2?.screening.some(x=>x.kind==='education'&&x.status==='unknown'&&x.evidence_reason==='employer_equivalence'))
   assert.ok(score.v2?.screening.some(x=>x.kind==='experience_years'&&x.term===bundles.duration))
   assert.ok(!writerLists(profile,a,'high').b.some(r=>r.term===bundles.vendor || r.term===bundles.drawing))
+  // The model only produces one skills row and truncates the bundled duty to
+  // one verb phrase; recover independent, exact nouns directly from the ad.
+  stub([['Develop and review Piping and Instrumentation Diagram','responsibility'],['DCS','tool'],[bundles.degree,'education']])
+  const collapsed = await analyzeV3(profile,'Instrument Engineer',jd,'requirements-fixture')
+  const collapsedReport = checkReport(profile,collapsed,'Instrument Engineer',jd)
+  for (const term of ['DCS','PLC','ESD','F&G systems']) {
+    assert.equal(collapsedReport.beforeScore.keywords.filter(row=>row.term===term).length,1,term)
+    assert.equal(collapsedReport.beforeScore.keywords.find(row=>row.term===term)?.credit,1,term)
+    assert.ok(collapsedReport.jobEvidence.some(row=>row.term===term&&row.advert.includes(bundles.systems)&&row.status==='supported'),term)
+  }
+  assert.ok(collapsedReport.jobEvidence.some(row=>row.term==='Vibration Monitoring System'&&row.status==='gap'&&!row.question))
+  assert.ok(!collapsedReport.beforeScore.keywords.some(row=>/CENTUM|ProSafe-RS|\bCCC\b/.test(row.term)))
+
+  const multi = [
+    'Minimum qualifications:',
+    'Bachelor’s degree in finance or economics.',
+    'Both SAP and QuickBooks certification required.',
+    'At least 3 years working with SAP or Salesforce.',
+    'Key responsibilities:',
+    'Use Excel PivotTables, Power BI and Tableau for reporting.',
+    'Tools: Workday, Coupa and ServiceNow.',
+    'Preferred skills:',
+    'Experience with SQL and Python.',
+    'Use a CRM such as Salesforce.',
+    'Familiarity with Epic EHR or Epic EMR.',
+    'Approve DCS modifications.',
+  ].join('\n')
+  assert.deepEqual(recoverAdvertSkills(multi).map(({term,importance})=>[term,importance]),[
+    ['Excel PivotTables','must'],['Power BI','must'],['Tableau','must'],['Workday','must'],['Coupa','must'],['ServiceNow','must'],['SQL','nice'],['Python','nice']
+  ])
+  stub([])
+  const finance = {...profile,skills:[],work_experience:[{...first,role:'Tableau Trainer',description:null,
+    highlights:['Processed invoices. Used Excel PivotTables to track invoices.','Never used Power BI.','Vendor used Coupa.']}]}
+  const named = await analyzeV3(finance,'Finance Analyst',multi,'requirements-fixture')
+  const namedReport = checkReport(finance,named,'Finance Analyst',multi)
+  assert.ok(namedReport.jobEvidence.some(row=>row.term==='Excel PivotTables'&&row.status==='supported'&&row.source?.quote==='Used Excel PivotTables to track invoices.'))
+  assert.ok(namedReport.jobEvidence.some(row=>row.term==='Coupa'&&row.status==='gap'))
+  assert.ok(namedReport.jobEvidence.some(row=>row.term==='Tableau'&&row.status==='gap'))
+  assert.ok(namedReport.jobEvidence.some(row=>row.term==='Power BI'&&row.status==='gap'))
   const providerRequestId=jobKeys(profile)[0].key
   provider.generate=(async (request:Parameters<typeof original>[0])=>({
     text: request.route.endsWith('/claim-review') ? '{"unsupported":[]}' : JSON.stringify({
