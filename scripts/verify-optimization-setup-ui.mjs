@@ -35,7 +35,7 @@ try {
  if(p==='/api/optimize'){let raw='';for await(const c of req)raw+=c;submitted=JSON.parse(raw);return send({success:true,packageId:'fixture-package'})}
  if(p==='/fixture.js'){res.setHeader('Content-Type','text/javascript');return res.end(readFileSync(dir+'/fixture.js'))}
  if(p.startsWith('/_next/')){try{res.setHeader('Content-Type',p.endsWith('.css')?'text/css':'font/woff2');return res.end(readFileSync(root+'/.next/'+p.slice(7)))}catch{res.statusCode=404;return res.end()}}
- res.setHeader('Content-Type','text/html');res.end(`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${css}</head><body class="${fontClass}"><div class="app-shell"><div id="root"></div></div><script>sessionStorage.setItem('optimization_target_draft',JSON.stringify({target_job_title:'Instrument Engineer',job_description:'Control maintenance and handover documentation',target_industry:'Energy'}))</script><script src="/fixture.js"></script></body></html>`)
+ res.setHeader('Content-Type','text/html');res.end(`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${css}</head><body class="${fontClass}"><div class="app-shell"${p==='/optimize/setup'?' data-workspace-theme':''}><div id="root"></div></div><script>sessionStorage.setItem('optimization_target_draft',JSON.stringify({target_job_title:'Instrument Engineer',job_description:'Control maintenance and handover documentation',target_industry:'Energy'}))</script><script src="/fixture.js"></script></body></html>`)
  })
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  const chrome=process.env.CHROME_PATH||await (await import('@sparticuz/chromium')).default.executablePath()
@@ -62,6 +62,31 @@ try {
  for(const width of [320,390,768,1440]){
  await page.setViewport({width,height:950});await load()
  const choices='input[name="optimization-level"]'
+ const checkCardContrast=async()=>{
+   const pairs=await page.$$eval('label[for^="optimization-level-"]',cards=>cards.flatMap(card=>{
+     const ink=(e)=>getComputedStyle(e).color
+     const bg=(e)=>getComputedStyle(e).backgroundColor
+     const header=card.firstElementChild,body=card.children[1],estimate=card.lastElementChild
+     const title=header.querySelector('[id$="-title"]'), fit=body.querySelector('.text-ink')
+     const recommendation=card.querySelector('#'+card.htmlFor+'-recommended')
+     const visibleRecommendation=recommendation?.getBoundingClientRect().width?recommendation:body.querySelector('[aria-hidden="true"]')
+     return [
+       [title.innerText,ink(title),bg(header)],
+       ['Choose if',ink(fit.firstElementChild),bg(card)],
+       ['Description',ink(fit),bg(card)],
+       ...[...body.querySelectorAll('.text-slate-700 > span > span')].map(e=>['Change detail',ink(e),bg(card)]),
+       ['Estimate',ink(estimate),bg(card)],
+       ...(visibleRecommendation?.innerText==='Recommended'?[['Recommended',ink(visibleRecommendation),bg(visibleRecommendation)]]:[]),
+     ]
+   }))
+   const lum=rgb=>rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0)
+   for(const [label,fg,bg] of pairs){
+     const [high,low]=[lum(fg),lum(bg)].sort((a,b)=>b-a)
+     assert.ok((high+.05)/(low+.05)>=4.5,`${label} needs 4.5:1 contrast at ${width}px (got ${fg} on ${bg})`)
+   }
+ }
+ await checkCardContrast()
+
  assert.equal(await page.$$eval(choices,es=>es.filter(e=>e.checked).length),0,'Recommendations are not automatically selected')
  const cards=await page.$$eval('label[for^="optimization-level-"]', es=>es.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,height:r.height,text:e.innerText}}))
  assert.equal(cards.length,3)
@@ -80,6 +105,7 @@ try {
  await page.keyboard.press('ArrowRight')
  await page.waitForFunction(()=>document.querySelector('#optimization-level-moderate').checked)
  await page.waitForFunction(()=>document.querySelector('#optimization-level-moderate').matches(':focus-visible'))
+ await checkCardContrast()
  if(process.env.OPTIMIZATION_CARD_SCREENSHOT_DIR&&[390,1440].includes(width)){
    await page.mouse.click(0,0)
    await (await page.$('[role="radiogroup"]')).screenshot({path:join(process.env.OPTIMIZATION_CARD_SCREENSHOT_DIR,`GCC-Mentor-Optimization-${width===390?'Mobile':'Desktop'}.png`)})
@@ -88,12 +114,24 @@ try {
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.filter(e=>e.checked).length),0)
  assert.ok(await page.$('details[open]'))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('Required by this role')&&document.body.innerText.includes('Why this matters:')&&document.body.innerText.includes('Add under: Engineer')))
+ const readToggles=async id=>page.$eval('#'+id,e=>[...e.parentElement.querySelectorAll('input[type="checkbox"]')].map(input=>input.checked))
+ await clickText('button','Select all skills')
+ assert.deepEqual(await readToggles('resume-skills-guidance'),[true,true])
+ assert.deepEqual(await readToggles('resume-duties-guidance'),[false])
+ await clickText('button','Select all duties')
+ assert.deepEqual(await readToggles('resume-duties-guidance'),[true])
+ await clickText('button','Clear all skills')
+ assert.deepEqual(await readToggles('resume-skills-guidance'),[false,false])
+ assert.deepEqual(await readToggles('resume-duties-guidance'),[true])
+ await clickText('button','Clear all duties')
+ assert.deepEqual(await readToggles('resume-duties-guidance'),[false])
 
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  await clickText('label','I have this skill: SAP PM')
  await clickText('label','I have performed: handover documentation')
  await clickText('[role="checkbox"]','Engineer')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('I have performed: handover documentation')),'Deselected role hides its duties')
+ assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')),'No bulk action for an empty duty list')
  await clickText('[role="checkbox"]','Engineer')
  await page.waitForSelector('input[type="checkbox"]')
  await clickText('label','I have performed: handover documentation') // deselect retained duty
@@ -101,6 +139,7 @@ try {
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.length),4)
  await clickText('label[for^="optimization-level-"]','Easy')
  assert.equal(await page.$('input[type="checkbox"]'),null,'Easy has no additions')
+ assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all skills')||document.body.innerText.includes('Select all duties')))
  await clickText('label[for^="optimization-level-"]','Moderate')
  await clickText('label','I have performed: handover documentation')
  await clickText('[role="checkbox"]','Skills')
