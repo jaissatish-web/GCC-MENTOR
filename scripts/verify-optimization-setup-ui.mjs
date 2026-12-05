@@ -57,16 +57,38 @@ try {
    assert.equal(await page.$eval('#f_job_description',e=>e.value),'')
  }
  profileFailure=0
- const load=async()=>{await page.goto(`http://127.0.0.1:${server.address().port}/optimize/setup`);await page.waitForFunction(()=>document.querySelector('[role="radio"]:not(:disabled)'))}
+ const load=async()=>{await page.goto(`http://127.0.0.1:${server.address().port}/optimize/setup`);await page.waitForFunction(()=>document.querySelector('input[name="optimization-level"]:not(:disabled)'))}
  const clickText=async(selector,text)=>page.evaluate((selector,text)=>{const e=[...document.querySelectorAll(selector)].find(e=>e.textContent.includes(text));if(!e)throw Error('Missing '+text);e.click()},selector,text)
- for(const width of [390,1440]){
+ for(const width of [320,390,768,1440]){
  await page.setViewport({width,height:950});await load()
- await clickText('[role="radio"]','Moderate')
+ const choices='input[name="optimization-level"]'
+ assert.equal(await page.$$eval(choices,es=>es.filter(e=>e.checked).length),0,'Recommendations are not automatically selected')
+ const cards=await page.$$eval('label[for^="optimization-level-"]', es=>es.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,height:r.height,text:e.innerText}}))
+ assert.equal(cards.length,3)
+ assert.ok(cards.every(c=>c.height>=44&&c.height<(width>=1024?350:295)),`Cards must be compact and easy to tap: ${width}px ${JSON.stringify(cards)}`)
+ assert.equal(cards[0].top===cards[2].top,width>=1024,'Stack cards on phones and align them on wider screens')
+ assert.match(cards[1].text,/Recommended/)
+ assert.ok(cards.every(c=>c.text.includes('Choose if:')))
+ assert.match(cards[0].text,/summary and work bullets/)
+ assert.match(cards[1].text,/Review suggested duties and skills/)
+ assert.match(cards[2].text,/Review more suggested duties/)
+ assert.match(cards[1].text,/Estimated match: 80%/)
+ assert.ok(cards.every(c=>!c.text.includes('Aim:')))
+ const surfaces=await page.$$eval('label[for^="optimization-level-"]',es=>es.map(e=>getComputedStyle(e.firstElementChild).backgroundColor))
+ assert.equal(new Set(surfaces).size,3,'Each level has its own surface colour')
+ await page.focus('#optimization-level-easy')
+ await page.keyboard.press('ArrowRight')
+ await page.waitForFunction(()=>document.querySelector('#optimization-level-moderate').checked)
+ await page.waitForFunction(()=>document.querySelector('#optimization-level-moderate').matches(':focus-visible'))
+ if(process.env.OPTIMIZATION_CARD_SCREENSHOT_DIR&&[390,1440].includes(width)){
+   await page.mouse.click(0,0)
+   await (await page.$('[role="radiogroup"]')).screenshot({path:join(process.env.OPTIMIZATION_CARD_SCREENSHOT_DIR,`GCC-Mentor-Optimization-${width===390?'Mobile':'Desktop'}.png`)})
+ }
+ await clickText('label[for^="optimization-level-"]','Moderate')
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.filter(e=>e.checked).length),0)
  assert.ok(await page.$('details[open]'))
  assert.ok(await page.evaluate(()=>document.body.innerText.includes('Required by this role')&&document.body.innerText.includes('Why this matters:')&&document.body.innerText.includes('Add under: Engineer')))
 
- assert.ok(await page.evaluate(()=>document.body.innerText.includes('Aim: about +25')))
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  await clickText('label','I have this skill: SAP PM')
  await clickText('label','I have performed: handover documentation')
@@ -75,11 +97,11 @@ try {
  await clickText('[role="checkbox"]','Engineer')
  await page.waitForSelector('input[type="checkbox"]')
  await clickText('label','I have performed: handover documentation') // deselect retained duty
- await clickText('[role="radio"]','Hard')
+ await clickText('label[for^="optimization-level-"]','Hard')
  assert.equal(await page.$$eval('input[type="checkbox"]',es=>es.length),4)
- await clickText('[role="radio"]','Easy')
+ await clickText('label[for^="optimization-level-"]','Easy')
  assert.equal(await page.$('input[type="checkbox"]'),null,'Easy has no additions')
- await clickText('[role="radio"]','Moderate')
+ await clickText('label[for^="optimization-level-"]','Moderate')
  await clickText('label','I have performed: handover documentation')
  await clickText('[role="checkbox"]','Skills')
  await clickText('button','Optimize Resume for This Job')
@@ -88,8 +110,8 @@ try {
  }
  failCheck=true;await page.goto(`http://127.0.0.1:${server.address().port}/optimize/setup`)
  await page.waitForFunction(()=>document.body.innerText.includes('Retry ATS check'))
- assert.equal(await page.$eval('[role="radio"]',e=>e.matches(':disabled')),true)
- failCheck=false;await clickText('button','Retry ATS check');await page.waitForFunction(()=>!document.querySelector('[role="radio"]').matches(':disabled'))
+ assert.equal(await page.$eval('input[name="optimization-level"]',e=>e.matches(':disabled')),true)
+ failCheck=false;await clickText('button','Retry ATS check');await page.waitForFunction(()=>!document.querySelector('input[name="optimization-level"]').matches(':disabled'))
  for(const width of [390,1440]){
  await page.setViewport({width,height:950})
  await page.goto(`http://127.0.0.1:${server.address().port}/optimize/preview/preview-fixture`)
