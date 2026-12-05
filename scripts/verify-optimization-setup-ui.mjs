@@ -121,6 +121,18 @@ try {
  assert.ok(await page.$('details[open]'))
  const handoverRow = await page.$$eval('label',rows=>rows.find(row=>row.innerText.includes('I have performed: handover documentation'))?.innerText)
  for (const expected of ['Required by this role','From the job advert:','Control maintenance and handover documentation','Related experience:','does not confirm this duty','Check first','Add under: Engineer']) assert.ok(handoverRow.includes(expected),expected)
+ const checkEvidenceColors = async () => {
+   const pairs=await page.$$eval('[data-evidence-advert], [data-evidence-related], [data-evidence-importance], [data-evidence-priority], [data-evidence-selected]', es=>es.map(e=>[e.textContent.trim(), getComputedStyle(e).color,getComputedStyle(e).backgroundColor]))
+   const lum=rgb=>rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0)
+   for(const [label,fg,bg] of pairs){
+     assert.ok(bg.match(/[\d.]+/g).length===3,`Evidence color must be opaque for ${label}: ${bg}`)
+     const [high,low]=[lum(fg),lum(bg)].sort((a,b)=>b-a)
+     assert.ok((high+.05)/(low+.05)>=4.5,`${label} needs 4.5:1 contrast at ${width}px`)
+   }
+   const separate=await page.evaluate(()=>getComputedStyle(document.querySelector('[data-evidence-advert]')).backgroundColor!==getComputedStyle(document.querySelector('[data-evidence-related]')).backgroundColor)
+   assert.ok(separate,'Advert and profile evidence must have visibly distinct colors')
+ }
+ await checkEvidenceColors()
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')||document.body.innerText.includes('Select all skills')))
  await clickText('summary',disclosure)
  assert.ok(await page.evaluate(()=>!Array.from(document.querySelectorAll('details')).find(e=>e.querySelector('summary')?.textContent.includes('Job match details')).innerText.includes('handover documentation')))
@@ -132,6 +144,15 @@ try {
  await clickText('label','I have this skill: SAP PM')
  assert.deepEqual(await page.$$eval('input[type="checkbox"]',es=>es.map(e=>e.checked)),[true,false,false],'A skill tick must never select a duty or another skill')
  await clickText('label','I have performed: handover documentation')
+ assert.ok(await page.$eval('[data-evidence-card="selected"] [data-evidence-selected]',e=>e.innerText==='Selected'))
+ assert.ok(await page.evaluate(()=>document.body.innerText.includes('1 additional duty selected')))
+ await checkEvidenceColors()
+ if(process.env.OPTIMIZATION_EVIDENCE_SCREENSHOT && width===390){
+   await clickText('label[for^="optimization-level-"]','Hard')
+   const guidance=await page.$('#resume-duties-guidance')
+   await (await guidance.evaluateHandle(e=>e.parentElement)).asElement().screenshot({path:process.env.OPTIMIZATION_EVIDENCE_SCREENSHOT})
+   await clickText('label[for^="optimization-level-"]','Moderate')
+ }
  await clickText('[role="checkbox"]','Engineer')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('I have performed: handover documentation')),'Deselected role hides its duties')
  assert.ok(!await page.evaluate(()=>document.body.innerText.includes('Select all duties')),'No bulk action for an empty duty list')

@@ -474,7 +474,7 @@ function SetupScreen() {
                 {prioritize(resumeSkills).map(item => <EvidenceSuggestion key={item.id} kind="skill" term={item.term} importance={item.importance}
                   evidence={evidenceFor(item.term)} checked={confirmedSkills.includes(item.id)}
                   onChange={checked => setConfirmedSkills(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />)}
-                <p role="status" className="type-helper font-semibold text-teal">{selectedSkills.length} resume-only skills selected</p>
+                <p role="status" className="type-helper font-semibold text-teal">{selectedSkills.length} resume-only {selectedSkills.length === 1 ? 'skill' : 'skills'} selected</p>
               </div>
             ) : null}
 
@@ -511,7 +511,7 @@ function SetupScreen() {
                     checked={confirmedRequirements.includes(item.id)}
                     onChange={checked => setConfirmedRequirements(prev => checked ? [...prev, item.id] : prev.filter(id => id !== item.id))} />
                 )) : <p className="type-helper text-ink-soft">No additional duties available for this level and your selected sections. You can continue by polishing your recorded facts.</p>}
-                <p role="status" className="type-helper font-semibold text-teal">{selectedRequirements.length} additional duties selected</p>
+                <p role="status" className="type-helper font-semibold text-teal">{selectedRequirements.length} additional {selectedRequirements.length === 1 ? 'duty' : 'duties'} selected</p>
               </div>
             ) : null}
           </fieldset>
