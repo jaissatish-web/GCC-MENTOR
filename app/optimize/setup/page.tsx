@@ -393,7 +393,7 @@ function SetupScreen() {
         <Card tone="light" className="p-5">
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
             <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
-            <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 md:grid-cols-3">
+            <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 lg:grid-cols-3">
               {LEVELS.map((option) => {
                 const selected = levelSelected && level === option.value
                 const recommended = check?.recommendedLevel === option.value
@@ -425,13 +425,13 @@ function SetupScreen() {
                           <Icon aria-hidden="true" className="size-4" />
                         </span>
                         <span id={`${id}-title`} className="text-base font-semibold leading-tight text-ink">{option.label}</span>
-                        {recommended ? <span id={`${id}-recommended`} className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight md:hidden', option.accent)}>Recommended</span> : null}
+                        {recommended ? <span id={`${id}-recommended`} className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight lg:hidden', option.accent)}>Recommended</span> : null}
                         <span aria-hidden="true" className={cn('ml-auto flex size-4 shrink-0 items-center justify-center rounded-full border', selected ? 'border-slate-800 bg-slate-800' : 'border-slate-500 bg-white')}>
                           {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
                         </span>
                       </span>
                       <span id={`${id}-description`} className="flex flex-col gap-2.5 px-3 py-3">
-                        <span className="hidden min-h-[18px] items-center md:flex">
+                        <span className="hidden min-h-[18px] items-center lg:flex">
                           {recommended ? <span className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight', option.accent)} aria-hidden="true">Recommended</span> : null}
                         </span>
                         <span className="text-sm leading-snug text-ink"><span className={cn('font-semibold', option.ink)}>Choose if:</span> {option.fit}</span>
