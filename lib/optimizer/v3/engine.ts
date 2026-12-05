@@ -14,7 +14,7 @@ import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './
  */
 import { generate } from '@/lib/ai/provider'
 import { reviewCvClaims } from './claimReview'
-import { positiveStatements } from './claimChecks'
+import { inflectedDutyEvidence, positiveStatements } from './claimChecks'
 import { extractJsonObject } from '@/lib/ai/extractionPrompt'
 import { validateGrounding } from '@/lib/ai/validateGrounding'
 import { FAST_HOSTS } from '@/lib/resumeParse/pipeline'
@@ -125,7 +125,18 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
   const requirements: Requirement[] = []
   const seen = new Set<string>()
   const nested = nestedExperienceClauses(jd)
-  const parsed = raw.requirements as Array<Record<string, unknown>>
+  const listedSkills = new Set((profile.skills ?? []).map(skill => skill.name.trim().toLowerCase()))
+  const parsed = (raw.requirements as Array<Record<string, unknown>>).flatMap(row => {
+    if (row.kind !== 'skill' && row.kind !== 'tool') return [row]
+    const phrase = typeof row.term === 'string' ? row.term : ''
+    const items = phrase.split(/\s+and\s+/i).map(value => value.trim())
+    // Never guess how to break a title, a branded tool, or a compound domain.
+    // Split only when the advert has this list verbatim and each item is already
+    // independently named in the candidate's own Skills list.
+    if (items.length < 2 || items.length > 4 || listedSkills.has(phrase.toLowerCase()) ||
+        !exactExcerpt(jd, phrase) || !items.every(item => listedSkills.has(item.toLowerCase()))) return [row]
+    return items.map(term => ({ ...row, term, advert_quote: phrase }))
+  })
   const nestedExcerpts = nested.map(r => r.advert_quote)
   const overlapsNested = (r: Record<string, unknown>) =>
     r.kind === 'experience_years' && nestedExcerpts.some(text =>
@@ -149,6 +160,11 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
 
     // Code re-checks every grouping against the profile's own text.
     const literal = literalLocations(profile, term)
+    if (kind === 'responsibility' && !literal.length) {
+      const provenRole = profile.work_experience.find(role => [role.description, ...(role.highlights ?? [])]
+        .some(line => typeof line === 'string' && inflectedDutyEvidence(line, term)))
+      if (provenRole) literal.push(provenRole.id)
+    }
     if (kind === 'education') {
       requirements.push(regroupEducationRequirement({ term, importance, kind, group, location, quote, advertQuote }, profile))
       continue
@@ -554,6 +570,7 @@ export function targetFromAnalysis(a: AnalysisV3, targetTitle: string, mode: 'jo
     mode,
     scoring_version: 'match-v2',
     education_evidence_version: 1,
+    duty_evidence_version: 1,
     screening_as_of: new Date().toISOString(),
     screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind)).map(r => ({term:r.term, importance:r.importance, kind:r.kind, status:r.educationAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const), ...(r.educationAssessment ? { evidence_reason: r.educationAssessment.reason, profile_evidence: r.educationAssessment.evidence ?? undefined } : {}), ...(r.kind === 'experience_years' && r.group === 'U' ? {uncertainty_reason: 'insufficient_date_precision' as const} : {})})),
     job_title: targetTitle,
