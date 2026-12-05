@@ -46,7 +46,7 @@ const LEVELS = [
   {
     value: 'easy',
     label: 'Easy',
-    description: 'Polish the wording without adding anything new.',
+    description: 'Polish wording. Add no new facts.',
     icon: Pencil,
     surface: 'border-teal-200 bg-teal-50 hover:border-teal-600 peer-checked:border-teal-700 peer-checked:ring-teal-700',
     accent: 'bg-teal-100 text-teal-900',
@@ -54,7 +54,7 @@ const LEVELS = [
   {
     value: 'moderate',
     label: 'Moderate',
-    description: 'Lead with relevant experience. Review any suggested duties.',
+    description: 'Highlight relevant work. Review suggested duties.',
     icon: Target,
     surface: 'border-blue-200 bg-blue-50 hover:border-blue-600 peer-checked:border-blue-700 peer-checked:ring-blue-700',
     accent: 'bg-blue-100 text-blue-900',
@@ -62,7 +62,7 @@ const LEVELS = [
   {
     value: 'high',
     label: 'Hard',
-    description: 'Tailor more closely. Review any suggested duties and skills.',
+    description: 'Tailor more deeply. Review duties and skills.',
     icon: Layers3,
     surface: 'border-violet-200 bg-violet-50 hover:border-violet-600 peer-checked:border-violet-700 peer-checked:ring-violet-700',
     accent: 'bg-violet-100 text-violet-900',
@@ -407,7 +407,7 @@ function SetupScreen() {
                     <label
                       htmlFor={id}
                       className={cn(
-                        'grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-1 rounded-card border p-3 text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none sm:p-4',
+                        'grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] content-start items-start gap-x-2.5 gap-y-1 rounded-card border p-3 text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none',
                         option.surface,
                       )}
                     >

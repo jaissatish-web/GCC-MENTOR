@@ -65,7 +65,7 @@ try {
  assert.equal(await page.$$eval(choices,es=>es.filter(e=>e.checked).length),0,'Recommendations are not automatically selected')
  const cards=await page.$$eval('label[for^="optimization-level-"]', es=>es.map(e=>{const r=e.getBoundingClientRect();return {top:r.top,height:r.height,text:e.innerText}}))
  assert.equal(cards.length,3)
- assert.ok(cards.every(c=>c.height>=44&&c.height<165),'Cards must be compact and easy to tap')
+ assert.ok(cards.every(c=>c.height>=44&&c.height<165),`Cards must be compact and easy to tap: ${width}px ${JSON.stringify(cards)}`)
  assert.equal(cards[0].top===cards[2].top,width>=640,'Stack cards on phones and align them on wider screens')
  assert.match(cards[1].text,/Recommended/)
  assert.match(cards[1].text,/Estimated match: 80%/)
