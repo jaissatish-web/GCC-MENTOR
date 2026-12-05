@@ -1,7 +1,6 @@
 'use client'
 
 
-import { ReferralWorkspaceLink } from '@/components/referrals/ReferralWorkspaceLink'
 import { REVIEW_RECOVERY_KEY, reviewSource, reviewStorage, readReviewRecovery, writeReviewRecovery, clearReviewRecovery } from '@/lib/resumeReviewRecovery'
 
 import { validProfileEmail, validProfilePhone, validProfileLinkedIn } from '@/lib/profileFieldValidity'
@@ -3454,7 +3453,6 @@ function ProfileScreen() {
       <div className="profile-overview-actions">
         {hasSavedProfile ? isDirty ? <div><Button variant="secondary" size="sm" disabled>Preview resume</Button><p className="mt-1 type-helper text-ink-muted">Save changes before previewing.</p></div> : <CareerProfileResumeButton label="Preview resume" showHint={false} /> : null}
       </div>
-      <div className="mt-4"><ReferralWorkspaceLink /></div>
     </main>
   }
 

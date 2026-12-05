@@ -180,6 +180,7 @@ function serve(){
  assert.ok(await page.evaluate(()=>!document.body.textContent.includes('Private test sentinel')))
  await page.$eval('[data-profile-keywords]',el=>window.scrollBy({top:el.getBoundingClientRect().top-140,behavior:'instant'}))
  await snap('skills-categories-390')
+ assert.equal(await page.$('main a[href="/settings/referrals"]'),null,'the saved Career Profile no longer offers a referral shortcut')
  const updateCard='[data-profile-resume-update]'
  await page.waitForSelector(updateCard+' a',{visible:true})
  assert.equal(await page.$eval(updateCard+' a',el=>el.textContent.trim()),'Update Career Profile')
