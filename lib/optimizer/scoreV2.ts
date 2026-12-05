@@ -163,14 +163,14 @@ function screening(doc: ScoreDocument, target: JobTargetProfile, keywords: Targe
         r = { ...r, uncertainty_reason: assessed.status === 'unknown' ? 'insufficient_date_precision' : undefined }
       }
     }
-    if (r.kind === 'education') {
+    if (r.kind === 'education' && target.education_evidence_version === 1) {
       const assessed = assessEducationLines(doc.education, r.term)
       status = assessed.status
       r = { ...r, evidence_reason: assessed.reason, profile_evidence: assessed.evidence ?? undefined }
-    } else if (r.kind === 'certification' || r.kind === 'licence') {
-      const lines = doc.certifications
+    } else if (r.kind === 'education' || r.kind === 'certification' || r.kind === 'licence') {
+      const lines = r.kind === 'education' ? doc.education : doc.certifications
       const k = keywords.find(k => identity(k.term) === key)
-      const bare = r.term.replace(/\b(certifications?|certificates?|certified|credentials?|licen[cs]es?)\b/gi, ' ').replace(/\s+/g, ' ').trim()
+      const bare = r.kind === 'education' ? r.term : r.term.replace(/\b(certifications?|certificates?|certified|credentials?|licen[cs]es?)\b/gi, ' ').replace(/\s+/g, ' ').trim()
       const shown = lines.some(line => containsTermInSentence(positiveStatements(line), r.term, k?.aliases ?? []) || (bare.length >= 2 && containsTermInSentence(positiveStatements(line), bare, k?.aliases ?? [])))
       if (status === 'met' && !shown) status = 'unknown'
       else if (status === 'unknown' && shown) status = 'met'

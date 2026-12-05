@@ -41,7 +41,20 @@ export function assessEducationRequirement(entries: readonly Entry[], requiremen
   const raw = requirement.trim()
   const requirementText = normalize(raw)
   if (!requirementText || INCOMPLETE.test(requirementText)) return unknown('ambiguous_requirement')
-  const options = raw.split(/\s+or\s+(?!(?:an?\s+)?equivalent\b)|\s*\/\s*/i).map(normalize).filter(value => value && !/^(?:an? )?(?:equivalent|equivalent degree|related field)$/.test(value))
+  const clauses = raw.split(/\s+or\s+(?!(?:an?\s+)?equivalent\b)|\s*\/\s*/i).map(normalize)
+  // Do not score conjunctive degrees as interchangeable alternatives.
+  if (clauses.some(value => keys(DEGREE, value).length > 1)) return unknown('ambiguous_requirement')
+  // There is no fixed profession or degree catalogue. Unlisted credentials
+  // still match an exact completed record, not a shared word or a job title.
+  const exact = (value: string) => normalize(value).replace(/^(?:a |an )?(?:completed |minimum )?/, '').replace(/ (?:degree )?(?:required|mandatory|preferred)$/, '').trim()
+  const wanted = exact(raw)
+  const recorded = entries.find(row => {
+    const title = row.degree.trim(), subject = row.field_of_study?.trim()
+    if (!title || INCOMPLETE.test(normalize([title, subject].filter(Boolean).join(' ')))) return false
+    return [title, ...(subject ? [`${title} ${subject}`, `${title} in ${subject}`] : [])].some(value => exact(value) === wanted)
+  })
+  if (recorded) return { status: 'met', reason: 'recorded_degree', evidence: [recorded.degree.trim(), recorded.field_of_study?.trim()].filter(Boolean).join(' — ') }
+  const options = clauses.filter(value => value && !/^(?:an? )?(?:equivalent|equivalent degree|related field)$/.test(value))
   const equivalent = /\b(?:or|and) (?:an? )?equivalent\b/.test(requirementText)
   const totalDegrees = keys(DEGREE, requirementText)
   const fieldsOf = (value: string) => keys(FIELD, Object.values(DEGREE).reduce((rest, pattern) => rest.replace(pattern, ' '), value))
@@ -63,12 +76,12 @@ export function assessEducationRequirement(entries: readonly Entry[], requiremen
     const degree = normalize(entry.degree)
     const text = normalize([entry.degree, entry.field_of_study].filter(Boolean).join(' '))
     if (!degree || INCOMPLETE.test(text)) return []
-    return [{ degree, families: keys(DEGREE, degree), fields: fieldsOf(text), evidence: [entry.degree.trim(), entry.field_of_study?.trim()].filter(Boolean).join(' — ') }]
+    return [{ degree, text, families: keys(DEGREE, degree), fields: fieldsOf(text), evidence: [entry.degree.trim(), entry.field_of_study?.trim()].filter(Boolean).join(' — ') }]
   })
   if (!completed.length) return unknown('no_degree_record')
   let matchingDegree = false, missingField = false, indeterminateDegree = false
   for (const candidate of completed) for (const rule of rules.filter(rule => !rule.ambiguousField)) {
-    const hasEngineering = candidate.fields.some(field => ENGINEERING_FIELDS.has(field)) || candidate.families.some(family => family === 'beng' || family === 'meng') || /\bengineering\b/.test(candidate.degree)
+    const hasEngineering = /\bengineering\b/.test(candidate.text) || candidate.families.some(family => family === 'beng' || family === 'meng') || (candidate.families.some(family => ENGINEERING_DEGREE.has(family)) && candidate.fields.some(field => ENGINEERING_FIELDS.has(field)))
     const degreeMatches = rule.degrees.length
       ? candidate.families.some(family => rule.degrees.includes(family) || (equivalent && hasEngineering && ENGINEERING_DEGREE.has(family) && rule.degrees.some(accepted => ENGINEERING_DEGREE.has(accepted) && BACHELOR.has(accepted) === BACHELOR.has(family))))
       : (rule.hasBachelor ? candidate.families.some(family => BACHELOR.has(family)) || /\bbachelors?\b/.test(candidate.degree) : candidate.families.some(family => ENGINEERING_DEGREE.has(family)) || /\bdegree\b/.test(candidate.degree)) && (!rule.engineering || hasEngineering)

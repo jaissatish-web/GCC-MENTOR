@@ -12,6 +12,10 @@ const cases = [
   { field: 'Electrical', source: 'Tested continuity of field cables and recorded signed results.', other: 'Tested transformer differential protection at the substation.', term: 'differential protection', suggestion: 'relay coordination' },
   { field: 'Civil', source: 'Inspected concrete pour readiness and maintained daily site records.', other: 'Oversaw bored pile installation for bridge foundations.', term: 'bored pile installation', suggestion: 'formwork checks' },
   { field: 'Finance', source: 'Reconciled supplier invoices and reported overdue balances.', other: 'Prepared monthly intercompany eliminations for consolidation.', term: 'intercompany eliminations', suggestion: 'cash flow forecasting' },
+  { field: 'Warehouse Technician', source: 'Inspected pallets and updated shelf location labels.', other: 'Processed cycle count adjustments in the warehouse system.', term: 'cycle count adjustments', suggestion: 'stock reconciliations' },
+  { field: 'Guest Services Supervisor', source: 'Coordinated room assignments and escalated guest complaints.', other: 'Administered banquet reservations and set event schedules.', term: 'banquet reservations', suggestion: 'service recovery coaching' },
+  { field: 'Retail Operations Manager', source: 'Reviewed store opening procedures and assigned daily responsibilities.', other: 'Negotiated lease renewals for retail premises.', term: 'lease renewals', suggestion: 'inventory shrink reviews' },
+  { field: 'Registered Nurse', source: 'Recorded patient observations and coordinated shift handovers.', other: 'Delivered neonatal resuscitation drills with the clinical team.', term: 'neonatal resuscitation', suggestion: 'staff immunization' },
 ]
 
 async function verify() {
@@ -59,6 +63,6 @@ async function verify() {
     assert.ok(trim.length<=1 && trim.every(t=>t.block===first.id && t.text!==c.source))
     assert.equal(profile.work_experience[0].highlights?.length,3,'trim candidates never alter the master bullets')
   }
-  console.log('PASS: Mechanical QC, Electrical, Civil and Finance × three levels: role evidence, fallback, no embellished suggestions and non-destructive trimming')
+  console.log('PASS: eight distinct engineering and non-engineering profiles × three levels: role evidence, fallback, no embellished suggestions and non-destructive trimming')
 }
 verify().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{provider.generate=originalGenerate})

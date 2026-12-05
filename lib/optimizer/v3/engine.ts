@@ -541,6 +541,7 @@ export function targetFromAnalysis(a: AnalysisV3, targetTitle: string, mode: 'jo
     version: 1,
     mode,
     scoring_version: 'match-v2',
+    education_evidence_version: 1,
     screening_as_of: new Date().toISOString(),
     screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind)).map(r => ({term:r.term, importance:r.importance, kind:r.kind, status:r.educationAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const), ...(r.educationAssessment ? { evidence_reason: r.educationAssessment.reason, profile_evidence: r.educationAssessment.evidence ?? undefined } : {}), ...(r.kind === 'experience_years' && r.group === 'U' ? {uncertainty_reason: 'insufficient_date_precision' as const} : {})})),
     job_title: targetTitle,

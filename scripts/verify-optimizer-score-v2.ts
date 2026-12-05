@@ -86,6 +86,9 @@ assert.equal(scoreResume(doc,unknown,100).v2?.screening[0].status,'met','explici
 assert.equal(scoreResume({...doc,certifications:['No PMP certification.']},target,100).v2?.screening.find(r=>r.kind==='certification')?.status,'unknown')
 assert.equal(scoreResume({...doc,certifications:[],summary:doc.summary+' Holds PMP.'},unknown,100).v2?.mandatoryUnknown,1,'summary alone cannot resolve a credential')
 assert.equal(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},target,100).v2?.screening.find(r=>r.kind==='education')?.status,'met','degree abbreviations normalize')
+const exactCredentialTarget: JobTargetProfile = {...target,education_evidence_version:1,screening_requirements:[{term:'B.E.',kind:'education',importance:'must',status:'unknown'}]}
+assert.equal(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},exactCredentialTarget,null).v2?.screening[0].status,'unmet','new targets use evidence-based exact credential requirements')
+assert.notEqual(scoreResume({...doc,education:['B.Tech in Electronics Engineering']},{...exactCredentialTarget,education_evidence_version:undefined},null).v2?.screening[0].status,'unmet','historical targets do not silently change scoring rules')
 const hiddenDegree={...doc,education:[]}
 assert.equal(scoreResume(hiddenDegree,target,100).v2?.screening.find(r=>r.kind==='education')?.status,'unknown','hidden qualification is not shown as screening met')
 const noCategories={...target,keywords:[],screening_requirements:[]}
