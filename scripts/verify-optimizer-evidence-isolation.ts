@@ -66,8 +66,8 @@ async function verify() {
   const { profile } = makeTemplateFixture()
   const [role, assignment] = profile.work_experience
   profile.work_experience = [
-    { ...role, company: 'Fictional Oil and Gas Company', role:'Controls Engineer', start_date:'2016-01-01', end_date:'2021-01-01', is_current:false },
-    { ...assignment, company: 'Fictional Oil and Gas Company', role:'Project Management Team Engineer', start_date:'2021-01-01', end_date:'2023-01-01', is_current:false },
+    { ...role, company: 'Fictional Oil and Gas Company', role:'Controls Engineer', start_date:'2016-01-01', end_date:'2021-01-01', end_date_unconfirmed:false },
+    { ...assignment, company: 'Fictional Oil and Gas Company', role:'Project Management Team Engineer', start_date:'2021-01-01', end_date:'2023-01-01', end_date_unconfirmed:false },
   ]
   const advert = '6 years in oil and gas, of which 4 years are in project management team role.'
   provider.generate = (async () => ({
