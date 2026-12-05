@@ -2,7 +2,7 @@
 import { PageSkeleton } from '@/components/ui/Skeleton'
 
 import { useRouter } from 'next/navigation'
-import { Layers3, Pencil, Target } from 'lucide-react'
+import { Check, Layers3, Pencil, Target } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/Button'
 import { ProcessingOrbit, ProcessingSteps } from '@/components/ui/Processing'
@@ -46,26 +46,35 @@ const LEVELS = [
   {
     value: 'easy',
     label: 'Easy',
-    description: 'Polish wording. Add no new facts.',
+    fit: 'Your resume already fits the job.',
+    changes: ['Polish your summary and work bullets.', 'Use only facts saved in your profile.'],
     icon: Pencil,
-    surface: 'border-teal-200 bg-teal-50 hover:border-teal-600 peer-checked:border-teal-700 peer-checked:ring-teal-700',
+    surface: 'border-teal-200 hover:border-teal-600 peer-checked:border-teal-700 peer-checked:ring-teal-700',
+    header: 'bg-teal-50',
     accent: 'bg-teal-100 text-teal-900',
+    ink: 'text-teal-800',
   },
   {
     value: 'moderate',
     label: 'Moderate',
-    description: 'Highlight relevant work. Review suggested duties.',
+    fit: 'Your relevant experience needs more emphasis.',
+    changes: ['Bring the most relevant work to the front.', 'Review suggested duties and skills before adding them.'],
     icon: Target,
-    surface: 'border-blue-200 bg-blue-50 hover:border-blue-600 peer-checked:border-blue-700 peer-checked:ring-blue-700',
+    surface: 'border-blue-200 hover:border-blue-600 peer-checked:border-blue-700 peer-checked:ring-blue-700',
+    header: 'bg-blue-50',
     accent: 'bg-blue-100 text-blue-900',
+    ink: 'text-blue-800',
   },
   {
     value: 'high',
     label: 'Hard',
-    description: 'Tailor more deeply. Review duties and skills.',
+    fit: 'Your resume needs a more thorough rewrite.',
+    changes: ['Tailor selected sections more closely to the job.', 'Review more suggested duties, when available.'],
     icon: Layers3,
-    surface: 'border-violet-200 bg-violet-50 hover:border-violet-600 peer-checked:border-violet-700 peer-checked:ring-violet-700',
+    surface: 'border-violet-200 hover:border-violet-600 peer-checked:border-violet-700 peer-checked:ring-violet-700',
+    header: 'bg-violet-50',
     accent: 'bg-violet-100 text-violet-900',
+    ink: 'text-violet-800',
   },
 ] as const
 
@@ -384,7 +393,7 @@ function SetupScreen() {
         <Card tone="light" className="p-5">
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
             <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
-            <div role="radiogroup" aria-label={NAMES.level} className="grid gap-2.5 sm:grid-cols-3">
+            <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 md:grid-cols-3">
               {LEVELS.map((option) => {
                 const selected = levelSelected && level === option.value
                 const recommended = check?.recommendedLevel === option.value
@@ -407,20 +416,35 @@ function SetupScreen() {
                     <label
                       htmlFor={id}
                       className={cn(
-                        'grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] content-start items-start gap-x-2.5 gap-y-1 rounded-card border p-3 text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none',
+                        'flex w-full cursor-pointer flex-col rounded-card border bg-white text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none',
                         option.surface,
                       )}
                     >
-                      <span className={cn('flex size-8 items-center justify-center rounded-lg', option.accent)}>
-                        <Icon aria-hidden="true" className="size-4" />
+                      <span className={cn('flex items-center gap-2.5 rounded-t-[inherit] px-3 py-2.5', option.header)}>
+                        <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', option.accent)}>
+                          <Icon aria-hidden="true" className="size-4" />
+                        </span>
+                        <span id={`${id}-title`} className="text-base font-semibold leading-tight text-ink">{option.label}</span>
+                        {recommended ? <span id={`${id}-recommended`} className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight md:hidden', option.accent)}>Recommended</span> : null}
+                        <span aria-hidden="true" className={cn('ml-auto flex size-4 shrink-0 items-center justify-center rounded-full border', selected ? 'border-slate-800 bg-slate-800' : 'border-slate-500 bg-white')}>
+                          {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
+                        </span>
                       </span>
-                      <span id={`${id}-title`} className="self-center text-base font-semibold leading-tight text-ink">{option.label}</span>
-                      <span aria-hidden="true" className={cn('flex size-4 items-center justify-center self-center rounded-full border', selected ? 'border-slate-800 bg-slate-800' : 'border-slate-500 bg-white')}>
-                        {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
+                      <span id={`${id}-description`} className="flex flex-col gap-2.5 px-3 py-3">
+                        <span className="hidden min-h-[18px] items-center md:flex">
+                          {recommended ? <span className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight', option.accent)} aria-hidden="true">Recommended</span> : null}
+                        </span>
+                        <span className="text-sm leading-snug text-ink"><span className={cn('font-semibold', option.ink)}>Choose if:</span> {option.fit}</span>
+                        <span className="flex flex-col gap-1.5 border-t border-slate-100 pt-2 text-sm leading-snug text-slate-700">
+                          {option.changes.map((change) => (
+                            <span key={change} className="flex items-start gap-1.5">
+                              <Check aria-hidden="true" className={cn('mt-0.5 size-3.5 shrink-0', option.ink)} />
+                              <span>{change}</span>
+                            </span>
+                          ))}
+                        </span>
                       </span>
-                      {recommended ? <span id={`${id}-recommended`} className={cn('col-span-2 col-start-2 w-fit rounded px-1.5 py-0.5 text-xs font-semibold leading-tight sm:col-span-3 sm:col-start-1', option.accent)}>Recommended</span> : null}
-                      <span id={`${id}-description`} className="col-span-2 col-start-2 text-sm leading-snug text-ink sm:col-span-3 sm:col-start-1">{option.description}</span>
-                      <span id={`${id}-estimate`} className="col-span-2 col-start-2 mt-0.5 text-xs font-medium leading-snug text-slate-700 sm:col-span-3 sm:col-start-1 sm:self-end">
+                      <span id={`${id}-estimate`} className="mt-auto border-t border-slate-100 px-3 py-2 text-xs font-medium leading-snug text-slate-700">
                         {estimate === null ? 'Estimate pending: confirm dates' : estimate === undefined ? 'Checking job match…' : `Estimated match: ${estimate}%`}
                       </span>
                     </label>
