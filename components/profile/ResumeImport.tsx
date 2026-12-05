@@ -41,6 +41,7 @@ const MAX_TEXT = 20000
 export function ResumeImport({
   initialMode = 'idle',
   collapsible = false,
+  updatingProfile = false,
   onDraft,
   onFillManually,
   onProcessingChange,
@@ -50,6 +51,7 @@ export function ResumeImport({
   initialMode?: Mode
   /** A saved profile already exists — show "Recreate my profile" instead. */
   collapsible?: boolean
+  updatingProfile?: boolean
   /** `notes`: the reader's "please check" list (lib/resumeParse), when it sent one. */
   onDraft: (draft: CareerProfileDraft, notes?: ParseWarning[], review?: ImportReview) => void | Promise<void>
   onFillManually: () => void
@@ -227,14 +229,14 @@ export function ResumeImport({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="text-[14.5px] font-bold text-ink">
-            {parsing ? 'Reading your resume' : recreating ? 'Recreate your profile' : 'Add your resume'}
+            {parsing ? 'Reading your resume' : recreating ? 'Recreate your profile' : updatingProfile ? 'Choose how to add your newer resume' : 'Add your resume'}
           </h2>
           <p className="type-helper leading-relaxed text-ink-soft">
             {parsing
               ? 'You’ll review the extracted details next.'
               : recreating
               ? 'Upload or paste a newer resume, or edit the form yourself. Nothing changes until you choose what to keep.'
-              : 'Upload a file or paste text. You’ll check the extracted details next.'}
+              : updatingProfile ? 'PDF, Word, or resume text.' : 'Upload a file or paste text. You’ll check the extracted details next.'}
           </p>
           {recreating && quota && !exhausted ? (
             <p className="type-helper font-semibold text-ink-muted">
@@ -324,7 +326,7 @@ export function ResumeImport({
               )}
             >
               <ClipboardDocumentIcon aria-hidden="true" className="size-4" />
-              Paste text
+              {updatingProfile ? 'Paste or type resume' : 'Paste text'}
             </button>
             <button
               type="button"
@@ -335,7 +337,7 @@ export function ResumeImport({
               className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'w-full justify-center')}
             >
               <PencilSquareIcon aria-hidden="true" className="size-4" />
-              {recreating ? 'Edit it myself' : 'Type it myself'}
+              {updatingProfile || recreating ? 'Edit profile manually' : 'Type it myself'}
             </button>
           </div>
 
@@ -377,7 +379,7 @@ export function ResumeImport({
                 onChange={(e) => setText(e.target.value)}
                 maxLength={MAX_TEXT}
                 rows={7}
-                placeholder="Paste your resume text (50–20,000 characters)"
+                placeholder={updatingProfile ? "Paste or type your resume (50–20,000 characters)" : "Paste your resume text (50–20,000 characters)"}
                 className="field"
               />
               <div className="mt-2 flex items-center justify-between">
