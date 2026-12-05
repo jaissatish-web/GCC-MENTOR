@@ -212,7 +212,8 @@ function SetupScreen() {
   const nothingSelected = !summaryOn && !skillsOn && selectedIds.length === 0 && (level === 'easy' || !(check?.resumeSkills ?? []).some(item => confirmedSkills.includes(item.id)))
   const allSelected = summaryOn && skillsOn && selectedIds.length === experiences.length
   const availableSuggestions = (check?.dutySuggestions ?? []).filter((item) => item.levels.includes(level) && (item.block === 'summary' ? summaryOn : selectedIds.includes(item.block)))
-  const selectedSkills = useMemo(() => level === 'easy' ? [] : (check?.resumeSkills ?? []).filter((item) => confirmedSkills.includes(item.id)).map((item) => item.id), [level, check, confirmedSkills])
+  const resumeSkills = check?.resumeSkills
+  const selectedSkills = useMemo(() => level === 'easy' ? [] : (resumeSkills ?? []).filter((item) => confirmedSkills.includes(item.id)).map((item) => item.id), [level, resumeSkills, confirmedSkills])
   const selectedRequirements = availableSuggestions.filter((item) => confirmedRequirements.includes(item.id)).map((item) => item.id)
   const hasJobDescription = !!draft && draft.job_description.trim() !== ''
 
@@ -391,7 +392,7 @@ function SetupScreen() {
 
         {/* 2. The level */}
         <Card tone="light" className="p-5">
-          <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3 disabled:opacity-60">
+          <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
             <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 lg:grid-cols-3">
               {LEVELS.map((option) => {
@@ -415,6 +416,7 @@ function SetupScreen() {
                     />
                     <label
                       htmlFor={id}
+                      data-workspace-light
                       className={cn(
                         'flex w-full cursor-pointer flex-col rounded-card border bg-white text-left shadow-sm transition-colors peer-checked:ring-1 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-slate-800 peer-disabled:cursor-not-allowed motion-reduce:transition-none',
                         option.surface,
@@ -458,11 +460,19 @@ function SetupScreen() {
             ) : null}
 
             {/* Explicit skills are added only to this application resume. */}
-            {levelSelected && level !== 'easy' && check?.resumeSkills?.length ? (
+            {levelSelected && level !== 'easy' && resumeSkills?.length ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-teal/30 bg-canvas p-4">
-                <h2 className="type-label font-semibold text-ink">Choose skills for this resume only</h2>
-                <p className="type-helper leading-relaxed text-ink-soft">The job asks for these skills, tools or standards. Select only those you actually have. Your Career Profile and other resumes stay unchanged. Selecting a skill does not claim you used it at any particular company.</p>
-                {check.resumeSkills.map((item) => <label key={item.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-ctl border border-line bg-white p-3 type-helper text-ink">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h2 className="type-label font-semibold text-ink">Choose skills for this resume only</h2>
+                  <SuggestionBatchButton
+                    group="skills"
+                    allSelected={selectedSkills.length === resumeSkills.length}
+                    guidanceId="resume-skills-guidance"
+                    onClick={() => setConfirmedSkills(selectedSkills.length === resumeSkills.length ? [] : resumeSkills.map((item) => item.id))}
+                  />
+                </div>
+                <p id="resume-skills-guidance" className="type-helper leading-relaxed text-ink-soft">Select all only if you have every skill listed. Otherwise, choose them individually. They apply only to this resume and are not linked to an employer.</p>
+                {resumeSkills.map((item) => <label key={item.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-ctl border border-line bg-white p-3 type-helper text-ink">
                   <input type="checkbox" className="mt-1 size-4 shrink-0 accent-teal" checked={confirmedSkills.includes(item.id)} onChange={(event) => setConfirmedSkills((prev) => event.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} />
                   <span><strong className="block">I have this skill: {item.term}</strong><span className="mt-1 block text-ink-soft">{item.importance === 'must' ? 'Required' : 'Preferred'} · Add to the skills section of this resume only</span></span>
                 </label>)}
@@ -494,8 +504,18 @@ function SetupScreen() {
             </details>
             {levelSelected && level !== 'easy' ? (
               <div className="flex flex-col gap-3 rounded-ctl border border-line bg-canvas p-3">
-                <h2 className="type-label font-semibold text-ink">Choose additional duties you have actually performed</h2>
-                <p className="type-helper leading-relaxed text-ink-soft">Nothing is selected by default. Confirm each duty only for the company shown. We will phrase your selected duties naturally with your existing experience; you can edit or undo them in the final review.</p>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h2 className="type-label font-semibold text-ink">Choose additional duties you have actually performed</h2>
+                  {availableSuggestions.length ? (
+                    <SuggestionBatchButton
+                      group="duties"
+                      allSelected={selectedRequirements.length === availableSuggestions.length}
+                      guidanceId="resume-duties-guidance"
+                      onClick={() => setConfirmedRequirements(selectedRequirements.length === availableSuggestions.length ? [] : availableSuggestions.map((item) => item.id))}
+                    />
+                  ) : null}
+                </div>
+                <p id="resume-duties-guidance" className="type-helper leading-relaxed text-ink-soft">Select all only if you performed every duty for the company shown. Otherwise, choose them individually. You can edit or undo additions in the final review.</p>
                 {availableSuggestions.length ? availableSuggestions.map((item) => (
                   <label key={item.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-card border border-line bg-white p-3">
                     <input type="checkbox" className="mt-1 size-4 shrink-0 accent-teal" checked={confirmedRequirements.includes(item.id)} onChange={(event) => setConfirmedRequirements((prev) => event.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id))} />
@@ -637,6 +657,24 @@ function JobCheckCard({ state, check, title, onPasteAdvert }: { state: 'idle' | 
         </div>
       ) : null}
     </Card>
+  )
+}
+
+function SuggestionBatchButton({ group, allSelected, guidanceId, onClick }: {
+  group: 'skills' | 'duties'
+  allSelected: boolean
+  guidanceId: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-describedby={guidanceId}
+      className="min-h-11 shrink-0 rounded-ctl border border-teal/40 bg-white px-3 type-helper font-semibold text-teal hover:bg-teal-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+    >
+      {allSelected ? `Clear all ${group}` : `Select all ${group}`}
+    </button>
   )
 }
 
