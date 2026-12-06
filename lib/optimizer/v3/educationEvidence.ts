@@ -38,11 +38,13 @@ const normalize = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u
 const keys = <T extends string>(patterns: Readonly<Record<T, RegExp>>, value: string): T[] => (Object.keys(patterns) as T[]).filter(key => patterns[key].test(value))
 const unknown = (reason: EducationAssessment['reason']): EducationAssessment => ({ status: 'unknown', evidence: null, reason })
 
-export function assessEducationRequirement(entries: readonly Entry[], requirement: string, employerReview = false): EducationAssessment {
+export function assessEducationRequirement(entries: readonly Entry[], requirement: string, employerReview = false, relatedFieldReview = employerReview): EducationAssessment {
   const raw = requirement.trim()
   const requirementText = normalize(raw)
   if (!requirementText || INCOMPLETE.test(requirementText)) return unknown('ambiguous_requirement')
-  const clauses = raw.split(/\s+or\s+(?!(?:an?\s+)?equivalent\b)|\s*\/\s*/i).map(normalize)
+  const relatedEngineering = relatedFieldReview && /\bor (?:a |an )?related engineering (?:field|discipline|degree|speciali[sz]ation)(?:\s+(?:required|preferred))?[.!]?$/i.test(raw)
+  const namedBranches = relatedEngineering ? raw.replace(/,?\s+or\s+(?:a[n]?\s+)?related engineering (?:field|discipline|degree|speciali[sz]ation)(?:\s+(?:required|preferred))?[.!]?$/i,'') : raw
+  const clauses = namedBranches.split(/\s+or\s+(?!(?:an?\s+)?equivalent\b)|\s*\/\s*/i).map(normalize)
   // Do not score conjunctive degrees as interchangeable alternatives.
   if (clauses.some(value => keys(DEGREE, value).length > 1)) return unknown('ambiguous_requirement')
   // There is no fixed profession or degree catalogue. Unlisted credentials
@@ -59,7 +61,11 @@ export function assessEducationRequirement(entries: readonly Entry[], requiremen
   // "or equivalent". Recognize the named list without merging disciplines.
   const equivalent = /\b(?:or|and) (?:an? )?equivalent\b/.test(requirementText)
   const branchList = raw.replace(/,?\s+or\s+(?:an?\s+)?equivalent\s*[.]?$/i, '').split(/,\s*/).map(normalize)
-  const reviewClauses = employerReview && equivalent && branchList.length > 1 &&
+  const relatedBranches = namedBranches.split(/,\s*|\s+or\s+/i).map(normalize)
+  const namedRelated = employerReview && relatedEngineering && relatedBranches.length > 0 &&
+    relatedBranches.every(branch => keys(FIELD, branch).some(field=>ENGINEERING_FIELDS.has(field))) &&
+    relatedBranches.slice(1).every(branch=>keys(FIELD,branch).length===1 && !/\band\b/.test(branch))
+  const reviewClauses = namedRelated ? relatedBranches : employerReview && equivalent && branchList.length > 1 &&
     branchList.slice(1).every(x => /^(?:[a-z]+ ){0,3}engineering$/i.test(x) && keys(FIELD,x).length === 1) ? branchList : clauses
   const options = reviewClauses.filter(value => value && !/^(?:an? )?(?:equivalent|equivalent degree|related field)$/.test(value))
   const totalDegrees = keys(DEGREE, requirementText)
@@ -95,7 +101,7 @@ export function assessEducationRequirement(entries: readonly Entry[], requiremen
       : (rule.hasBachelor ? candidate.families.some(family => BACHELOR.has(family)) || /\bbachelors?\b/.test(candidate.degree) : candidate.families.some(family => ENGINEERING_DEGREE.has(family)) || /\bdegree\b/.test(candidate.degree)) && (!rule.engineering || hasEngineering)
     if (!degreeMatches) { if (!candidate.families.length || (rule.engineering && candidate.families.some(family => ENGINEERING_DEGREE.has(family)) && !candidate.fields.length)) indeterminateDegree = true; continue }
     matchingDegree = true
-    if (employerReview && equivalent && hasEngineering && candidate.fields.some(field=>ENGINEERING_FIELDS.has(field))) possibleEquivalent = candidate.evidence
+    if (employerReview && (equivalent || namedRelated) && hasEngineering && candidate.fields.some(field=>ENGINEERING_FIELDS.has(field))) possibleEquivalent = candidate.evidence
     if (!rule.fields.length || rule.fields.every(field => candidate.fields.includes(field))) return { status: 'met', evidence: candidate.evidence, reason: 'recorded_degree' }
     if (!candidate.fields.length) missingField = true
   }
@@ -105,7 +111,7 @@ export function assessEducationRequirement(entries: readonly Entry[], requiremen
   return { status: 'unmet', evidence: null, reason: matchingDegree ? 'different_specialization' : 'different_degree' }
 }
 
-export function assessEducationLines(lines: readonly string[], requirement: string, employerReview = false): EducationAssessment {
+export function assessEducationLines(lines: readonly string[], requirement: string, employerReview = false, relatedFieldReview = employerReview): EducationAssessment {
   // The renderer puts the institution after the dash; institutional names cannot prove the candidate's subject.
-  return assessEducationRequirement(lines.map(line => ({ degree: line.split(/\s+[—–]\s+/, 1)[0] ?? '' })), requirement, employerReview)
+  return assessEducationRequirement(lines.map(line => ({ degree: line.split(/\s+[—–]\s+/, 1)[0] ?? '' })), requirement, employerReview, relatedFieldReview)
 }

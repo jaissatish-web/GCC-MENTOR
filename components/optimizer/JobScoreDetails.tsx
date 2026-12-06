@@ -7,6 +7,7 @@ function coverageCount(part: ScoreV2Part | undefined): string | null {
 }
 
 function screeningCopy(item: ScreeningRequirement): string {
+  if (item.supported_experience_years && item.status !== 'met') return 'At least ' + item.supported_experience_years + ' years shown in roles that meet this scope; check the requested duration'
   if (item.uncertainty_reason === 'insufficient_date_precision') return 'More precise dates needed'
   switch (item.evidence_reason) {
     case 'employer_equivalence': return 'Employer to confirm degree equivalence'

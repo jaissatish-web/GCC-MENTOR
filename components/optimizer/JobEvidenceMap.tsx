@@ -19,7 +19,7 @@ export function JobEvidenceMap({ rows }: { rows: JobEvidenceRow[] }) {
         {rows.map(row => <li key={row.term} className="min-w-0 break-words rounded-ctl border border-line p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="type-helper font-semibold">{row.term}</h3>
-            <span className={`rounded-full px-2 py-1 type-caption ${BADGES[row.status].style}`}>{row.scopeReview ? 'Check full scope' : row.employerReview ? 'Employer to confirm' : BADGES[row.status].label}</span>
+            <span className={`rounded-full px-2 py-1 type-caption ${BADGES[row.status].style}`}>{row.workStatusReview ? 'Check work eligibility' : row.scopeReview ? 'Check full scope' : row.employerReview ? 'Employer to confirm' : BADGES[row.status].label}</span>
           </div>
           {!sameEvidenceWording(row.term,row.advert) ? <details className="mt-1 type-helper text-ink-soft">
             <summary className="min-h-9 cursor-pointer">View advert wording</summary><p>{row.advert}</p>

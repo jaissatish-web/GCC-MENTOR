@@ -36,3 +36,8 @@ assert.equal(assess([{degree:'B.Tech',field_of_study:'Instrumentation Engineerin
 assert.notEqual(assess([{degree:'B.Com',field_of_study:'Commerce'}],aramco,true).reason,'employer_equivalence')
 assert.equal(assess(controls,'Bachelor’s degree in Instrumentation Engineering',true).status,'unmet')
 console.log('PASS: recorded degree equivalence, exact variants, branch, unrelated profiles, incomplete records, and institution exclusion')
+
+// Version 2 preserved for saved scores; only version 3 interprets this invitation.
+const related = "Bachelor's degree in Instrumentation, Electrical, or a related Engineering field"
+assert.equal(assess(controls, related, true, true).reason, 'employer_equivalence')
+assert.notEqual(assess(controls, related, true, false).reason, 'employer_equivalence')

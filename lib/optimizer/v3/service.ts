@@ -28,9 +28,8 @@ import { containsTermRaw, containsTermInSentence } from '../text'
 import { assessScreeningCredential } from '../scoreV2'
 import { maxNewPoints } from './prompts'
 import type { KeywordKind, MatchReport, MatchScore } from '../types'
-import { addableAt, analyzeV3, confirmedDutyText, regroupEducationRequirement, targetFromAnalysis, writeV3, type AnalysisV3 } from './engine'
+import { addableAt, analyzeV3, confirmedDutyText, regroupEducationRequirement, regroupExperienceRequirement, targetFromAnalysis, writeV3, type AnalysisV3 } from './engine'
 import { assessedMaximum, assessedGain } from '../scoreAvailability'
-import { experienceRequirementMet } from '../experienceMet'
 import { reviewScoreQuality } from '../qualityReview'
 import { dutySuggestions, recommendedLevel, selectedAnalysis, resumeSkillSuggestions, confirmedResumeSkills, type DutySuggestion, type ResumeSkillSuggestion } from './preselection'
 
@@ -40,7 +39,7 @@ const ASKABLE = new Set(['certification', 'licence'])
 const ASK_SKILL = new Set(['tool', 'standard', 'skill', 'equipment'])
 
 // job_analyses.input_hash must be exactly 64 characters, so the v3 key is hashed again.
-export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v11-gap-decisions:' + analysisInputHash(title, industry, jd))
+export const v3Hash = (title: string, industry: string | null, jd: string | null) => sha256('v12-scoped-evidence:' + analysisInputHash(title, industry, jd))
 const modeOf = (jd: string | null) => (jd && jd.trim() ? 'job_description' : 'target_title_only') as 'job_description' | 'target_title_only'
 
 /** Certificates are rechecked after cache reads. Saved skill changes must
@@ -72,11 +71,7 @@ export function regroupCertifications(a: AnalysisV3, profile: CareerProfileFull)
       // Experience is re-judged on every read from the profile's own roles, so
       // analyses stored before 2026-10-03 ("ICU experience" missing for an ICU
       // nurse) are corrected too (lib/optimizer/experienceMet.ts).
-      if (r.kind === 'experience_years') {
-        const assessed = experienceRequirementMet(profile, r.term, undefined, 1)
-        const group = assessed.status === 'unknown' ? ('U' as const) : assessed.ok ? ('A' as const) : ('C' as const)
-        return group === r.group ? r : { ...r, group, location: 'summary' }
-      }
+      if (r.kind === 'experience_years') return regroupExperienceRequirement(r, profile)
       if (r.kind === 'education') return regroupEducationRequirement(r, profile)
       return r.group === 'C' && ((ASKABLE.has(r.kind) && profileHolds(profile, r.term)) || (ASK_SKILL.has(r.kind) && profileListsSkill(profile, r.term)))
         ? { ...r, group: 'A' as const, location: null, regrouped: HELD }

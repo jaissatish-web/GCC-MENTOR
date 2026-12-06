@@ -53,6 +53,8 @@ export interface ScreeningRequirement {
   /** Candidate-record evidence only; this is not third-party verification. */
   evidence_reason?: string
   profile_evidence?: string
+  /** Whole years established by matching dated roles, not a career total. */
+  supported_experience_years?: number
 }
 
 export interface QualityReviewEvidence {
@@ -68,9 +70,9 @@ export interface JobTargetProfile {
   scoring_version?: 'match-v1' | 'match-v2'
   screening_requirements?: ScreeningRequirement[]
   /** Opt-in for new targets; saved reports retain their original matching rules. */
-  education_evidence_version?: 1 | 2
+  education_evidence_version?: 1 | 2 | 3
   duty_evidence_version?: 1
-  screening_evidence_version?: 1
+  screening_evidence_version?: 1 | 2
   /** Fixed assessment date keeps ongoing employment arithmetic identical across clients and later edits. */
   screening_as_of?: string
   /** Frozen server checks, bound to the exact scored document signature. */

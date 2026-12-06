@@ -35,7 +35,7 @@ const FIRST_PERSON = /\b(I|my|me|mine|myself)\b/
 export interface ScoreDocument {
   headline: string
   summary: string
-  experience: Array<{ entryId: string; role: string; bullets: string[]; source?: ProfileWorkExperience }>
+  experience: Array<{ entryId: string; role: string; bullets: string[]; description?: string; source?: ProfileWorkExperience }>
   skills: string[]
   certifications: string[]
   education: string[]
@@ -50,7 +50,7 @@ export function scoreDocumentFromResume(doc: ResumeDocument): ScoreDocument {
   return {
     headline: doc.header.targetJobTitle ?? '',
     summary: doc.summary ?? '',
-    experience: (doc.experience ?? []).map((x) => ({ entryId: x.entry.id, role: x.entry.role ?? '', bullets: x.bullets ?? [], source: x.entry })),
+    experience: (doc.experience ?? []).map((x) => ({ entryId: x.entry.id, role: x.entry.role ?? '', bullets: x.bullets ?? [], description: x.entry.description ?? undefined, source: x.entry })),
     skills: (doc.skills ?? []).map((s) => s.name),
     certifications: (doc.certifications ?? []).map((c) => c.display),
     education: (doc.education ?? []).map((e) => e.line),

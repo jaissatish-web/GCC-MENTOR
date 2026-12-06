@@ -34,7 +34,7 @@ const GAP_LIMIT = 3
 
 function rank(row: GapDecision): number {
   if (row.screening ? row.screening.status === 'met' : row.evidence?.status === 'supported') return 6
-  if (row.importance === 'must') return row.screening ? 0 : row.option ? 1 : 2
+  if (row.importance === 'must') return row.screening || row.evidence?.workStatusReview ? 0 : row.option ? 1 : 2
   return row.screening ? 3 : row.option ? 4 : 5
 }
 
@@ -55,7 +55,7 @@ function classifyGapDecisions({ screening = [], evidence = [], options = [] }: G
     const row = evidenceFor.get(key)
     // Only the app's eligible choices can become checkboxes. A screening
     // result or (even related) recorded qualification is not an option.
-    if (!key || screeningTerms.has(key) || row?.employerReview || row?.scopeReview || row?.status === 'supported') continue
+    if (!key || screeningTerms.has(key) || row?.employerReview || row?.scopeReview || row?.workStatusReview || row?.status === 'supported') continue
     attachedTerms.add(key)
     rows.push({ id: option.kind + ':' + option.id, term: option.term, importance: row?.importance === 'must' || option.importance === 'must' ? 'must' : 'nice', option, evidence: row })
   }
@@ -92,6 +92,11 @@ export function priorityGapOptionIds(inputs: GapDecisionInputs): ReadonlySet<str
 }
 
 function decisionCopy({ screening, evidence }: GapDecision): { status: string; handle: string; tone: keyof typeof tones } {
+  if (evidence?.workStatusReview) {
+    return { status: 'Check work eligibility', handle: /\b(?:or|either)\b/i.test(evidence.advert)
+      ? 'Check which of the employer’s alternatives applies to you before you apply.'
+      : 'Confirm this work-status requirement with the employer before you apply.', tone: 'amber' }
+  }
   if (screening?.status === 'met' || !screening && evidence?.status === 'supported') {
     return { status: 'In your profile', handle: 'We’ll use what you’ve recorded without changing the underlying fact.', tone: 'teal' }
   }
@@ -99,7 +104,9 @@ function decisionCopy({ screening, evidence }: GapDecision): { status: string; h
     return { status: 'Employer to confirm', handle: 'We’ll keep your recorded qualification as written. Ask the employer if they accept it.', tone: 'amber' }
   }
   if (screening?.uncertainty_reason === 'insufficient_date_precision' || screening?.evidence_reason === 'experience_scope_unconfirmed') {
-    return { status: 'Experience needs a check', handle: 'We won’t claim the required duration or scope without supporting details.', tone: 'amber' }
+    return { status: 'Experience needs a check', handle: screening.supported_experience_years
+      ? 'At least ' + screening.supported_experience_years + ' years shown in roles that meet this scope. Other relevant work may need more detail.'
+      : 'Only time in roles that show the full required scope counts. Other relevant work may need more detail.', tone: 'amber' }
   }
   if (screening?.evidence_reason === 'credential_validity_unconfirmed') {
     return { status: 'Confirm it’s current', handle: 'The credential is recorded. We won’t assume it’s still valid.', tone: 'amber' }
@@ -108,7 +115,9 @@ function decisionCopy({ screening, evidence }: GapDecision): { status: string; h
     return { status: 'Check the exact requirement', handle: 'We’ll keep the recorded facts and leave this requirement unclaimed.', tone: 'amber' }
   }
   if (screening?.status === 'unmet' && screening.evidence_reason !== 'no_degree_record' && screening.evidence_reason !== 'credential_not_shown' && screening.evidence_reason !== 'missing_specialization') {
-    return { status: 'Not met from recorded details', handle: 'We’ll leave this requirement unclaimed, even if other parts match well.', tone: 'slate' }
+    return { status: 'Not met from recorded details', handle: screening.supported_experience_years
+      ? 'At least ' + screening.supported_experience_years + ' years shown in roles that meet this scope. That does not yet establish the required duration.'
+      : 'We’ll leave this requirement unclaimed, even if other parts match well.', tone: 'slate' }
   }
   if (evidence?.status === 'related' || evidence?.status === 'ask' || evidence?.status === 'unknown') {
     return { status: evidence.source ? 'Related evidence only' : 'Needs a check', handle: 'We’ll keep your documented experience and leave this requirement unclaimed.', tone: 'amber' }
