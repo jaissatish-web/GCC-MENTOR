@@ -1,3 +1,4 @@
+import { controlledRequirementEvidence } from './requirementFacets'
 import { applyRoleInstructions, excludesNewRolePoint, omitInstructionSkill, planApplicationNotes, projectInstructionResponsibilities } from '../applicationNotes'
 import { planTailoringReview, tailoringSuggestionsFor, type TailoringSuggestion } from '../tailoringReview'
 import { jobEvidenceMap, type JobEvidenceRow } from './jobEvidenceMap'
@@ -405,7 +406,26 @@ export async function buildV3(opts: {
 
   // ---- the report the result screens read
   const baseDocument = baselineDocument(profile, title, profile.field_visibility)
-  const target = await reviewScoreQuality([baseDocument, documentSnapshot], decisionTarget(a, title, jd, typical), opts.route, opts.giveUpAt)
+  const acceptedWording = new Map<string, Set<string>>()
+  for (const {option,text} of approved?.choices ?? []) {
+    if (option.action !== 'add' || !option.requirement) continue
+    const rendered = option.section === 'skills'
+      ? documentSnapshot.skills.some(s => s.name === text)
+      : documentSnapshot.experience.some(row => row.entry.id === option.roleId && row.bullets.includes(text))
+    if (!rendered) continue
+    const terms = acceptedWording.get(option.requirement) ?? new Set<string>()
+    terms.add(text)
+    acceptedWording.set(option.requirement, terms)
+  }
+  const baseTarget = decisionTarget(a, title, jd, typical)
+  // The accepted exact equivalent should score consistently with the draft.
+  // Add this alias only to this new application and only if it actually rendered.
+  // Controlled screening and facets still use their original stricter matcher.
+  const draftTarget = acceptedWording.size ? { ...baseTarget, keywords: baseTarget.keywords.map(k =>
+    k.coverage_facet || controlledRequirementEvidence(k.term) || !acceptedWording.has(k.term)
+      ? k : { ...k, aliases: [...new Set([...k.aliases,...acceptedWording.get(k.term)!])] },
+  ) } : baseTarget
+  const target = await reviewScoreQuality([baseDocument, documentSnapshot], draftTarget, opts.route, opts.giveUpAt)
   const quals = typical ? null : qualificationsOf(a)
   const check = checkReport(profile, a, title, jd, profile.field_visibility, typical)
   const score = (d: ResumeDocument): MatchScore => scoreResume(scoreDocumentFromResume(d), target, quals)

@@ -92,6 +92,14 @@ async function test() {
   provider.generate = async () => { throw new Error('reviewed build must not ask an AI writer to change more text') }
   quality.reviewScoreQuality = async (_docs,target)=>target
   const before = JSON.stringify(profile)
+  const safeSkill = natural.find(x=>x.section==='skills' && x.text==='SurveyPro')!
+  const safeDuty = natural.find(x=>x.section==='experience' && x.text==='Performed DCS troubleshooting.')!
+  const normalized = await buildV3({profile,target:{target_job_title:targetTitle,target_country:null,target_industry:null},analysis:phrasing,analysisId:null,
+    level:'moderate', selectedBlocks:{summary:true,experienceIds:[role.id],skills:true,tailoringReview:
+      [safeSkill,safeDuty].map(x=>({id:x.id,confirmedNewFact:true}))},jobDescription:jd,autoApply:false,route:'test-review',giveUpAt:Date.now()})
+  assert.ok(normalized.ok)
+  assert.ok(normalized.report.after?.keywords.some(x=>x.term==='Use SurveyPro'&&x.credit>0),'approved clean skill label counts in the final résumé')
+  assert.ok(normalized.report.after?.keywords.some(x=>x.term==='Perform DCS troubleshooting'&&x.credit>0),'approved past-tense duty counts in the final résumé')
   const scope = {summary:true,experienceIds:[role.id,other.id],skills:true}
   const check = checkReport(profile,analysis,targetTitle,jd)
   assert.deepEqual(check.tailoringSuggestions.map(o=>o.id),catalog.map(o=>o.id))
