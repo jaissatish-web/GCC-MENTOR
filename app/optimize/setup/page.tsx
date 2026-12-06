@@ -2,7 +2,7 @@
 import { PageSkeleton } from '@/components/ui/Skeleton'
 
 import { useRouter } from 'next/navigation'
-import { Check, Layers3, Pencil, Target } from 'lucide-react'
+import { ArrowLeft, Check, Layers3, Pencil, Target } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/Button'
 import { ProcessingOrbit, ProcessingSteps } from '@/components/ui/Processing'
@@ -54,6 +54,7 @@ const LEVELS = [
   {
     value: 'easy',
     label: 'Easy',
+    depth: 'Light polish',
     fit: 'Keep your wording close to the original.',
     changes: ['Polish your summary and work bullets.', 'Use only facts saved in your profile.'],
     icon: Pencil,
@@ -65,6 +66,7 @@ const LEVELS = [
   {
     value: 'moderate',
     label: 'Moderate',
+    depth: 'Job-focused',
     fit: 'Bring your most relevant experience forward.',
     changes: ['Bring the most relevant work to the front.', 'Review suggested duties and skills before adding them.'],
     icon: Target,
@@ -76,6 +78,7 @@ const LEVELS = [
   {
     value: 'high',
     label: 'Hard',
+    depth: 'Deep tailoring',
     fit: 'Reframe real experience for a different role.',
     changes: ['Tailor selected sections more closely to the job.', 'Show how your existing skills carry over.'],
     icon: Layers3,
@@ -279,7 +282,9 @@ function SetupScreen() {
   ])
   const reviewableOptions = decisionOptions.filter(item => !readOnly.has(termKey(item.term)))
   const gapPlan = { screening, evidence, options: reviewableOptions }
-  const topOptions = new Set(getPriorityGapDecisions(gapPlan).flatMap(row => row.option ? [row.option.id] : []))
+  const priorityDecisions = getPriorityGapDecisions(gapPlan)
+  const topGapCount = priorityDecisions.length
+  const topOptions = new Set(priorityDecisions.flatMap(row => row.option ? [row.option.id] : []))
   const otherOptions = reviewableOptions.filter(item => !topOptions.has(item.id))
   const selectedSkills = reviewableOptions.filter(item => item.kind === 'skill' && item.checked).map(item => item.id)
   const selectedRequirements = reviewableOptions.filter(item => item.kind === 'duty' && item.checked).map(item => item.id)
@@ -418,61 +423,27 @@ function SetupScreen() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col font-redesign-sans">
-      <div className="ui-page ui-page-form page-gutter mx-auto flex w-full flex-1 flex-col pb-10">
-        <FlowHeader
-          step={2}
-          onBack={() => router.push('/optimize/target')}
-          backLabel="Back to Job Details"
-          title="Review your job fit"
-          subtitle="See what you can prove, what to check, and what to include."
-        />
+    <main data-workspace-light data-optimizer-review className="flex min-h-dvh flex-col bg-[#f7f4ed] font-redesign-sans text-[#182744]">
+      <div className="ui-page ui-page-form page-gutter mx-auto flex w-full flex-1 flex-col gap-3 pb-10 pt-3">
+        <header className="border-b border-[#ded9ce] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <button type="button" onClick={() => router.push('/optimize/target')} className="inline-flex min-h-11 items-center gap-2 rounded-md type-helper font-semibold text-[#182744] focus-visible:outline-2 focus-visible:outline-blue-800">
+              <ArrowLeft className="size-4" aria-hidden="true" /> Job details
+            </button>
+            {checkReady ? <JobFitComplete /> : null}
+          </div>
+          <p className="mt-2 type-helper text-slate-600">Résumé optimizer · Review and confirm</p>
+          <h1 className="mt-1 break-words text-[26px] font-semibold leading-tight tracking-tight text-[#182744] sm:text-[32px]">{draft.target_job_title}</h1>
+          {hasJobDescription ? <button type="button" aria-expanded={showDescription} onClick={() => setShowDescription(v => !v)} className="min-h-11 rounded-sm type-helper font-semibold text-[#182744] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-800">
+            {showDescription ? 'Hide job description' : 'Show job description'}
+          </button> : <p className="mt-1 type-helper text-slate-600">Title-only guidance · No job description provided</p>}
+          {showDescription && hasJobDescription ? <div className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-ctl border border-[#ded9ce] bg-white p-3 type-helper text-[#182744]">{draft.job_description}</div> : null}
+        </header>
 
         {loadError ? <Alert variant="danger">{loadError}</Alert> : null}
 
-        {checkReady ? <JobFitComplete /> : null}
-
-        {/* 1. What we are optimizing for */}
-        <Card tone="light" className="flex flex-col gap-2 p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="type-helper font-semibold uppercase tracking-[0.12em] text-ink-muted">{NAMES.targetJob}</p>
-              <p className="mt-0.5 break-words font-display type-section leading-tight text-ink">{draft.target_job_title}</p>
-              <p className="mt-1 type-helper text-ink-soft">
-                {hasJobDescription
-                  ? `${NAMES.jobDescription} added`
-                  : `No ${NAMES.jobDescription.toLowerCase()} provided · title-only guidance`}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => router.push('/optimize/target')}
-              className="min-h-11 shrink-0 px-2 type-helper font-semibold text-teal underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
-            >
-              Change
-            </button>
-          </div>
-          {hasJobDescription ? (
-            <>
-              <button
-                type="button"
-                aria-expanded={showDescription}
-                onClick={() => setShowDescription((v) => !v)}
-                className="min-h-11 self-start type-helper font-semibold text-teal underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal"
-              >
-                {showDescription ? 'Hide job description' : 'Show job description'}
-              </button>
-              {showDescription ? (
-                <div className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-ctl border border-line bg-canvas p-3 type-helper leading-relaxed text-ink-soft">
-                  {draft.job_description}
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </Card>
-
         {/* 1b. Job check — field match, honest scores, certificates to ask about */}
-        <JobCheckCard state={checkState} check={check} title={draft.target_job_title} onPasteAdvert={() => router.push('/optimize/target')}
+        <JobCheckCard state={checkState} check={check} title={draft.target_job_title} showScores={!interactive} onPasteAdvert={() => router.push('/optimize/target')}
           decisions={!interactive && check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null} />
 
         {otherOptions.length ? <details className="rounded-card border border-line bg-white px-4 py-2 text-ink">
@@ -492,18 +463,17 @@ function SetupScreen() {
         ) : null}
 
         {/* 2. The level */}
-        <section data-workspace-light className="rounded-card border border-line bg-white p-4 text-ink">
+        <section data-workspace-light className={interactive ? "min-w-0 text-[#182744]" : "rounded-card border border-line bg-white p-4 text-ink"}>
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3">
-            <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
-            <p className="type-helper text-ink-soft">{interactive ? 'Choose how much to change. Your choices and edits stay here as you compare approaches.' : 'Choose how much to change.'}</p>
-            <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 lg:grid-cols-3">
-              {LEVELS.map((option) => {
+            <legend className="mb-2 type-label font-semibold text-[#182744]">{interactive ? 'Choose how much to tailor' : NAMES.level}</legend>
+            {!interactive ? <p className="type-helper text-ink-soft">Choose how much to change.</p> : null}
+            <div role="radiogroup" aria-label={NAMES.level} className={interactive ? "grid grid-cols-3 gap-1.5 sm:gap-3" : "grid gap-3 lg:grid-cols-3"}>
+              {LEVELS.map((option, index) => {
                 const selected = levelSelected && level === option.value
                 const recommended = checkReady && (check?.typical || check?.mode === 'target_title_only' ? option.value === 'easy' : option.value === 'moderate')
                 const Icon = option.icon
                 const id = `optimization-level-${option.value}`
                 const rows = eligibleRows.filter(item => item.level === option.value)
-                const potential = estimateTailoringCoverage(coverageGroups, rows)
 
                 return (
                   <div key={option.value} className="relative flex min-w-0">
@@ -526,6 +496,19 @@ function SetupScreen() {
                         setLevelSelected(true)
                       }}
                     />
+                    {interactive ? (
+                      <label htmlFor={id} data-tailoring-level className={cn('flex min-w-0 w-full cursor-pointer flex-col gap-1 rounded-xl border px-2 py-2.5 sm:px-4 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-800', selected ? 'border-[#182744] bg-[#182744] text-white' : 'border-[#d9d3c7] bg-[#fffdf8] text-[#182744] hover:border-[#182744]')}>
+                        <span aria-hidden="true" className="flex h-3 items-end gap-0.5">
+                          {[5, 8, 12].map((height, i) => <span key={height} style={{height}} className={cn('w-1 rounded-[2px]', i <= index ? selected ? 'bg-[#efba66]' : 'bg-[#536683]' : selected ? 'bg-[#9ba6b7]' : 'bg-[#c7c9ce]')} />)}
+                        </span>
+                        <span id={`${id}-title`} className="break-words text-[13px] font-semibold sm:text-base">{option.label}</span>
+                        <span id={`${id}-description`} className={cn('break-words text-[11px] leading-tight sm:text-sm', selected ? 'text-slate-100' : 'text-slate-700')}>
+                          {option.depth}<span className="sr-only">. {option.fit}</span>
+                        </span>
+                        {recommended ? <span id={`${id}-recommended`} className="sr-only">Recommended</span> : null}
+                        <span className={cn('mt-0.5 text-[10px] leading-tight sm:text-xs', selected ? 'text-[#f7d9a9]' : 'text-slate-600')}>{rows.length} {rows.length === 1 ? 'suggestion' : 'suggestions'}</span>
+                      </label>
+                    ) : (
                     <label
                       htmlFor={id}
                       data-workspace-light
@@ -548,28 +531,24 @@ function SetupScreen() {
                         <span className="hidden min-h-[18px] items-center lg:flex">
                           {recommended ? <span className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight', option.accent)} aria-hidden="true">Recommended</span> : null}
                         </span>
-                        <span className="text-sm leading-snug text-ink">{interactive ? null : <><span className={cn('font-semibold', option.ink)}>Choose if:</span>{' '}</>}{option.fit}</span>
-                        {interactive ? <span className="flex flex-wrap items-center gap-1.5">
-                          <span className={cn('rounded-md px-2 py-1 text-xs font-medium', option.accent)}>{rows.length} {rows.length === 1 ? 'suggestion' : 'suggestions'}</span>
-                          {potential ? <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800">
-                            {potential.added ? `Up to ${potential.afterPercent}% coverage` : `${potential.beforePercent}% coverage · unchanged`}
-                          </span> : null}
-                        </span> : <span className="flex flex-col gap-1.5 border-t border-slate-100 pt-2 text-sm leading-snug text-slate-700">
+                        <span className="text-sm leading-snug text-ink"><span className={cn('font-semibold', option.ink)}>Choose if:</span> {option.fit}</span>
+                        <span className="flex flex-col gap-1.5 border-t border-slate-100 pt-2 text-sm leading-snug text-slate-700">
                           {option.changes.map((change) => (
                             <span key={change} className="flex items-start gap-1.5">
                               <Check aria-hidden="true" className={cn('mt-0.5 size-3.5 shrink-0', option.ink)} />
                               <span>{change}</span>
                             </span>
                           ))}
-                        </span>}
+                        </span>
                       </span>
                     </label>
+                    )}
                   </div>
                 )
               })}
             </div>
             {/* Parts to rewrite — all by default, adjustable. */}
-            <details className="group rounded-ctl border border-line bg-canvas px-3 py-2">
+            <details className="group rounded-ctl border border-[#ded9ce] bg-[#fffdf8] px-3 py-2">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 type-helper font-semibold text-ink">
                 <span>Choose which parts to rewrite</span>
                 <span className="type-caption font-normal text-ink-muted">
@@ -599,8 +578,21 @@ function SetupScreen() {
           </fieldset>
         </section>
 
-        {interactive && checkReady && activeCoverage ? <section data-tailoring-impact data-workspace-light
-          aria-labelledby="tailoring-impact-heading" className="rounded-card border border-[#c5dce7] bg-[#edf6fa] p-4 text-[#17374a] sm:p-5">
+        {interactive && checkReady ? <TailoringReview
+          rows={reviewRows}
+          choices={reviewState}
+          setChoices={change => setReviewByLevel(prev => ({ ...prev, [level]: change(prev[level] ?? {}) }))}
+        /> : null}
+
+        {interactive && checkReady && !typical && topGapCount ? <details className="rounded-xl border border-[#ded9ce] bg-[#fffdf8] px-3">
+          <summary className="min-h-11 cursor-pointer py-2.5 type-helper font-semibold text-[#182744]">See more items to check</summary>
+          <div className="pb-3"><GapDecisionPlan {...gapPlan} /></div>
+        </details> : null}
+
+        {interactive && checkReady && (activeCoverage || (!typical && check?.beforeScore?.v2)) ? <details className="rounded-xl border border-[#ded9ce] bg-[#fffdf8] px-3">
+          <summary className="min-h-11 cursor-pointer py-2.5 type-helper font-semibold text-[#182744]">View match details</summary>
+          {activeCoverage ? <section data-tailoring-impact data-workspace-light
+          aria-labelledby="tailoring-impact-heading" className="mb-3 rounded-lg bg-[#f2ecdf] p-3 text-[#182744]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="tailoring-impact-heading" className="type-label font-semibold">{LEVELS.find(option => option.value === level)?.label} · Coverage preview</h2>
             {eligibleAdditions ? <span className="rounded-full bg-[#d0eadf] px-2.5 py-1 text-xs font-semibold text-[#17483c]">+{activeCoverage.afterPercent - activeCoverage.beforePercent} percentage points possible</span> : null}
@@ -619,18 +611,12 @@ function SetupScreen() {
           <p className="mt-2.5 type-helper">{eligibleAdditions
             ? 'Only if the suggested additions are true and you choose to include them. This is not a hiring prediction.'
             : 'The suggestions below can improve how your experience reads. They do not add evidence for more requirements.'}</p>
-        </section> : null}
-
-        {interactive && checkReady ? <TailoringReview
-          rows={reviewRows}
-          choices={reviewState}
-          setChoices={change => setReviewByLevel(prev => ({ ...prev, [level]: change(prev[level] ?? {}) }))}
-        /> : null}
-
-        {interactive && checkReady && check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null}
+          </section> : null}
+          {!typical && check?.beforeScore?.v2 ? <div className="grid gap-4 pb-3"><p className="type-helper text-slate-700">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div> : null}
+        </details> : null}
 
         {levelSelected ? (
-          <Card tone="light" className="flex flex-col gap-3 border-teal/25 p-4 sm:p-5">
+          <Card tone="light" className="flex flex-col gap-3 !border-[#ded9ce] !bg-[#fffdf8] p-4 sm:p-5">
             <div>
               <label htmlFor="application-notes" className="type-label font-semibold text-ink">Anything else we should follow?</label>
               <span className="ml-2 type-helper text-ink-muted">Optional</span>
@@ -694,21 +680,43 @@ function SetupScreen() {
           <p className="text-center type-helper text-ink-muted">Select the summary, skills ordering or at least one role to optimise.</p>
         ) : null}
 
-        <div className="sticky bottom-0 z-10 mt-3 grid gap-2 rounded-card border border-line bg-white p-3 shadow-sm" data-workspace-light>
+        {interactive && checkReady ? <section data-confirmation-review aria-labelledby="confirmation-review-title" className="rounded-xl border border-[#ded9ce] bg-[#fffdf8] p-4 text-[#182744]">
+          <h2 id="confirmation-review-title" className="type-label font-semibold">Confirm what goes into this résumé</h2>
+          <p className="mt-1 type-helper text-slate-700">Only the changes you choose are applied to this job’s copy. Your Career Profile stays as it is.</p>
+          {tailoringReview.length ? <details open className="mt-2 border-t border-[#ded9ce]">
+            <summary className="min-h-11 cursor-pointer py-2.5 type-helper font-semibold">{tailoringReview.length} {tailoringReview.length === 1 ? 'change' : 'changes'} selected</summary>
+            <ul className="grid gap-2 pb-1">
+              {reviewRows.flatMap(row => {
+                const selected = tailoringReview.find(choice => choice.id === row.id)
+                return selected ? <li key={row.id} className="min-w-0 rounded-md bg-[#f4efe6] p-2 type-helper">
+                  <p className="break-words font-semibold">{row.action === 'add' ? 'Add' : row.action === 'remove' ? 'Remove' : row.action === 'prioritize' ? 'Move up' : 'Polish'} · {row.destination}</p>
+                  <p className="break-words">{selected.editedText ?? row.text}</p>
+                </li> : []
+              })}
+            </ul>
+          </details> : <p className="mt-2 type-helper font-medium">No suggested changes selected yet.</p>}
+          {applicationNotes.trim() ? <details className="mt-2 border-t border-[#ded9ce]">
+            <summary className="min-h-11 cursor-pointer py-2.5 type-helper font-semibold">{notesConfirmed ? 'Confirmed instructions' : 'Instructions need your confirmation'}</summary>
+            <p className="whitespace-pre-wrap break-words type-helper">{applicationNotes.trim()}</p>
+          </details> : null}
+        </section> : null}
+
+        <div className="mt-1 grid gap-2 rounded-card border border-[#ded9ce] bg-[#fffdf8] p-3" data-workspace-light>
         <p id="optimization-status" role="status" className="text-center type-helper text-ink-soft">
           {!checkReady
             ? checkState === 'error' ? 'Retry ATS checking to continue.' : 'Checking your profile against this target.'
             : !levelSelected ? 'Review the job fit and choose a tailoring approach.'
             : noReviewedChanges ? 'Select a suggested change or confirm an instruction to build your résumé.'
-            : interactive ? `${tailoringReview.length} changes selected for this résumé.` : `${selectedSkills.length + selectedRequirements.length} additions selected. Anything unchecked stays out of your draft.`}
+            : needsNotesConfirmation ? 'Confirm your instructions above to continue.'
+            : interactive ? 'Build a separate copy for this job.'  : `${selectedSkills.length + selectedRequirements.length} additions selected. Anything unchecked stays out of your draft.`}
         </p>
         <Button
           variant="purchase"
-          className="w-full"
+          className="w-full !bg-[#182744] !text-white hover:!bg-[#293d5e]"
           disabled={staleReview || !checkReady || !levelSelected || submitting || !profileId || nothingSelected || noReviewedChanges || needsNotesConfirmation || (needsAgreement && !agreed)}
           onClick={onSubmit}
         >
-          {CTA.optimizeCv}
+          {interactive ? 'Confirm and build résumé' : CTA.optimizeCv}
         </Button>
         </div>
       </div>
@@ -717,19 +725,19 @@ function SetupScreen() {
 }
 
 // Display the actual check result. Recommendations still use their unchanged IDs.
-function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decisions: React.ReactNode; state: 'idle' | 'loading' | 'done' | 'error'; check: JobCheck | null; title: string; onPasteAdvert: () => void }) {
+function JobCheckCard({ state, check, title, showScores, onPasteAdvert, decisions }: { showScores: boolean; decisions: React.ReactNode; state: 'idle' | 'loading' | 'done' | 'error'; check: JobCheck | null; title: string; onPasteAdvert: () => void }) {
   const [showAdvert, setShowAdvert] = useState(false)
   if (state !== 'done' || !check) return null
   const sources = (check.titleGuidance?.sources ?? []).filter(source => {
     try { return new URL(source.url).protocol === 'https:' } catch { return false }
   })
   return (
-    <Card tone="light" data-workspace-light className="flex min-w-0 flex-col gap-3 p-3 sm:p-5">
+    <Card tone="light" data-workspace-light className="flex min-w-0 flex-col gap-3 !border-[#ded9ce] !bg-[#fffdf8] p-3 sm:p-5">
       {!check.typical && check.mode !== 'target_title_only' ? <PersonalJobFit screening={check.beforeScore?.v2?.screening} evidence={check.jobEvidence} /> : null}
       {!check.typical && check.mode === 'job_description' && check.fieldMatch === 'different' ?
         <p className="type-helper text-ink-soft">This role is in a different field. Focus on experience that carries over, and check the required qualifications.</p> : null}
       {decisions}
-      {!check.typical && check.mode !== 'target_title_only' && check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3" data-workspace-light><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
+      {showScores && !check.typical && check.mode !== 'target_title_only' && check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3" data-workspace-light><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
           title — shown, so the user sees exactly what the score is based on. */}
       {(check.typical || check.mode === 'target_title_only') ? (

@@ -268,6 +268,10 @@ try {
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
    assert.equal(await page.$$eval('label[for^="optimization-level-"]',cards=>cards.filter(card=>card.getBoundingClientRect().height>=44).length),3)
    assert.ok(await page.$('[data-tailoring-suggestion="moderate-1"]'))
+   const panels=await page.$$eval('[data-tailoring-level]',es=>es.map(e=>[getComputedStyle(e).backgroundColor,e.offsetTop]))
+   assert.deepEqual(panels.map(p=>p[0]),['rgb(255, 253, 248)','rgb(24, 39, 68)','rgb(255, 253, 248)'])
+   assert.equal(new Set(panels.map(p=>p[1])).size,1)
+
    if(process.env.OPTIMIZER_PREVIEW_DIR&&[390,1440].includes(width)){
      await (await page.$('[data-tailoring-group="polish"]')).screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,`GCC-Mentor-Tailoring-Review-${width===390?'Mobile':'Desktop'}.png`)})
    }
@@ -275,6 +279,11 @@ try {
  await page.setViewport({width:390,height:950})
  await load()
  const preview='[data-tailoring-impact]'
+ assert.equal(await page.$eval(preview, el=>el.closest('details').open),false,'Numbers are not the main review')
+ assert.doesNotMatch(await page.$eval('[role="radiogroup"]', el=>el.innerText),/\d+%/)
+ assert.match(await page.$eval('[data-before-after]',el=>el.innerText),/Before[\s\S]*Maintained controls[\s\S]*After[\s\S]*Maintained and checked controls/)
+ assert.match(await page.$eval('[data-confirmation-review]',el=>el.innerText),/No suggested changes selected/)
+ await clickText('summary','View match details')
  assert.match(await page.$eval(preview,el=>el.innerText),/Moderate[\s\S]*20%[\s\S]*40%/)
  await clickText('label[for^="optimization-level-"]','Easy')
  assert.match(await page.$eval(preview,el=>el.innerText),/Easy[\s\S]*20%[\s\S]*20%/)
@@ -312,12 +321,16 @@ try {
  assert.match(requirementText,/Needs a check/)
  await clickText('[data-fit-requirements] > summary','See all requirements')
  if(process.env.OPTIMIZER_PREVIEW_DIR){
+   await clickText('summary','View match details')
    await page.setViewport({width:390,height:1300})
    await (await page.$('[data-personal-job-fit]')).screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Personal-Job-Fit.png')})
+   await page.evaluate(()=>window.scrollTo(0,0))
+   await page.screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Ivory-Job-Review.png')})
    await page.setViewport({width:390,height:950})
+   await clickText('summary','View match details')
  }
 
- const optimize=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Optimize Resume for This Job')).disabled)
+ const optimize=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Confirm and build résumé')).disabled)
  const checked=id=>page.$eval(`[data-tailoring-suggestion="${id}"] input`,el=>el.checked)
  assert.equal(await optimize(),true,'Nothing checked: no silent build')
  assert.equal(await page.$$eval('[data-tailoring-suggestion] input:checked',els=>els.length),0)
@@ -356,18 +369,29 @@ try {
  assert.equal(await checked('moderate-2'),false,'Editing a factual addition cancels the old attestation')
  await clickText('[data-tailoring-suggestion="moderate-2"] button','Reset wording')
  await clickText('[data-tailoring-suggestion="moderate-2"] label','I confirm this is true')
- assert.match(await page.$eval('[data-tailoring-suggestion="moderate-1"] div.bg-white p:nth-child(2)',el=>el.innerText),/^Maintained and checked controls$/)
+ assert.match(await page.$eval('[data-tailoring-suggestion="moderate-1"] [data-suggested-line]',el=>el.innerText),/^Maintained and checked controls$/)
+ assert.match(await page.$eval('[data-confirmation-review] summary',el=>el.innerText),/2 changes selected/)
+ const recap=await page.$eval('[data-confirmation-review]',el=>el.innerText)
+ assert.match(recap,/Prepared handover documentation/)
+ assert.match(recap,/Maintained and checked controls/)
+ assert.doesNotMatch(recap,/Other saved item|SAP PM/)
+ if(process.env.OPTIMIZER_PREVIEW_DIR) {
+   const footer=await page.$('[data-confirmation-review]')
+   await footer.screenshot({path:join(process.env.OPTIMIZER_PREVIEW_DIR,'GCC-Mentor-Confirm-Changes.png')})
+ }
+
  await clickText('summary','Choose which parts to rewrite')
  await clickText('[role="checkbox"]','Engineer')
  assert.equal(await page.$('[data-tailoring-suggestion="moderate-1"]'),null)
  assert.match(await page.$eval(preview,el=>el.innerText),/Moderate[\s\S]*20%[\s\S]*20%/, 'Deselecting a destination removes the available improvement')
+ assert.match(await page.$eval('[data-confirmation-review]',el=>el.innerText),/No suggested changes selected/,'A deselected destination cannot appear in the confirmation')
  assert.equal(await optimize(),true)
  await clickText('[role="checkbox"]','Engineer')
  assert.equal(await checked('moderate-1'),true)
  assert.equal(await page.$eval('[data-job-evidence-counts]', el=>el.innerText),fitCount)
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
  stale=true
- await clickText('button','Optimize Resume for This Job')
+ await clickText('button','Confirm and build résumé')
  await page.waitForFunction(()=>document.body.innerText.includes('Review job fit again'))
  assert.equal(await optimize(),true,'A stale review cannot re-submit')
  stale=false
@@ -382,7 +406,7 @@ try {
  await clickText('[data-tailoring-suggestion="moderate-1"] label','Use this line')
  await clickText('[data-tailoring-suggestion="moderate-2"] label','I confirm this is true')
  await page.evaluate(()=>sessionStorage.setItem('optimization_replace_package','previous-resume'))
- await clickText('button','Optimize Resume for This Job')
+ await clickText('button','Confirm and build résumé')
  await page.waitForFunction(()=>location.pathname.includes('/generate/'))
  assert.equal(deleteRequested,false,'Do not delete the previous résumé on a new reviewed build')
  assert.deepEqual(submitted.selectedBlocks.tailoringReview,[

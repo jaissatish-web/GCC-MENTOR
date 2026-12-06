@@ -36,8 +36,8 @@ export function JobFitProcessing({ title, hasAdvert, profileReady }: { title: st
 }
 
 export function JobFitComplete() {
-  return <div role="status" data-job-fit-complete data-workspace-light className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 type-helper text-green-950">
-    <Check className="size-4 shrink-0 text-green-800" aria-hidden="true" /><span className="font-semibold">Analysis complete</span><span className="ml-auto text-xs">2 of 2 steps complete</span>
+  return <div role="status" data-job-fit-complete data-workspace-light className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-[#e1eee5] px-2 py-1 text-xs text-[#195543]">
+    <Check className="size-4 shrink-0 text-green-800" aria-hidden="true" /><span className="font-semibold">Analysis complete</span><span className="text-[10px]">2 of 2 steps complete</span>
   </div>
 }
 
@@ -50,7 +50,7 @@ function GroupContent({ group }: { group: JobFitGroup }) {
       <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800">{group.importance === 'must' ? 'Required' : 'Preferred'}</span>
       <span className={'rounded-full px-2 py-1 text-xs font-medium ' + statusClass[group.status]}>{statusLabel[group.status]}</span>
     </div>
-    <div className="rounded-lg bg-slate-100 p-2.5 text-slate-900">
+    <div className="rounded-lg bg-[#f4efe6] p-2.5 text-slate-900">
       <p className="text-xs font-semibold">What the job asks for</p>
       <p className="mt-1 break-words type-helper">{group.advert ?? group.label}</p>
     </div>
@@ -73,9 +73,9 @@ export function PersonalJobFit({ screening = [], evidence = [], typical = false 
   if (!total && !workChecks.length) return null
   return (
     <div data-personal-job-fit data-workspace-light className="grid min-w-0 gap-3 text-slate-900">
-      {total ? <div data-job-evidence-counts className="grid gap-3 rounded-xl border border-[#badad2] bg-[#edf8f4] p-4 sm:p-5 text-slate-900">
-        <h2 className="flex items-center gap-2 type-label font-semibold text-[#12473e]"><ScanLine className="size-4 shrink-0" aria-hidden="true" />{typical ? 'Typical role fit' : 'What your profile already shows'}</h2>
-        <p className="type-label text-[#17463f]"><strong className="text-[30px] font-semibold leading-none tabular-nums">{counts.supported} of {total}</strong> supported</p>
+      {total ? <div data-job-evidence-counts className="grid gap-3 rounded-xl border border-[#e1dacc] bg-[#f4efe6] p-4 sm:p-5 text-slate-900">
+        <h2 className="flex items-center gap-2 type-label font-semibold text-[#182744]"><ScanLine className="size-4 shrink-0" aria-hidden="true" />{typical ? 'Typical role fit' : 'What your profile already shows'}</h2>
+        <p className="type-label text-[#182744]"><strong className="text-[30px] font-semibold leading-none tabular-nums">{counts.supported} of {total}</strong> supported</p>
         <div aria-hidden="true" className="flex h-2.5 overflow-hidden rounded-full bg-[#e1e8ec]">
           {([['bg-[#13836e]', counts.supported], ['bg-[#d49b31]', counts.review], ['bg-[#8296ab]', counts.gap]] as const).map(([color, count]) =>
             <span key={color} className={color} style={{width: `${100 * count / total}%`}} />)}
@@ -91,7 +91,7 @@ export function PersonalJobFit({ screening = [], evidence = [], typical = false 
       {strengths.length ? <div className="grid gap-2">
         <h3 className="flex items-center gap-2 type-label font-semibold text-slate-900"><Check aria-hidden="true" className="size-4 text-green-700" />Experience worth highlighting</h3>
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-          {strengths.map((item, i) => <article key={i} data-profile-strength className="min-w-0 rounded-xl border border-[#c7e7dd] border-l-4 border-l-[#409480] bg-[#f1faf7] p-3">
+          {strengths.map((item, i) => <article key={i} data-profile-strength className="min-w-0 rounded-xl border border-[#e0dacc] border-l-[3px] border-l-[#34846e] bg-[#faf7f0] p-3">
             <p className="break-words type-helper font-semibold text-green-950">{item.term}</p>
             {item.advert && item.advert.toLowerCase() !== item.term.toLowerCase() ? <p className="mt-1 break-words type-helper text-green-950"><span className="font-semibold">Job asks:</span> {item.advert}</p> : null}
             <p className="mt-2 break-words rounded-md bg-white p-2 type-helper text-green-950"><span className="block font-semibold">{item.source?.label}</span>{item.source?.quote}</p>
