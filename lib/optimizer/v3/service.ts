@@ -1,4 +1,5 @@
 import { applyRoleInstructions, excludesNewRolePoint, omitInstructionSkill, planApplicationNotes, projectInstructionResponsibilities } from '../applicationNotes'
+import { planTailoringReview, tailoringSuggestionsFor, type TailoringSuggestion } from '../tailoringReview'
 import { jobEvidenceMap, type JobEvidenceRow } from './jobEvidenceMap'
 /**
  * Optimizer v3 — the bridge between the engine (./engine.ts) and the product
@@ -123,6 +124,8 @@ export async function getAnalysisV3(opts: {
   targetIndustry: string | null
   jobDescription: string | null
   route: string
+  /** Reviewed replies may never create a different analysis after the choices were shown. */
+  cacheOnly?: boolean
 }): Promise<{ analysis: AnalysisV3; analysisId: string | null; cached: boolean }> {
   const hash = v3Hash(opts.targetJobTitle, opts.targetIndustry, opts.jobDescription)
   const hit = await readCached(opts.userId, opts.profile, hash)
@@ -133,6 +136,7 @@ export async function getAnalysisV3(opts: {
     const analysisId = await storeAnalysis({ userId: opts.userId, profile: opts.profile, hash, title: opts.targetJobTitle, jd: opts.jobDescription, analysis: hit.analysis })
     return { analysis: regroupCertifications(hit.analysis, opts.profile), analysisId: analysisId ?? hit.id, cached: true }
   }
+  if (opts.cacheOnly) throw new Error('That résumé review has expired or your Career Profile changed. Open the review again.')
   const raw = await analyzeV3(opts.profile, opts.targetJobTitle, opts.jobDescription, opts.route)
   const analysisId = await storeAnalysis({ userId: opts.userId, profile: opts.profile, hash, title: opts.targetJobTitle, jd: opts.jobDescription, analysis: raw })
   return { analysis: regroupCertifications(raw, opts.profile), analysisId, cached: false }
@@ -165,6 +169,7 @@ function ceilingAt(base: ScoreDocument, a: AnalysisV3, level: OptimizationLevel,
 
 export interface CheckReport {
   jobEvidence: JobEvidenceRow[]
+  tailoringSuggestions: TailoringSuggestion[]
   recommendedLevel: OptimizationLevel | null
   resumeSkills: ResumeSkillSuggestion[]
   beforeScore: MatchScore
@@ -233,7 +238,7 @@ export function checkReport(profile: CareerProfileFull, analysis: AnalysisV3, ti
   const all = promote(skillQs)
   const highIfConfirmed = assessedMaximum(expected.high, ceilingAt(base, all, 'high', target, qualificationsOf(all), [], skillQs.map((q) => q.term)))
   const eligible = new Set([...offered, ...resumeSkillSuggestions(analysis)].map(s => s.term))
-  return { jobEvidence: typical ? [] : jobEvidenceMap(profile, analysis.requirements, jd, eligible), beforeScore, resumeSkills: typical ? [] : resumeSkillSuggestions(analysis), mode: target.mode, fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: typical ? 'easy' : before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: typical ? [] : dutySuggestions(a, profile.work_experience.map(e => e.id)) }
+  return { tailoringSuggestions:tailoringSuggestionsFor(profile,analysis,typical,{jobDescription:jd,targetTitle:title}), jobEvidence: typical ? [] : jobEvidenceMap(profile, analysis.requirements, jd, eligible), beforeScore, resumeSkills: typical ? [] : resumeSkillSuggestions(analysis), mode: target.mode, fieldMatch: a.fieldMatch, jobField: a.jobField, candidateField: a.candidateField, before, expected, askCertifications, askSkills, highIfConfirmed, recommendedLevel: typical ? 'easy' : before === null || Object.values(expected).some(value => value === null) ? null : recommendedLevel(before, expected as Record<OptimizationLevel, number>), dutySuggestions: typical ? [] : dutySuggestions(a, profile.work_experience.map(e => e.id)) }
 }
 
 export type BuildV3Result =
@@ -276,16 +281,23 @@ export async function buildV3(opts: {
 }): Promise<BuildV3Result> {
   const { profile, target: tf, level, jobDescription: jd } = opts
   const typical = opts.typicalAdvert === true || !jd?.trim()
-  const selectedBlocks = typical
+  const selections = opts.selectedBlocks.tailoringReview
+  const selectedBlocks = typical || selections !== undefined
     ? { ...opts.selectedBlocks, confirmedRequirements: [], confirmedSkills: [] }
     : opts.selectedBlocks
+  const review = selections === undefined ? null : planTailoringReview(profile,opts.analysis,level,selections,{
+    typical,jobDescription:jd,targetTitle:tf.target_job_title,summary:selectedBlocks.summary,skills:selectedBlocks.skills,
+    experienceIds:selectedBlocks.experienceIds,applicationNotes:selectedBlocks.applicationNotes,
+  })
+  if (review && 'error' in review) return {ok:false,status:422,error:review.error}
+  const approved = review?.plan
   const notes = selectedBlocks.applicationNotes && planApplicationNotes(selectedBlocks.applicationNotes, profile, level)
   if (notes && 'error' in notes) return { ok: false, status: 422, error: notes.error }
   const plan = notes ? notes.plan : null
   const a = selectedAnalysis(opts.analysis, selectedBlocks, level)
   const preselected = Array.isArray(selectedBlocks.confirmedRequirements)
   const title = tf.target_job_title
-  const additions = confirmedResumeSkills(opts.analysis, selectedBlocks, level).filter(s => !profileListsSkill(profile, s.term) && (!plan || !omitInstructionSkill(plan, s.term)))
+  const additions = approved?.skills ?? confirmedResumeSkills(opts.analysis, selectedBlocks, level).filter(s => !profileListsSkill(profile, s.term) && (!plan || !omitInstructionSkill(plan, s.term)))
   // Application-only facts are never passed to the writer as company evidence.
   // They are appended after writing, exclusively in this document's Skills list.
   const scopedProfile: CareerProfileFull = {
@@ -305,7 +317,10 @@ export async function buildV3(opts: {
   }
   let w
   try {
-    w = await writeV3(profile, title, jd, a, level, opts.route)
+    w = approved ? {
+      level, summary:approved.summary??'', summaryKeptOriginal:approved.summary===undefined,
+      summaryAdded:[], jobs:[], skillsOrder:[], ms:0, inputTokens:0, outputTokens:0, caught:[],
+    } : await writeV3(profile, title, jd, a, level, opts.route)
   } catch (e) {
     console.error('optimizer v3: write failed', e instanceof Error ? e.message : String(e))
     return { ok: false, status: 503, error: 'Writing your CV did not finish this time. Your job is saved — please try again.' }
@@ -321,6 +336,15 @@ export async function buildV3(opts: {
     const selected = selectedBlocks.experienceIds.includes(e.id)
     const source = e.highlights ?? []
     const exact = plan && applyRoleInstructions(plan, e)
+    if (approved) {
+      const lineEdits = approved.experience.get(e.id) ?? exact?.bullets
+      for (const {option,text} of approved.choices) {
+        if (option.roleId===e.id && option.action==='add') suggestions.push({id:option.id,block:e.id,requirement:option.requirement??'',text,status:'confirmed'})
+      }
+      blocks.push({profile_experience_id:e.id,was_optimized:lineEdits!==undefined,generated_bullets:lineEdits??null,
+        ...(lineEdits!==undefined ? {user_edited_bullets:lineEdits} : {}),source_bullets:source,claims:[]})
+      continue
+    }
     if (!job || !selected) {
       blocks.push({ profile_experience_id: e.id, was_optimized: Boolean(exact), generated_bullets: exact?.bullets ?? null, ...(exact ? { user_edited_bullets: exact.bullets } : {}), source_bullets: source, claims: [] })
       continue
@@ -361,7 +385,7 @@ export async function buildV3(opts: {
     })
   }
   const summaryOn = selectedBlocks.summary && !w.summaryKeptOriginal
-  if (selectedBlocks.summary && w.summaryKeptOriginal) kept.push({ block: 'summary', reason: 'grounding' })
+  if (!approved && selectedBlocks.summary && w.summaryKeptOriginal) kept.push({ block: 'summary', reason: 'grounding' })
 
   // Skills: reorder only, by id.
   const idsByName = new Map(profile.skills.map((s) => [s.name, s.id]))
@@ -372,9 +396,10 @@ export async function buildV3(opts: {
     summary: { generated: summaryOn ? w.summary : '', source_profile_summary: profile.professional_summary ?? '' },
     experience_blocks: blocks,
     ...(kept.length ? { fallback_used: { summary: kept.some((k) => k.block === 'summary'), experience_ids: kept.filter((k) => k.block !== 'summary').map((k) => k.block) } } : {}),
-    skills_reordered: selectedBlocks.skills !== false && skillsOrder.length === original.length && skillsOrder.some((id, i) => id !== original[i]),
+    skills_reordered: Boolean(approved?.prioritizedSkills.length) || selectedBlocks.skills !== false && skillsOrder.length === original.length && skillsOrder.some((id, i) => id !== original[i]),
   }
-  const existingOrder = selectedBlocks.skills !== false && skillsOrder.length === original.length ? skillsOrder : original
+  const existingOrder = approved ? [...approved.prioritizedSkills, ...original.filter(id=>!approved.prioritizedSkills.includes(id))] :
+    selectedBlocks.skills !== false && skillsOrder.length === original.length ? skillsOrder : original
   const finalOrder = [...existingOrder, ...scopedProfile.skills.filter(s => !profile.skills.some(p => p.id === s.id)).map(s => s.id)]
   const documentSnapshot = buildResumeDocument({ profile: scopedProfile, optimizedContent, skillsOrder: finalOrder, fieldVisibility: profile.field_visibility, targetJobTitle: title })
 
@@ -423,6 +448,10 @@ export async function buildV3(opts: {
     } : {}),
     ...(jd && !typical ? { trim_candidates: trimCandidates(profile, a, selectedBlocks.experienceIds.filter(id => !plan?.roles.has(id))) } : {}),
     decision_outcomes: [
+      ...(approved?.choices.filter(({option})=>option.action==='add').map(({option})=>({
+        term:option.requirement??option.text,kind:option.section==='skills'?'skill' as const:'duty' as const,
+        ...(option.roleId?{role:option.destination}:{}),status:'included' as const,
+      }))??[]),
       ...addable.filter(row => preselected && row.location && selectedBlocks.experienceIds.includes(row.location)).map(row => {
         const role = scopedProfile.work_experience.find(entry => entry.id === row.location)
         return {

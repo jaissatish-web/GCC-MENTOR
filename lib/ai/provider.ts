@@ -81,7 +81,7 @@ interface GenerateParams {
    * `require_parameters` keeps the call off hosts that would ignore
    * reasoningOff (one did, unasked, during the measurement).
    */
-  openRouter?: { reasoningOff?: boolean; preferHosts?: string[] }
+  openRouter?: { reasoningOff?: boolean; preferHosts?: string[]; publicRoleSearch?: boolean }
 }
 interface GenerateResult {
   text: string
@@ -106,6 +106,8 @@ interface GenerateResult {
   truncated: boolean
   /** Which upstream served it, when the provider says (OpenRouter does). Logged. */
   served?: string | null
+  /** Provider-returned citations only, never links parsed from generated prose. */
+  webSources?: Array<{ title: string; url: string }>
 }
 
 const INR_PER_USD = 84
@@ -284,8 +286,19 @@ async function callOpenAICompatible(baseUrl: string, apiKey: string, model: stri
         ')'
     )
   }
+  const annotations: unknown[] = Array.isArray(choice?.message?.annotations) ? choice.message.annotations : []
+  const webSources = extraBody?.tools && Number(usage?.server_tool_use?.web_search_requests ?? 0) > 0
+    ? annotations.flatMap(value => {
+      const entry = value as { type?: unknown; url_citation?: { url?: unknown; title?: unknown } }
+      const citation = entry?.type === 'url_citation' ? entry.url_citation : null
+      return citation && typeof citation.url === 'string'
+        ? [{ url: citation.url, title: typeof citation.title === 'string' ? citation.title : '' }]
+        : []
+    })
+    : []
   return {
     text,
+    ...(webSources.length ? { webSources } : {}),
     inputTokens: usage?.prompt_tokens ?? 0,
     outputTokens: usage?.completion_tokens ?? 0,
     // Content arrived, but the budget ran out before the model finished it.
@@ -326,9 +339,13 @@ async function callProvider(provider: string, apiKey: string, model: string, sys
 
 /** The request-body additions for GenerateParams.openRouter; undefined when unused. */
 function openRouterBody(o: GenerateParams['openRouter']): Record<string, unknown> | undefined {
-  if (!o || (!o.reasoningOff && !o.preferHosts?.length)) return undefined
+  if (!o || (!o.reasoningOff && !o.preferHosts?.length && !o.publicRoleSearch)) return undefined
   return {
     ...(o.reasoningOff ? { reasoning: { enabled: false } } : {}),
+    ...(o.publicRoleSearch ? {
+      tools: [{ type: 'openrouter:web_search', parameters: { engine: 'exa', max_results: 4, max_uses: 1, max_characters: 1800 } }],
+      max_tool_calls: 1,
+    } : {}),
     provider: { require_parameters: true, allow_fallbacks: true, ...(o.preferHosts?.length ? { order: o.preferHosts } : {}) },
   }
 }
@@ -376,7 +393,7 @@ export async function generate({ system, user, maxTokens, temperature, userId, r
 
   for (const tier of tiers) {
     const signature = `${tier.provider.toLowerCase()}/${tier.model}`
-    if (attempted.has(signature)) continue
+    if (attempted.has(signature) || (openRouter?.publicRoleSearch && tier.provider.toLowerCase() !== 'openrouter')) continue
     attempted.add(signature)
     // No tier starts once the give-up point has passed: the route answers
     // with its own error rather than the platform's timeout page.

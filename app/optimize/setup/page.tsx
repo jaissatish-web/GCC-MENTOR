@@ -15,11 +15,13 @@ import {
   OPTIMIZATION_REPLACE_PACKAGE_KEY,
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
-import type { MatchScore } from '@/lib/optimizer/types'
+import type { MatchScore, ScreeningRequirement } from '@/lib/optimizer/types'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { GapDecisionPlan, getPriorityGapDecisions } from '@/components/optimizer/GapDecisionPlan'
 import type { JobEvidenceRow } from '@/lib/optimizer/v3/jobEvidenceMap'
+import { TailoringReview, type ReviewState } from '@/components/optimizer/TailoringReview'
+import type { TailoringReviewSelection, TailoringSuggestion } from '@/lib/optimizer/tailoringReview'
 import { PartBars } from '@/components/optimizer/MatchScore'
 import type { OptimizationLevel } from '@/types/package'
 import { Alert } from '@/components/ui/Alert'
@@ -50,39 +52,41 @@ const LEVELS = [
   {
     value: 'easy',
     label: 'Easy',
-    fit: 'Your resume already fits the job.',
+    fit: 'Keep your wording close to the original.',
     changes: ['Polish your summary and work bullets.', 'Use only facts saved in your profile.'],
     icon: Pencil,
-    surface: 'border-teal-200 hover:border-teal-600 peer-checked:border-teal-700 peer-checked:ring-teal-700',
-    header: 'bg-teal-50',
+    surface: 'border-green-200 hover:border-green-600 peer-checked:border-green-800 peer-checked:ring-green-800',
+    header: 'bg-green-50 text-green-950',
     accent: 'bg-teal-100 text-teal-900',
     ink: 'text-teal-800',
   },
   {
     value: 'moderate',
     label: 'Moderate',
-    fit: 'Your relevant experience needs more emphasis.',
+    fit: 'Bring your most relevant experience forward.',
     changes: ['Bring the most relevant work to the front.', 'Review suggested duties and skills before adding them.'],
     icon: Target,
-    surface: 'border-blue-200 hover:border-blue-600 peer-checked:border-blue-700 peer-checked:ring-blue-700',
-    header: 'bg-blue-50',
-    accent: 'bg-blue-100 text-blue-900',
-    ink: 'text-blue-800',
+    surface: 'border-green-200 hover:border-green-600 peer-checked:border-green-800 peer-checked:ring-green-800',
+    header: 'bg-green-200 text-green-950',
+    accent: 'bg-green-100 text-green-950',
+    ink: 'text-green-800',
   },
   {
     value: 'high',
     label: 'Hard',
-    fit: 'Your resume needs a more thorough rewrite.',
-    changes: ['Tailor selected sections more closely to the job.', 'Review more suggested duties, when available.'],
+    fit: 'Reframe real experience for a different role.',
+    changes: ['Tailor selected sections more closely to the job.', 'Show how your existing skills carry over.'],
     icon: Layers3,
-    surface: 'border-violet-200 hover:border-violet-600 peer-checked:border-violet-700 peer-checked:ring-violet-700',
-    header: 'bg-violet-50',
-    accent: 'bg-violet-100 text-violet-900',
-    ink: 'text-violet-800',
+    surface: 'border-green-200 hover:border-green-600 peer-checked:border-green-800 peer-checked:ring-green-800',
+    header: 'bg-green-900 text-white',
+    accent: 'bg-green-100 text-green-950',
+    ink: 'text-green-800',
   },
 ] as const
 
 interface JobCheck {
+  tailoringSuggestions?: TailoringSuggestion[]
+  titleGuidance?: { sources: Array<{ title: string; url: string }>; evidence?: JobEvidenceRow[] }
   jobEvidence?: JobEvidenceRow[]
   beforeScore?: MatchScore
   resumeSkills?: Array<{ id: string; term: string; importance: 'must' | 'nice'; kind: string }>
@@ -111,6 +115,7 @@ function SetupScreen() {
   const [experiences, setExperiences] = useState<ExperienceRow[]>([])
   const [summaryOn, setSummaryOn] = useState(true)
   const [skillsOn, setSkillsOn] = useState(true)
+  const [reviewByLevel, setReviewByLevel] = useState<Partial<Record<OptimizationLevel, Record<string, ReviewState>>>>({})
   const [confirmedSkills, setConfirmedSkills] = useState<string[]>([])
   const [confirmedRequirements, setConfirmedRequirements] = useState<string[]>([])
   const [expOn, setExpOn] = useState<Record<string, boolean>>({})
@@ -118,6 +123,7 @@ function SetupScreen() {
   const [levelSelected, setLevelSelected] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [staleReview, setStaleReview] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [showDescription, setShowDescription] = useState(false)
   // Optimizer v3: the job check, and the first-time agreement.
@@ -211,6 +217,7 @@ function SetupScreen() {
         if (!data.check?.expected) throw new Error('Missing job check')
         const result = data.check as JobCheck
         setCheck(result)
+        setReviewByLevel({})
         setLevel(result.typical || result.mode === 'target_title_only' ? 'easy' : 'moderate')
         setLevelSelected(true)
         setConfirmedSkills([])
@@ -231,7 +238,18 @@ function SetupScreen() {
   const resumeSkills = check?.typical || check?.mode === 'target_title_only' ? [] : check?.resumeSkills
   const evidenceFor = (term: string) => check?.typical ? undefined : check?.jobEvidence?.find(row => row.term === term && row.status === 'ask')
   const prioritize = <T extends {term: string},>(items: T[]) => [...items].sort((a, b) => Number(!!evidenceFor(b.term)?.question) - Number(!!evidenceFor(a.term)?.question))
-  const decisionOptions = levelSelected && level !== 'easy' && !check?.typical && check?.mode !== 'target_title_only' ? [
+  const interactive = Array.isArray(check?.tailoringSuggestions)
+  const reviewState = useMemo(() => reviewByLevel[level] ?? {}, [reviewByLevel, level])
+  const reviewRows = useMemo(() => (check?.tailoringSuggestions ?? []).filter(row => row.level === level
+    && (!row.requiresConfirmation || !check?.typical && check?.mode !== 'target_title_only' && level !== 'easy')
+    && (row.section === 'summary' ? summaryOn : row.section === 'skills' ? skillsOn : !!row.roleId && selectedIds.includes(row.roleId))), [check, level, summaryOn, skillsOn, selectedIds])
+  const tailoringReview = useMemo<TailoringReviewSelection[]>(() => reviewRows.flatMap(row => {
+    const choice = reviewState[row.id]
+    if (!choice?.checked) return []
+    const edited = row.action !== 'remove' ? choice.editedText?.trim() : undefined
+    return [{ id: row.id, ...(edited && edited !== row.text ? { editedText: edited } : {}), ...(row.requiresConfirmation ? { confirmedNewFact: true } : {}) }]
+  }), [reviewRows, reviewState])
+  const decisionOptions = !interactive && levelSelected && level !== 'easy' && !check?.typical && check?.mode !== 'target_title_only' ? [
     ...prioritize(availableSuggestions).map(item => ({
       id: item.id, term: item.term, kind: 'duty' as const, importance: item.importance,
       roleLabel: experiences.find(entry => entry.id === item.block)?.label,
@@ -257,6 +275,7 @@ function SetupScreen() {
   const otherOptions = reviewableOptions.filter(item => !topOptions.has(item.id))
   const selectedSkills = reviewableOptions.filter(item => item.kind === 'skill' && item.checked).map(item => item.id)
   const selectedRequirements = reviewableOptions.filter(item => item.kind === 'duty' && item.checked).map(item => item.id)
+  const noReviewedChanges = interactive && !tailoringReview.length && !(applicationNotes.trim() && notesConfirmed)
   const nothingSelected = !summaryOn && !skillsOn && selectedIds.length === 0 && selectedSkills.length === 0
   const hasJobDescription = !!draft && draft.job_description.trim() !== ''
 
@@ -267,20 +286,22 @@ function SetupScreen() {
       hasJobDescription ? 'Reading the job description' : `Working out what ${draft.target_job_title} roles ask for`,
       'Finding your strongest recorded experience',
     ]
+    if (interactive) return [...list, 'Applying the changes you selected', 'Preparing your review and change summary']
     if (summaryOn) list.push('Rewriting your summary')
     for (const e of experiences) if (expOn[e.id]) list.push(e.hasDuties ? `Rewriting your activities at ${e.company || 'this role'}` : `Checking what fits this job at ${e.company || 'this role'}`)
     if (skillsOn) list.push('Ordering skills by relevance')
     list.push('Checking recorded facts and your confirmations for this resume')
     list.push('Preparing your review and change summary')
     return Array.from(new Set(list))
-  }, [draft, hasJobDescription, summaryOn, skillsOn, experiences, expOn])
+  }, [draft, hasJobDescription, summaryOn, skillsOn, experiences, expOn, interactive])
 
   // Moderate and High add points: the first time, the user agrees once.
   const checkReady = checkState === 'done' && check !== null
   const needsAgreement = levelSelected && level !== 'easy' && !consented
   const onSubmit = useCallback(async () => {
-    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)) return
+    if (!draft || !profileId || !checkReady || !levelSelected || submitting || nothingSelected || noReviewedChanges || needsNotesConfirmation || (needsAgreement && !agreed)) return
     setError(null)
+    setStaleReview(false)
     setNotesError(null)
     setSubmitting(true)
     try {
@@ -294,7 +315,7 @@ function SetupScreen() {
             target_industry: draft.target_industry.trim() !== '' ? draft.target_industry : null,
           },
           jobDescription: hasJobDescription ? draft.job_description : null,
-          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills, ...(applicationNotes.trim() ? { applicationNotes: applicationNotes.trim() } : {}) },
+          selectedBlocks: { summary: summaryOn, experienceIds: selectedIds, skills: skillsOn, confirmedRequirements: selectedRequirements, confirmedSkills: selectedSkills, ...(interactive ? { tailoringReview } : {}), ...(applicationNotes.trim() ? { applicationNotes: applicationNotes.trim() } : {}) },
           ...(applicationNotes.trim() && notesConfirmed ? { confirmApplicationNotes: true } : {}),
           level,
           analysisId: null,
@@ -306,6 +327,7 @@ function SetupScreen() {
         if (responseBody?.code === 'APPLICATION_NOTES') {
           setNotesError((responseBody?.error as string) ?? 'Please check your résumé instructions.')
         } else {
+          if (interactive && res.status === 409 && responseBody?.code === 'TAILORING_REVIEW') setStaleReview(true)
           setError((responseBody?.error as string) ?? 'Could not start the optimization. Please try again.')
         }
         setSubmitting(false)
@@ -322,10 +344,10 @@ function SetupScreen() {
         } catch {
           /* generate falls back to its generic steps */
         }
-        // Replace an older CV for the same job only now that the new one exists.
+        // Interactive review creates a separate résumé and never deletes the previous result.
         const replaceId = window.sessionStorage.getItem(OPTIMIZATION_REPLACE_PACKAGE_KEY)
         window.sessionStorage.removeItem(OPTIMIZATION_REPLACE_PACKAGE_KEY)
-        if (replaceId) {
+        if (replaceId && !interactive) {
           await fetch(`/api/packages/${encodeURIComponent(replaceId)}`, { method: 'DELETE' }).catch(() => {
             /* best-effort: the new CV exists */
           })
@@ -341,7 +363,7 @@ function SetupScreen() {
       setError('Network error. Please check your connection and try again.')
       setSubmitting(false)
     }
-  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed, applicationNotes, notesConfirmed, needsNotesConfirmation])
+  }, [draft, profileId, checkReady, levelSelected, submitting, nothingSelected, hasJobDescription, summaryOn, skillsOn, selectedIds, selectedRequirements, selectedSkills, level, router, buildSteps, needsAgreement, agreed, applicationNotes, notesConfirmed, needsNotesConfirmation, interactive, tailoringReview, noReviewedChanges])
 
   if (!draft) {
     return (
@@ -429,7 +451,7 @@ function SetupScreen() {
 
         {/* 1b. Job check — field match, honest scores, certificates to ask about */}
         <JobCheckCard state={checkState} check={check} title={draft.target_job_title} onPasteAdvert={() => router.push('/optimize/target')}
-          decisions={check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null} />
+          decisions={!interactive && check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null} />
 
         {otherOptions.length ? <details className="rounded-card border border-line bg-white px-4 py-2 text-ink">
           <summary className="min-h-11 cursor-pointer py-2 type-label font-semibold">Review more suggestions ({otherOptions.length})</summary>
@@ -448,11 +470,10 @@ function SetupScreen() {
         ) : null}
 
         {/* 2. The level */}
-        <details className="rounded-card border border-line bg-white px-4 py-2 text-ink">
-          <summary className="min-h-11 cursor-pointer py-2 type-label font-semibold">Change tailoring approach · {LEVELS.find(option => option.value === level)?.label}</summary>
+        <section data-workspace-light className="rounded-card border border-line bg-white p-4 text-ink">
           <fieldset disabled={!checkReady || submitting} aria-describedby="optimization-status" className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 type-label font-semibold text-ink">{NAMES.level}</legend>
-            <p className="type-helper text-ink-soft">Changing the approach clears any selected additions so you can review them again.</p>
+            <p className="type-helper text-ink-soft">{interactive ? 'Choose how much to change. Your choices and edits stay here as you compare approaches.' : 'Choose how much to change.'}</p>
             <div role="radiogroup" aria-label={NAMES.level} className="grid gap-3 lg:grid-cols-3">
               {LEVELS.map((option) => {
                 const selected = levelSelected && level === option.value
@@ -471,7 +492,7 @@ function SetupScreen() {
                       aria-describedby={`${id}-description`}
                       checked={selected}
                       onChange={() => {
-                        if (option.value !== level) {
+                        if (!interactive && option.value !== level) {
                           setConfirmedSkills([])
                           setConfirmedRequirements([])
                           setNotesConfirmed(false)
@@ -492,7 +513,7 @@ function SetupScreen() {
                         <span className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg', option.accent)}>
                           <Icon aria-hidden="true" className="size-4" />
                         </span>
-                        <span id={`${id}-title`} className="text-base font-semibold leading-tight text-ink">{option.label}</span>
+                        <span id={`${id}-title`} className="text-base font-semibold leading-tight">{option.label}</span>
                         {recommended ? <span id={`${id}-recommended`} className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight lg:hidden', option.accent)}>Recommended</span> : null}
                         <span aria-hidden="true" className={cn('ml-auto flex size-4 shrink-0 items-center justify-center rounded-full border', selected ? 'border-slate-800 bg-slate-800' : 'border-slate-500 bg-white')}>
                           {selected ? <span className="size-1.5 rounded-full bg-white" /> : null}
@@ -546,7 +567,15 @@ function SetupScreen() {
               </div>
             </details>
           </fieldset>
-        </details>
+        </section>
+
+        {interactive && checkReady ? <TailoringReview
+          rows={reviewRows}
+          choices={reviewState}
+          setChoices={change => setReviewByLevel(prev => ({ ...prev, [level]: change(prev[level] ?? {}) }))}
+        /> : null}
+
+        {interactive && checkReady && check && !check.typical && check.mode !== 'target_title_only' ? <GapDecisionPlan {...gapPlan} /> : null}
 
         {levelSelected ? (
           <Card tone="light" className="flex flex-col gap-3 border-teal/25 p-4 sm:p-5">
@@ -600,7 +629,15 @@ function SetupScreen() {
           </Card>
         ) : null}
 
-        {error ? <Alert variant="danger">{error}</Alert> : null}
+        {error ? <Alert variant="danger">
+          <p>{error}</p>
+          {staleReview ? <Button variant="secondary" className="mt-3" onClick={() => {
+            setError(null)
+            setStaleReview(false)
+            setCheckState('loading')
+            setCheckRun(n => n + 1)
+          }}>Review job fit again</Button> : null}
+        </Alert> : null}
         {nothingSelected ? (
           <p className="text-center type-helper text-ink-muted">Select the summary, skills ordering or at least one role to optimise.</p>
         ) : null}
@@ -610,12 +647,13 @@ function SetupScreen() {
           {!checkReady
             ? checkState === 'error' ? 'Retry ATS checking to continue.' : 'Checking your profile against this target.'
             : !levelSelected ? 'Review the job fit and choose a tailoring approach.'
-            : `${selectedSkills.length + selectedRequirements.length} additions selected. Anything unchecked stays out of your draft.`}
+            : noReviewedChanges ? 'Select a suggested change or confirm an instruction to build your résumé.'
+            : interactive ? `${tailoringReview.length} changes selected for this résumé.` : `${selectedSkills.length + selectedRequirements.length} additions selected. Anything unchecked stays out of your draft.`}
         </p>
         <Button
           variant="purchase"
           className="w-full"
-          disabled={!checkReady || !levelSelected || submitting || !profileId || nothingSelected || needsNotesConfirmation || (needsAgreement && !agreed)}
+          disabled={staleReview || !checkReady || !levelSelected || submitting || !profileId || nothingSelected || noReviewedChanges || needsNotesConfirmation || (needsAgreement && !agreed)}
           onClick={onSubmit}
         >
           {CTA.optimizeCv}
@@ -642,8 +680,13 @@ function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decis
       </Card>
     )
   }
+  const sources = (check.titleGuidance?.sources ?? []).filter(source => {
+    try { return new URL(source.url).protocol === 'https:' } catch { return false }
+  })
   const tone =
-    check.before === null
+    check.typical || check.mode === 'target_title_only'
+      ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'Job title guidance' }
+      : check.before === null
       ? { box: 'border-line bg-canvas', title: 'text-ink-soft', label: 'Some dates need a check' }
       : check.fieldMatch === 'same'
       ? { box: 'border-teal/40 bg-teal-soft/50', title: 'text-teal', label: 'In your field' }
@@ -660,16 +703,18 @@ function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decis
             : 'We’ll tailor what’s recorded without claiming any gaps are filled.'}
         </p>
       ) : null}
+      {!check.typical && check.mode !== 'target_title_only' ? <JobEvidenceBars screening={check.beforeScore?.v2?.screening} evidence={check.jobEvidence} /> : null}
       {decisions}
-      {!check.typical && check.mode !== 'target_title_only' && check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3"><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
+      {!check.typical && check.mode !== 'target_title_only' && check.beforeScore?.v2 ? <details className="rounded-ctl border border-line bg-white p-3" data-workspace-light><summary className="min-h-11 cursor-pointer type-helper font-semibold text-ink">View score details</summary><div className="mt-3 flex flex-col gap-4"><p className="type-helper text-ink-soft">Starting résumé estimate: <strong>{check.before ?? 'Needs more precise dates'}</strong>. This is not the employer’s ATS score.</p><PartBars score={check.beforeScore} /><JobScoreDetails score={check.beforeScore} /></div></details> : null}
       {/* No advert (2026-10-02): matched against the typical Gulf advert for the
           title — shown, so the user sees exactly what the score is based on. */}
-      {check.typical ? (
+      {(check.typical || check.mode === 'target_title_only') ? (
         <div className="flex flex-col gap-2 rounded-ctl border border-gold/40 bg-gold-soft/60 p-3">
           <p className="type-helper font-semibold text-ink">General résumé guidance for {title}</p>
           <p className="type-helper leading-snug text-ink-soft">
-            No employer requirements verified. We’ll tailor your recorded experience; paste the advert to check specific gaps.
+            {sources.length ? 'Based on public examples of similar roles. Not matched to an employer.' : 'General guidance from the title only. Not matched to an employer.'} We’ll tailor your recorded experience; paste the advert to check specific gaps.
           </p>
+          {sources.length && check.titleGuidance?.evidence?.length ? <JobEvidenceBars typical evidence={check.titleGuidance.evidence} /> : null}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={onPasteAdvert} className={buttonVariants({ variant: 'primary', size: 'sm' })}>
               Paste the real advert
@@ -680,6 +725,12 @@ function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decis
               </button>
             ) : null}
           </div>
+          {sources.length ? <details>
+            <summary className="min-h-10 cursor-pointer type-helper font-semibold text-green-900">See public sources</summary>
+            <ul className="grid gap-2 pb-2 pl-4 type-helper">
+              {sources.map(source => <li key={source.url} className="list-disc"><a href={source.url} target="_blank" rel="noopener noreferrer" className="break-words text-green-900 underline">{source.title}</a></li>)}
+            </ul>
+          </details> : null}
           {showAdvert && check.typicalAdvert ? (
             <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-ctl border border-line bg-white p-3 font-sans type-helper leading-relaxed text-ink-soft">{check.typicalAdvert}</pre>
           ) : null}
@@ -697,6 +748,40 @@ function JobCheckCard({ state, check, title, onPasteAdvert, decisions }: { decis
       ) : null}
     </Card>
   )
+}
+
+function JobEvidenceBars({ screening = [], evidence = [], typical = false }: { screening?: ScreeningRequirement[]; evidence?: JobEvidenceRow[]; typical?: boolean }) {
+  const counts = { supported: 0, review: 0, gap: 0 }
+  const term = (value: string) => value.toLowerCase().trim().replace(/\s+/g, ' ').replace(/[.!:;,]+$/g, '')
+  const seen = new Set<string>()
+  for (const row of screening) {
+    const id = term(row.term)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    counts[row.status === 'met' ? 'supported' : row.status === 'unmet' ? 'gap' : 'review']++
+  }
+  for (const row of evidence) {
+    const id = term(row.term)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    counts[row.status === 'supported' ? 'supported' : row.status === 'gap' ? 'gap' : 'review']++
+  }
+  const total = counts.supported + counts.review + counts.gap
+  if (!total) return null
+  return <div data-job-evidence-counts className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 text-slate-900" data-workspace-light>
+    <h2 className="type-label font-semibold">{typical ? 'Typical role fit' : 'Job requirement evidence'}</h2>
+    <div className="grid grid-cols-3 gap-2" role="list" aria-label="Requirement counts from your saved profile">
+      {([
+        ['Supported', counts.supported, 'bg-green-600'],
+        ['Needs review', counts.review, 'bg-amber-500'],
+        ['Not shown', counts.gap, 'bg-slate-500'],
+      ] as const).map(([label, count, color]) => <div key={label} role="listitem" className="grid gap-1">
+        <p className="text-xs leading-tight"><strong className="block text-base tabular-nums">{count}</strong>{label}</p>
+        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={cn('h-full rounded-full', color)} style={{ width: (100 * count / total) + '%' }} /></div>
+      </div>)}
+    </div>
+    <p className="type-helper text-slate-600">{counts.supported} of {total} supported by your saved profile. {typical ? 'Typical requirements only, not an employer’s criteria.' : 'Counts, not shortlisting odds.'}</p>
+  </div>
 }
 
 function PartToggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {

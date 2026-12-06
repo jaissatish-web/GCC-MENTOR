@@ -1,10 +1,11 @@
+import { jobEvidenceMap } from '@/lib/optimizer/v3/jobEvidenceMap'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { reserveAiAction } from '@/lib/ai/serviceGuard'
 import { loadCareerProfileFull, ProfileLoadError } from '@/lib/packages/profileLoader'
 import { LIMIT_ACTION_JOB_DESCRIPTION } from '@/lib/rateLimit'
 import { checkReport, getAnalysisV3, isAnalysisCachedV3 } from '@/lib/optimizer/v3/service'
-import { getTypicalAdvert, readTypicalAdvert } from '@/lib/optimizer/v3/typicalAdvert'
+import { getTypicalAdvert, isPublicRoleInput, readRoleGuidance } from '@/lib/optimizer/v3/typicalAdvert'
 
 /**
  * POST /api/optimize/check — "check this job" on the level screen (optimizer v3,
@@ -36,6 +37,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const industry = typeof tf?.target_industry === 'string' && tf.target_industry.trim() ? tf.target_industry.trim() : null
   const jd = typeof body?.jobDescription === 'string' && body.jobDescription.trim() ? body.jobDescription.trim().slice(0, 20_000).trim() : null
 
+  if (!jd && !isPublicRoleInput(title, industry)) return NextResponse.json({ error: 'Enter just the job title, without contact details or a link.' }, { status: 400 })
+
   let profile
   try {
     profile = await loadCareerProfileFull(supabase, profileId, user.id)
@@ -55,20 +58,29 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // No advert pasted: the typical Gulf advert for this title stands in for it
   // (lib/optimizer/v3/typicalAdvert.ts) — written once per title, shared.
   // A cached advert AND a cached analysis cost nothing.
-  let advert = jd ?? (await readTypicalAdvert(title, industry))
+  let guidance = jd ? null : await readRoleGuidance(title, industry)
+  let advert = jd ?? guidance?.advert ?? null
   const isCached = !!advert && (await isAnalysisCachedV3(user.id, profile, title, industry, advert))
   const reservation = isCached ? null : await reserveAiAction({ userId: user.id, action: LIMIT_ACTION_JOB_DESCRIPTION, phone: profile.phone, email: profile.email, ttlSeconds: 120 })
   if (reservation && !reservation.ok) return NextResponse.json({ error: reservation.error, code: reservation.code }, { status: reservation.status })
 
   let ok = false
   try {
-    if (!advert) advert = (await getTypicalAdvert(title, industry, '/api/optimize/check')).advert
+    if (!advert) {
+      guidance = await getTypicalAdvert(title, industry, '/api/optimize/check')
+      advert = guidance.advert
+    }
     const { analysis } = await getAnalysisV3({ userId: user.id, profile, targetJobTitle: title, targetIndustry: industry, jobDescription: advert, route: '/api/optimize/check' })
     const report = checkReport(profile, analysis, title, advert, profile.field_visibility, !jd)
+    // Public examples are not a vacancy. Count only general duties/skills;
+    // no inferred degree, years, work eligibility, or certification thresholds.
+    const typicalEvidence = guidance?.sources.length ? jobEvidenceMap(profile,
+      analysis.requirements.filter(row => ['responsibility', 'skill', 'tool', 'equipment'].includes(row.kind)),
+      advert, new Set()) : []
     ok = true
     return NextResponse.json({
       success: true,
-      check: { ...report, ...(jd ? {} : { typical: true, typicalAdvert: advert }) },
+      check: { ...report, ...(jd ? {} : { typical: true, typicalAdvert: advert, titleGuidance: { sources: guidance?.sources ?? [], evidence: typicalEvidence } }) },
       consented: !!profile.optimizer_consent_at,
       firstTime,
     })
