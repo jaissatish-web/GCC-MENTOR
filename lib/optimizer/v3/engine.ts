@@ -1,4 +1,5 @@
 import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementEvidence, directRequirementQuote, isBroadRequirement, recordedFacet, recoverAdvertSkills, requirementFacets } from './requirementFacets'
+import { isWorkStatusRequirement, operatorProjectQuote, operatorScope, workStatusEvidence } from './scopeEvidence'
 import { exactExcerpt, nestedExperienceClauses, verifiedAdvertExcerpt } from './jobEvidenceMap'
 /**
  * Optimizer v3 engine — default production optimizer.
@@ -49,6 +50,7 @@ export interface Requirement {
   educationAssessment?: EducationAssessment
   coverageFacet?: boolean
   scopeReview?: boolean
+  experienceAssessment?: ReturnType<typeof experienceRequirementMet>
 }
 
 export interface AnalysisV3 {
@@ -63,9 +65,9 @@ export interface AnalysisV3 {
 
 const FAST = { reasoningOff: true, preferHosts: FAST_HOSTS }
 const LANGUAGE = /\b(arabic|english|hindi|urdu|tagalog|french|malayalam|tamil|bengali|nepali|sinhala|mandarin|russian|german|spanish|language)\b/i
-const FIXED_KINDS = new Set(['experience_years', 'education', 'certification', 'licence'])
+const FIXED_KINDS = new Set(['work_status', 'experience_years', 'education', 'certification', 'licence'])
 const B_KINDS = new Set(['responsibility', 'skill', 'domain', 'soft_skill', 'equipment'])
-const KINDS = new Set(['skill', 'tool', 'standard', 'equipment', 'responsibility', 'domain', 'certification', 'licence', 'education', 'experience_years', 'soft_skill'])
+const KINDS = new Set(['skill', 'tool', 'standard', 'equipment', 'responsibility', 'domain', 'certification', 'licence', 'education', 'experience_years', 'soft_skill', 'work_status'])
 
 function profileWide(p: CareerProfileFull): string {
   return [
@@ -99,6 +101,12 @@ export function regroupEducationRequirement(r: Requirement, profile: CareerProfi
     quote: educationAssessment.status === 'met' ? educationAssessment.evidence : null,
     educationAssessment,
   }
+}
+
+export function regroupExperienceRequirement(r: Requirement, profile: CareerProfileFull): Requirement {
+  const met = experienceRequirementMet(profile, r.term, undefined, 2)
+  return { ...r, group:met.status === 'unknown' ? 'U' : met.status === 'met' ? 'A' : 'C',
+    location:met.source?.roleId ?? 'summary', quote:met.source?.quote ?? null, experienceAssessment:met }
 }
 
 /** Where a term literally appears in the profile, if anywhere. */
@@ -150,12 +158,19 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
   const listedSkills = new Set((profile.skills ?? []).map(skill => skill.name.trim().toLowerCase()))
   // These flags are created in application code, never trusted from the model.
   type AnalysisRow = Record<string, unknown> & { facet?: true; scope?: true }
-  const rows: AnalysisRow[] = (raw.requirements as unknown[]).filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row))).map(row => {
+  const adminRows: AnalysisRow[] = (jd ?? '').split(/\r?\n|;|(?<=[.!?])\s+/u).flatMap(text => {
+    const term = text.trim().replace(/^[-*•]\s*/, '').replace(/[.!]$/, '').trim()
+    return term.length <= 200 && isWorkStatusRequirement(term) && /\b(?:required|valid|willing|willingness|must|only|eligible)\b/i.test(term)
+      ? [{term, kind:'work_status', advert_quote:term, importance:/\b(?:preferred|desirable)\b/i.test(term)?'nice':'must'}] : []
+  })
+  const modelRows: AnalysisRow[] = (raw.requirements as unknown[]).filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object' && !Array.isArray(row))).map(row => {
     const { facet: _facet, scope: _scope, ...fields } = row
     const term = typeof row.term==='string' ? row.term.trim() : ''
     const kind = KINDS.has(String(row.kind)) ? String(row.kind) : 'skill'
-    return { ...fields, kind: /^\s*(?:(?:min(?:imum)?|at least)\s+)?\d{1,2}\s*\+?\s*(?:years?|yrs?)\b/i.test(term) ? 'experience_years' : kind }
+    return { ...fields, kind: isWorkStatusRequirement(term) ? 'work_status' : /^\s*(?:(?:min(?:imum)?|at least)\s+)?\d{1,2}\s*\+?\s*(?:years?|yrs?)\b/i.test(term) ? 'experience_years' : kind }
   })
+  const rows = [...adminRows, ...modelRows.filter(row =>
+    row.kind !== 'work_status' || !adminRows.some(admin => Boolean(exactExcerpt(String(admin.term), row.term))))]
   const recoveredSkills = new Map(recoverAdvertSkills(jd).map(atom => [atom.term.toLowerCase(), atom]))
   const expanded = rows.map(row => {
     const term = typeof row.term === 'string' ? row.term.trim() : ''
@@ -204,11 +219,15 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
     if (r.scope !== true && requirements.filter(x=>!x.scopeReview).length >= 40) continue
     if (!term || term.length > (r.scope === true ? 320 : 200) || seen.has(term.toLowerCase())) continue
     const parsedKind = KINDS.has(String(r.kind)) ? String(r.kind) : 'skill'
-    const kind = parsedKind !== 'education' && assessEducationRequirement([], term).reason === 'no_degree_record' ? 'education' : parsedKind
+    const kind = parsedKind !== 'education' && assessEducationRequirement([], term, true).reason === 'no_degree_record' ? 'education' : parsedKind
     const advertQuote = verifiedAdvertExcerpt(jd, term, r.advert_quote)
     if (jd?.trim() && !advertQuote) continue
     seen.add(term.toLowerCase())
-    const importance = r.importance === 'nice' ? 'nice' : 'must'
+    const importance = r.importance === 'nice' || operatorScope(term) && /\b(?:a (?:strong |distinct )?advantage|an asset|preferred|desirable|a plus)\b/i.test(advertQuote ?? term) ? 'nice' : 'must'
+    if (kind === 'work_status') {
+      requirements.push({ term, importance, kind, group:'U', location:'summary', quote:workStatusEvidence(profile, term), advertQuote })
+      continue
+    }
     if (r.scope === true) {
       requirements.push({ term, importance, kind, group:'U', location:null, quote:null, advertQuote, scopeReview:true })
       continue
@@ -254,13 +273,17 @@ export async function analyzeV3(profile: CareerProfileFull, targetTitle: string,
       continue
     }
     if (kind === 'experience_years') {
-      // Years are arithmetic on the job dates, never the model's reading.
-      const met = experienceRequirementMet(profile, term, undefined, 1)
-      const assessedGroup: Group = met.status === 'unknown' ? 'U' : met.ok ? 'A' : 'C'
-      if (assessedGroup !== group) regrouped = met.status === 'unknown' ? 'Insufficient date precision' : `${group}->${assessedGroup} (${met.years === null ? 'conservative experience evidence; exact duration not asserted' : `${met.years} years of ${met.core || 'experience'} in the profile`})`
-      group = assessedGroup
-      location = 'summary'
-    } else if (literal.length) {
+      requirements.push(regroupExperienceRequirement({ term, importance, kind, group, location, quote, advertQuote }, profile))
+      continue
+    }
+    const operators = operatorScope(term)
+    if (operators) {
+      const role = profile.work_experience.find(entry => operatorProjectQuote(roleDuties(entry), operators))
+      const operatorQuote = role ? operatorProjectQuote(roleDuties(role), operators) : null
+      requirements.push({ term, importance, kind, group:operatorQuote?'A':'C', location:role?.id ?? null, quote:operatorQuote, advertQuote })
+      continue
+    }
+    if (literal.length) {
       if (group !== 'A') regrouped = `${group}->A (written in the profile)`
       group = 'A'
       location = literal[0]
@@ -724,15 +747,24 @@ export function targetFromAnalysis(a: AnalysisV3, targetTitle: string, mode: 'jo
     version: 1,
     mode,
     scoring_version: 'match-v2',
-    education_evidence_version: 2,
+    education_evidence_version: 3,
     duty_evidence_version: 1,
     screening_as_of: new Date().toISOString(),
-    screening_evidence_version: 1,
-    screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind)).map(r => ({term:r.term, importance:r.importance, kind:r.kind, status:r.educationAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const), ...(r.educationAssessment ? { evidence_reason: r.educationAssessment.reason, profile_evidence: r.educationAssessment.evidence ?? undefined } : {}), ...(r.kind === 'experience_years' && r.group === 'U' ? {uncertainty_reason: 'insufficient_date_precision' as const} : {})})),
+    screening_evidence_version: 2,
+    screening_requirements: a.requirements.filter(r => FIXED_KINDS.has(r.kind) && r.kind !== 'work_status').map(r => ({
+      term:r.term, importance:r.importance, kind:r.kind,
+      status:r.educationAssessment?.status ?? r.experienceAssessment?.status ?? (r.group === 'A' ? 'met' as const : 'unknown' as const),
+      ...(r.educationAssessment ? { evidence_reason:r.educationAssessment.reason, profile_evidence:r.educationAssessment.evidence ?? undefined } : {}),
+      ...(r.kind === 'experience_years' && r.group === 'U' ? (r.experienceAssessment?.scopeUnconfirmed
+        ? { evidence_reason:'experience_scope_unconfirmed' }
+        : { uncertainty_reason:'insufficient_date_precision' as const }) : {}),
+      ...(r.experienceAssessment?.source?.quote ? { profile_evidence:r.experienceAssessment.source.quote.slice(0,320) } : {}),
+      ...(r.experienceAssessment?.source && (r.experienceAssessment.minimumYears ?? 0) > 0 ? {supported_experience_years:r.experienceAssessment.minimumYears!} : {}),
+    })),
     job_title: targetTitle,
     title_variants: [],
     seniority: null,
-    keywords: a.requirements.filter((r) => r.kind !== 'experience_years' && !r.scopeReview).map((r) => ({ term: r.term, aliases: [], importance: r.importance, kind: (kindMap[r.kind] ?? r.kind) as KeywordKind, ...(r.coverageFacet ? { coverage_facet:true as const } : {}) })),
+    keywords: a.requirements.filter((r) => !['experience_years','work_status'].includes(r.kind) && !r.scopeReview).map((r) => ({ term: r.term, aliases: [], importance: r.importance, kind: (kindMap[r.kind] ?? r.kind) as KeywordKind, ...(r.coverageFacet ? { coverage_facet:true as const } : {}) })),
     structured: null,
   }
 }

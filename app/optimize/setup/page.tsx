@@ -249,7 +249,7 @@ function SetupScreen() {
   const termKey = (term: string) => term.toLowerCase().trim().replace(/\s+/g, ' ').replace(/[.!:;,]+$/g, '').trim()
   const readOnly = new Set([
     ...screening.map(item => termKey(item.term)),
-    ...evidence.filter(item => item.employerReview || item.scopeReview || item.status === 'supported').map(item => termKey(item.term)),
+    ...evidence.filter(item => item.employerReview || item.scopeReview || item.workStatusReview || item.status === 'supported').map(item => termKey(item.term)),
   ])
   const reviewableOptions = decisionOptions.filter(item => !readOnly.has(termKey(item.term)))
   const gapPlan = { screening, evidence, options: reviewableOptions }

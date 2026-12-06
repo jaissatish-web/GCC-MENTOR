@@ -197,6 +197,21 @@ const hasReviewPair = (line: string) => WPS.test(line) && PQR.test(line)
 type EvidenceRule = { term: RegExp; recorded: (line: string, duty: boolean) => boolean }
 const DIRECT_RULES: EvidenceRule[] = [
   {
+    term: /^(?:(?:resolve|close|close out|clear|complete) )?punch lists?(?: (?:close out|closeout|resolution|closure))?$/i,
+    recorded: (line, duty) => /\bpunch[ -]lists?\b/i.test(line) &&
+      (!duty || /\b(?:resolv\w*|closed|clos(?:e|ing) out|clear(?:ed|ing)|close[ -]?out|closure)\b/i.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:perform|conduct|execute|complete|carry out) )?pre commission(?:ing)?(?: (?:activities|work))?$/i,
+    recorded: (line, duty) => /\bpre[ -]commissioning\b/i.test(line) &&
+      (!duty || EXECUTE.test(line) && !ASSISTED.test(line)),
+  },
+  {
+    term: /^(?:(?:conduct|perform|complete|execute) )?site inspections?$/i,
+    recorded: (line, duty) => /\bsite inspections?\b/i.test(line) &&
+      (!duty || EXECUTE.test(line) && !ASSISTED.test(line) && !/\b(?:reviewed|logged|reports?|records?)\b/i.test(line)),
+  },
+  {
     term: /^(?:(?:experience with|perform|conduct) )?(?:piping fabrication inspections?|inspect(?:ion of)? (?:fabricated piping|piping fabrication))$/i,
     recorded: (line, duty) => /\bpip(?:e|ing)\b/i.test(line) && /\bfabricat\w*\b/i.test(line) &&
       (!duty || /\b(?:inspected|inspect(?:s|ing)?|conducted inspections?|performed inspections?)\b/i.test(line) && !ASSISTED.test(line)),
@@ -247,6 +262,14 @@ const DIRECT_RULES: EvidenceRule[] = [
 ]
 
 const directRule = (term: string) => DIRECT_RULES.find(rule => rule.term.test(normEvidence(term)))
+/** A different level of involvement can help the applicant review the gap,
+ * but must not be scored as proof or offered for automatic insertion. */
+export function relatedRequirementQuote(source: string, term: string): string | null {
+  if (!/^(?:resolve|close|close out|clear|complete) punch lists?$/i.test(normEvidence(term))) return null
+  return source.split(/(?<=[.!?])\s+|[;\n]/u).find(line =>
+    /\bpunch[ -]lists?\b/i.test(line) && /\b(?:resolv\w*|close(?:[ -]?out|d)|closure|clear\w*)\b/i.test(line) &&
+    ASSISTED.test(line) && !NEGATED.test(line) && !INDIRECT.test(line))?.trim() ?? null
+}
 export const controlledRequirementEvidence = (term: string) => Boolean(directRule(term)) || SCOPE.test(term) ||
   /\b(?:(?:review\w*|approv\w*) .{0,40}(?:wps|pqr)|(?:hydro(?:static)? test|hydrotest).{0,20}(?:witness|perform|conduct)|(?:perform|conduct|witness) .{0,20}(?:fat|sat))\b/i.test(normEvidence(term))
 

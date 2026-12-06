@@ -1,8 +1,9 @@
-import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementQuote, recordedFacetQuote } from './requirementFacets'
+import { affirmativeScopeEvidence, controlledRequirementEvidence, directRequirementQuote, recordedFacetQuote, relatedRequirementQuote } from './requirementFacets'
 import type { CareerProfileFull } from '@/types/careerProfile'
 import { containsTermRaw } from '../text'
 import { assessScreeningCredential } from '../scoreV2'
 import { inflectedDutyEvidence, positiveStatements } from './claimChecks'
+import { operatorProjectQuote, operatorScope } from './scopeEvidence'
 import type { Requirement } from './engine'
 
 export type EvidenceStatus = 'supported' | 'related' | 'ask' | 'gap' | 'unknown'
@@ -15,6 +16,7 @@ export interface JobEvidenceRow {
   question: boolean
   scopeReview?: true
   employerReview?: true
+  workStatusReview?: true
 }
 
 // Copy only an actual passage, never the model's reconstruction or an arbitrary
@@ -72,6 +74,10 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
       rows.push({term:r.term, importance:r.importance, advert, status:'unknown', source:null, question:false, scopeReview:true})
       continue
     }
+    if (r.kind === 'work_status') {
+      rows.push({term:r.term, importance:r.importance, advert, status:'unknown', source:r.quote ? { label:'Work status recorded in your profile', quote:r.quote } : null, question:false, workStatusReview:true})
+      continue
+    }
     const role = profile.work_experience.find(e => e.id === r.location)
     const find = (lines: Array<string | null | undefined>, label: string) => {
       for (const line of lines) {
@@ -89,7 +95,13 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
       return null
     }
     let source: JobEvidenceRow['source'] = null
-    if (r.group === 'A' && r.kind === 'education' && (r.educationAssessment?.status === 'met' || r.educationAssessment?.reason === 'employer_equivalence') && r.educationAssessment.evidence) {
+    const operators = operatorScope(r.term)
+    if (r.kind === 'experience_years' && r.experienceAssessment?.source && role) {
+      source = { label:[role.role,role.company].filter(Boolean).join(' · '), quote:r.experienceAssessment.source.quote.slice(0,320) }
+    } else if (operators) {
+      const quote = role && operatorProjectQuote([role.description, ...(role.highlights ?? [])].filter(Boolean).join('\n'), operators)
+      source = quote && role ? { label:[role.role,role.company].filter(Boolean).join(' · '), quote:quote.slice(0,320) } : null
+    } else if (r.kind === 'education' && (r.educationAssessment?.status === 'met' || r.educationAssessment?.reason === 'employer_equivalence') && r.educationAssessment.evidence) {
       source = { label: 'Education', quote: r.educationAssessment.evidence }
     } else if (r.group === 'A' || r.group === 'B') {
       if (role) source = find([...(r.group === 'A' && !r.coverageFacet && !controlledRequirementEvidence(r.term) ? [role.role] : []), role.description, ...(role.highlights ?? [])], [role.role, role.company].filter(Boolean).join(' · '))
@@ -105,10 +117,16 @@ export function jobEvidenceMap(profile: CareerProfileFull, requirements: Require
     }
     // Standalone projects are not employer duties. Surface only the person's
     // responsibility text, not the project's scope, equipment or client names.
-    if (!source && !['education', 'certification', 'licence', 'experience_years'].includes(r.kind) && r.group !== 'B') {
+    if (!source && !operators && !['education', 'certification', 'licence', 'experience_years'].includes(r.kind) && r.group !== 'B') {
       for (const p of profile.projects ?? []) {
         source = find([p.responsibilities, ...(p.achievements ?? [])], 'Project: ' + p.name)
         if (source) break
+      }
+    }
+    if (!source && r.kind === 'responsibility') {
+      for (const entry of profile.work_experience) {
+        const quote = relatedRequirementQuote([entry.description, ...(entry.highlights ?? [])].filter(Boolean).join('\n'), r.term)
+        if (quote) { source = {label:[entry.role,entry.company].filter(Boolean).join(' · '),quote:quote.slice(0,320)}; break }
       }
     }
     const canAsk = eligible.has(r.term) && r.group !== 'A'
