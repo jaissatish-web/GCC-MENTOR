@@ -152,6 +152,7 @@ export function ProcessingOrbit({
   tone = 'light',
   size = 176,
   glyph = 'G',
+  variant,
   className,
 }: {
   tone?: Tone
@@ -159,9 +160,15 @@ export function ProcessingOrbit({
   size?: number
   /** What sits in the core. The brand mark by default. */
   glyph?: React.ReactNode
+  variant?: 'optimizer'
   className?: string
 }) {
-  const c = ART[tone]
+  const optimizer = variant === 'optimizer'
+  const c = optimizer ? {
+    ...ART.dark, comet1: '40,236,255', comet2: '73,250,178', comet3: '123,180,255',
+    particle: '#96FFE4', dial: 'rgba(105,231,237,0.47)',
+    halo: 'radial-gradient(circle, rgba(30,232,210,0.22) 0%, rgba(19,136,195,0.12) 42%, transparent 70%)',
+  } : ART[tone]
   const small = size < 96
   // Line weights scale with size, clamped so a 56px orbit still reads.
   const w = (f: number, min: number) => Math.max(min, Math.round(size * f * 10) / 10)
@@ -226,7 +233,7 @@ export function ProcessingOrbit({
       <div
         className="absolute inset-[35%] overflow-hidden rounded-full animate-breathe motion-reduce:animate-none"
         style={{
-          background: 'radial-gradient(circle at 32% 26%, #3B7294 0%, #173D63 54%, #0B1D3D 100%)',
+          background: optimizer ? 'radial-gradient(circle at 32% 26%, #147784, #0A3448 54%, #071728)' : 'radial-gradient(circle at 32% 26%, #3B7294 0%, #173D63 54%, #0B1D3D 100%)',
           border: '1px solid rgba(194,242,255,0.8)',
           boxShadow: '0 0 24px 3px rgba(154,232,255,0.36), inset 0 1px 4px rgba(236,249,255,0.6)',
         }}
@@ -237,7 +244,7 @@ export function ProcessingOrbit({
         />
         <span
           className="relative flex size-full items-center justify-center font-display font-bold text-white"
-          style={{ fontSize: 'var(--ui-caption-size)' }}
+          style={{ fontSize: optimizer ? Math.round(size * .15) : 'var(--ui-caption-size)' }}
         >
           {glyph}
         </span>
