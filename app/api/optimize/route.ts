@@ -1,3 +1,4 @@
+import { planTailoringReview, TAILORING_REVIEW_MAX, type TailoringReviewSelection } from '@/lib/optimizer/tailoringReview'
 import { planApplicationNotes, validateNotesInput } from '@/lib/optimizer/applicationNotes'
 import { isCareerProfileResume } from '@/lib/careerProfileResume'
 import { mostlyUnanswered, UNANSWERED_MESSAGE } from '@/lib/optimizer/buildOutcome'
@@ -119,6 +120,23 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
   if (sb.confirmedSkills !== undefined && (!Array.isArray(sb.confirmedSkills) || sb.confirmedSkills.length > 30 || sb.confirmedSkills.some(x => typeof x !== 'string' || x.length > 4000))) {
     return { error: 'selectedBlocks.confirmedSkills' }
   }
+  let tailoringReview: TailoringReviewSelection[] | undefined
+  if (sb.tailoringReview !== undefined) {
+    if (!Array.isArray(sb.tailoringReview) || sb.tailoringReview.length > TAILORING_REVIEW_MAX) return { error: 'selectedBlocks.tailoringReview' }
+    const ids = new Set<string>()
+    tailoringReview = []
+    for (const row of sb.tailoringReview) {
+      if (!isObject(row) || typeof row.id !== 'string' || !row.id.trim() || row.id.length > 140 || ids.has(row.id) ||
+          (row.editedText !== undefined && (typeof row.editedText !== 'string' || row.editedText.length > 600)) ||
+          (row.confirmedNewFact !== undefined && typeof row.confirmedNewFact !== 'boolean')) return { error: 'selectedBlocks.tailoringReview' }
+      ids.add(row.id)
+      tailoringReview.push({
+        id: row.id,
+        ...(typeof row.editedText === 'string' ? { editedText: row.editedText } : {}),
+        ...(row.confirmedNewFact === true ? { confirmedNewFact: true } : {}),
+      })
+    }
+  }
   const jd = typeof body.jobDescription === 'string' ? body.jobDescription.trim().slice(0, 20_000).trim() || null : null
   // "Optimize nothing" (open item B8) is rejected: it would spend a build and
   // deliver the candidate's own text back.
@@ -133,13 +151,14 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
 
   const notes = validateNotesInput(sb.applicationNotes)
   if ('error' in notes || (notes.value && body.confirmApplicationNotes !== true)) return { error: 'selectedBlocks.applicationNotes' }
+  if (tailoringReview && !tailoringReview.length && !notes.value) return { error: 'selectedBlocks.tailoringReview' }
 
   return {
     body: {
       profileId: body.profileId,
       targetFields: {
-        target_job_title: tf.target_job_title,
-        target_industry: (tf.target_industry as string | null | undefined) ?? null,
+        target_job_title: tf.target_job_title.trim(),
+        target_industry: typeof tf.target_industry === 'string' ? tf.target_industry.trim() || null : null,
         target_country: (tf.target_country as TargetCountry | null | undefined) ?? null,
         target_company: (tf.target_company as string | null | undefined) ?? null,
       },
@@ -149,8 +168,9 @@ function validateBody(body: unknown): { error: string } | { body: ParsedBody } {
         ...(notes.value ? { applicationNotes: notes.value } : {}),
         experienceIds: sb.experienceIds as string[],
         ...(typeof sb.skills === 'boolean' ? { skills: sb.skills } : {}),
-        ...(Array.isArray(sb.confirmedSkills) ? { confirmedSkills: [...new Set(sb.confirmedSkills as string[])] } : {}),
-        ...(Array.isArray(sb.confirmedRequirements) ? { confirmedRequirements: [...new Set(sb.confirmedRequirements as string[])] } : {}),
+        ...(tailoringReview !== undefined ? { tailoringReview } : {}),
+        ...(tailoringReview === undefined && Array.isArray(sb.confirmedSkills) ? { confirmedSkills: [...new Set(sb.confirmedSkills as string[])] } : {}),
+        ...(tailoringReview === undefined && Array.isArray(sb.confirmedRequirements) ? { confirmedRequirements: [...new Set(sb.confirmedRequirements as string[])] } : {}),
       },
       level: body.level as OptimizationLevel,
       analysisId: typeof body.analysisId === 'string' && body.analysisId.trim() ? body.analysisId.trim() : null,
@@ -275,6 +295,25 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if ('error' in notes) return NextResponse.json({ error: notes.error, code: 'APPLICATION_NOTES' }, { status: 422 })
   }
 
+  // Never hand a reviewed contract to the legacy writer, even after an engine rollback.
+  let reviewedAnalysis: Awaited<ReturnType<typeof getAnalysisV3>> | undefined
+  if (selectedBlocks.tailoringReview !== undefined) {
+    if (ENGINE !== 'v3') return NextResponse.json({ error: 'The editable review is temporarily unavailable. Please retry later.' }, { status: 422 })
+    const typical = !jobDescription
+    const advert = jobDescription ?? await readTypicalAdvert(targetFields.target_job_title, targetFields.target_industry)
+    if (!advert) return NextResponse.json({ error: 'Your job or Career Profile changed. Review your job fit again before optimizing.', code: 'TAILORING_REVIEW' }, { status: 409 })
+    try {
+      reviewedAnalysis = await getAnalysisV3({ userId: user.id, profile, targetJobTitle: targetFields.target_job_title, targetIndustry: targetFields.target_industry, jobDescription: advert, route: '/api/optimize', cacheOnly: true })
+      const review = planTailoringReview(profile, reviewedAnalysis.analysis, level, selectedBlocks.tailoringReview, {
+        typical, experienceIds: selectedBlocks.experienceIds, summary: selectedBlocks.summary, skills: selectedBlocks.skills,
+        targetTitle: targetFields.target_job_title, jobDescription: advert, applicationNotes: selectedBlocks.applicationNotes,
+      })
+      if ('error' in review) return NextResponse.json({ error: review.error, code: 'TAILORING_REVIEW' }, { status: 422 })
+    } catch {
+      return NextResponse.json({ error: 'Your job or Career Profile may have changed. Review your job fit again before optimizing.', code: 'TAILORING_REVIEW' }, { status: 409 })
+    }
+  }
+
   // ---- OPTIMIZER v3 (2026-10-02, docs/18_OPTIMIZER_V3_LAB.md) -----------------
   // The default engine. OPTIMIZER_ENGINE=v2 switches back to the 2026-09-17
   // engine below without a deploy of code — the rollback lever.
@@ -295,6 +334,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     })
     // B0: analyse only (normally a cache hit — the setup screen's check ran it).
     if (bodyObj.analyzeOnly === true) {
+      if (reviewedAnalysis) return NextResponse.json({ success: true, analyzed: true, cached: true })
       const cached = !!advert && (await isAnalysisCachedV3(user.id, profile, targetFields.target_job_title, targetFields.target_industry, advert))
       if (cached) return NextResponse.json({ success: true, analyzed: true, cached: true })
       const slot = await reserveAiAction({ userId: user.id, action: LIMIT_ACTION_JOB_DESCRIPTION, phone: profile.phone, email: profile.email, ttlSeconds: 120 })
@@ -317,7 +357,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     let savedOk = false
     try {
       await ensureAdvert()
-      const { analysis, analysisId } = await getAnalysisV3(analysisInput())
+      const { analysis, analysisId } = reviewedAnalysis ?? await getAnalysisV3(analysisInput())
       // Earlier consent never approves a claim. buildV3 validates any explicit
       // setup choices; packages without them retain pending suggestions.
       const autoApply = false

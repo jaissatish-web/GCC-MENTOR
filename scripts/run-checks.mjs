@@ -83,6 +83,8 @@ const TS_CHECKS = [
   'verify-optimizer-requirement-coverage.ts',
   'verify-optimizer-trust-matrix.ts',
   'verify-optimizer-gap-selection.ts',
+  'verify-optimizer-role-guidance.ts',
+  'verify-optimizer-tailoring-review.ts',
   'verify-optimizer-evidence-audit.ts',
   'verify-optimizer-application-notes.ts',
   'verify-optimizer-job-evidence-map.ts',
@@ -131,6 +133,7 @@ for (const script of TS_CHECKS) run(script, [sucrase, join('scripts', script)])
 for (const script of ['verify-profile-date-persistence.mjs','verify-profile-date-api.mjs','verify-profile-review-source.mjs']) run(script, [join(root,'scripts',script)])
 run('verify-career-profile-services.mjs', [join(root, 'scripts', 'verify-career-profile-services.mjs')])
 run('verify-mobile-weight.mjs', [join(root, 'scripts', 'verify-mobile-weight.mjs')])
+run('verify-optimizer-interactive-route.mjs', [join(root, 'scripts', 'verify-optimizer-interactive-route.mjs')])
 run('verify-resume-export-api.mjs', [join(root, 'scripts', 'verify-resume-export-api.mjs')])
 run('verify-linkedin-api.mjs', [join(root, 'scripts', 'verify-linkedin-api.mjs')])
 run('verify-naukrigulf-api.mjs', [join(root, 'scripts', 'verify-naukrigulf-api.mjs')])

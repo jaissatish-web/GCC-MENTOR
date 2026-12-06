@@ -1,3 +1,4 @@
+import type { TailoringReviewSelection } from '@/lib/optimizer/tailoringReview'
 import { employmentEndLabel } from '@/lib/employmentStatus'
 import { categoryFact } from '@/lib/profileCategories'
 /**
@@ -114,6 +115,8 @@ export interface SelectedBlocks {
   confirmedSkills?: string[]
   /** Explicit, application-only résumé edits. Never passed as model instructions. */
   applicationNotes?: string
+  /** If present, apply exactly the selected, server-validated review choices. */
+  tailoringReview?: TailoringReviewSelection[]
 }
 
 export interface OptimizationTarget {
