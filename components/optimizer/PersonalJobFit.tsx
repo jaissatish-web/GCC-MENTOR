@@ -16,7 +16,7 @@ export function JobFitProcessing({ title, hasAdvert, profileReady }: { title: st
         <ProcessingOrbit tone="dark" variant="optimizer" glyph="AI" size={160} className="mx-auto" />
         <div className="min-w-0">
           <p className="type-caption font-medium text-[#8ef5df]">Resume Optimizer</p>
-          <h2 id="job-fit-processing-heading" className="mt-1 break-words text-[24px] font-semibold leading-tight text-white">Analyzing your job fit</h2>
+          <h2 id="job-fit-processing-heading" className="mt-1 break-words type-section font-semibold leading-tight text-white">Analyzing your job fit</h2>
           <p className="mt-1 break-words type-helper text-[#c2dcec]">{title}</p>
           <div role="status" className="mt-4 flex justify-between type-helper text-[#c2dcec]"><span>Analysis progress</span><span>{profileReady ? 1 : 0} of 2 steps complete</span></div>
           <div role="progressbar" aria-label="Completed analysis steps" aria-valuemin={0} aria-valuemax={2} aria-valuenow={profileReady ? 1 : 0}
@@ -37,7 +37,7 @@ export function JobFitProcessing({ title, hasAdvert, profileReady }: { title: st
 
 export function JobFitComplete() {
   return <div role="status" data-job-fit-complete data-workspace-light className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-[#e1eee5] px-2 py-1 text-xs text-[#195543]">
-    <Check className="size-4 shrink-0 text-green-800" aria-hidden="true" /><span className="font-semibold">Analysis complete</span><span className="text-[10px]">2 of 2 steps complete</span>
+    <Check className="size-4 shrink-0 text-green-800" aria-hidden="true" /><span className="font-semibold">Analysis complete</span><span className="type-caption">2 of 2 steps complete</span>
   </div>
 }
 
@@ -75,7 +75,7 @@ export function PersonalJobFit({ screening = [], evidence = [], typical = false 
     <div data-personal-job-fit data-workspace-light className="grid min-w-0 gap-3 text-slate-900">
       {total ? <div data-job-evidence-counts className="grid gap-3 rounded-xl border border-[#e1dacc] bg-[#f4efe6] p-4 sm:p-5 text-slate-900">
         <h2 className="flex items-center gap-2 type-label font-semibold text-[#182744]"><ScanLine className="size-4 shrink-0" aria-hidden="true" />{typical ? 'Typical role fit' : 'What your profile already shows'}</h2>
-        <p className="type-label text-[#182744]"><strong className="text-[30px] font-semibold leading-none tabular-nums">{counts.supported} of {total}</strong> supported</p>
+        <p className="type-label text-[#182744]"><strong className="type-section font-semibold leading-none tabular-nums">{counts.supported} of {total}</strong> supported</p>
         <div aria-hidden="true" className="flex h-2.5 overflow-hidden rounded-full bg-[#e1e8ec]">
           {([['bg-[#13836e]', counts.supported], ['bg-[#d49b31]', counts.review], ['bg-[#8296ab]', counts.gap]] as const).map(([color, count]) =>
             <span key={color} className={color} style={{width: `${100 * count / total}%`}} />)}

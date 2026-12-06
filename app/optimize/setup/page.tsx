@@ -433,7 +433,7 @@ function SetupScreen() {
             {checkReady ? <JobFitComplete /> : null}
           </div>
           <p className="mt-2 type-helper text-slate-600">Résumé optimizer · Review and confirm</p>
-          <h1 className="mt-1 break-words text-[26px] font-semibold leading-tight tracking-tight text-[#182744] sm:text-[32px]">{draft.target_job_title}</h1>
+          <h1 className="mt-1 break-words type-title font-semibold leading-tight tracking-tight text-[#182744]">{draft.target_job_title}</h1>
           {hasJobDescription ? <button type="button" aria-expanded={showDescription} onClick={() => setShowDescription(v => !v)} className="min-h-11 rounded-sm type-helper font-semibold text-[#182744] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-800">
             {showDescription ? 'Hide job description' : 'Show job description'}
           </button> : <p className="mt-1 type-helper text-slate-600">Title-only guidance · No job description provided</p>}
@@ -501,12 +501,12 @@ function SetupScreen() {
                         <span aria-hidden="true" className="flex h-3 items-end gap-0.5">
                           {[5, 8, 12].map((height, i) => <span key={height} style={{height}} className={cn('w-1 rounded-[2px]', i <= index ? selected ? 'bg-[#efba66]' : 'bg-[#536683]' : selected ? 'bg-[#9ba6b7]' : 'bg-[#c7c9ce]')} />)}
                         </span>
-                        <span id={`${id}-title`} className="break-words text-[13px] font-semibold sm:text-base">{option.label}</span>
-                        <span id={`${id}-description`} className={cn('break-words text-[11px] leading-tight sm:text-sm', selected ? 'text-slate-100' : 'text-slate-700')}>
+                        <span id={`${id}-title`} className="break-words type-helper font-semibold">{option.label}</span>
+                        <span id={`${id}-description`} className={cn('break-words type-caption leading-tight', selected ? 'text-slate-100' : 'text-slate-700')}>
                           {option.depth}<span className="sr-only">. {option.fit}</span>
                         </span>
                         {recommended ? <span id={`${id}-recommended`} className="sr-only">Recommended</span> : null}
-                        <span className={cn('mt-0.5 text-[10px] leading-tight sm:text-xs', selected ? 'text-[#f7d9a9]' : 'text-slate-600')}>{rows.length} {rows.length === 1 ? 'suggestion' : 'suggestions'}</span>
+                        <span className={cn('mt-0.5 type-caption leading-tight', selected ? 'text-[#f7d9a9]' : 'text-slate-600')}>{rows.length} {rows.length === 1 ? 'suggestion' : 'suggestions'}</span>
                       </label>
                     ) : (
                     <label
@@ -601,7 +601,7 @@ function SetupScreen() {
             {([['In your profile', activeCoverage.beforePercent, activeCoverage.baseline], ['If you confirm and add', activeCoverage.afterPercent, activeCoverage.baseline + activeCoverage.added]] as const).map(([label, percent, count], index) =>
               <div key={label} className="min-w-0 rounded-lg bg-white p-2.5">
                 <p className="type-helper font-medium">{label}</p>
-                <p className="mt-1 text-[25px] font-semibold leading-tight tabular-nums">{percent}% <span className="type-caption font-normal">· {count}/{activeCoverage.total}</span></p>
+                <p className="mt-1 type-section font-semibold leading-tight tabular-nums">{percent}% <span className="type-caption font-normal">· {count}/{activeCoverage.total}</span></p>
                 <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#dce9ee]">
                   <div className={'h-full rounded-full ' + (index ? 'bg-[#157466]' : 'bg-[#5486a0]')} style={{width: `${percent}%`}} />
                 </div>
