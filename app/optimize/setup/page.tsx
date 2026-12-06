@@ -419,7 +419,7 @@ function SetupScreen() {
               <p className="mt-1 type-helper text-ink-soft">
                 {hasJobDescription
                   ? `${NAMES.jobDescription} added`
-                  : `No ${NAMES.jobDescription.toLowerCase()} — using typical Gulf requirements`}
+                  : `No ${NAMES.jobDescription.toLowerCase()} provided · title-only guidance`}
               </p>
             </div>
             <button

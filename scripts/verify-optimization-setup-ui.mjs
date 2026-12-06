@@ -363,5 +363,5 @@ try {
  assert.ok(savedPreview.document.skills.some(s=>s.id==='resume-skill-1'&&s.name==='SAP PM'),'resume-only skills survive edit/save')
  }
  assert.deepEqual(errors,[])
- console.log('Optimizer setup UI: mobile/desktop section and duty choices, exact payload, Easy exclusion, failed-check retry, original comparisons, provenance labels and confirmed-duty remove/save passed.')
+ console.log('Optimizer setup UI passed: 320–1440 px contrast and layout, level-specific selections and edits, scoped exact-line payload, stable evidence counts, sourced and generic title guidance, truthful confirmation, stale-review retry, prior-resume retention, and preview save.')
 } finally {await browser?.close();await new Promise(r=>server?server.close(r):r());rmSync(dir,{recursive:true,force:true})}
