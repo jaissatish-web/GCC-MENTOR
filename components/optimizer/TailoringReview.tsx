@@ -13,6 +13,12 @@ const GROUPS = [
   { id: 'add', title: 'Add only if it’s true for you' },
 ] as const
 const groupFor = (item: TailoringSuggestion) => item.action === 'remove' ? 'trim' : item.action === 'prioritize' ? 'prioritize' : item.action === 'add' && item.requiresConfirmation ? 'add' : 'polish'
+const groupTone = {
+  polish: 'border-l-[#4a8baf] bg-[#f0f7fb]',
+  prioritize: 'border-l-[#3e907e] bg-[#edf8f4]',
+  trim: 'border-l-[#8272ac] bg-[#f7f4fb]',
+  add: 'border-l-[#b68434] bg-[#fff8e9]',
+}
 const bulkLabel = { polish: 'polishes', prioritize: 'moves', trim: 'trims', add: 'additions' } as const
 
 export function TailoringReview({ rows, choices, setChoices }: {
@@ -51,13 +57,16 @@ export function TailoringReview({ rows, choices, setChoices }: {
               const disabled = row.action !== 'remove' && choice?.editedText !== undefined && !choice.editedText.trim()
               const editable = row.action !== 'remove' && !(row.action === 'prioritize' && row.section === 'skills')
               return (
-                <article key={row.id} data-tailoring-suggestion={row.id} className={cn('grid gap-2 rounded-xl border p-3', choice?.checked ? 'border-green-500 bg-green-50/60' : 'border-slate-200 bg-slate-50/50')}>
+                <article key={row.id} data-tailoring-suggestion={row.id} className={cn('grid gap-2 rounded-xl border border-slate-200 border-l-4 p-3', groupTone[group.id], choice?.checked && 'ring-1 ring-green-700')}>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 type-helper">
                     <span className="rounded-md bg-green-100 px-2 py-0.5 font-semibold text-green-900">{row.destination}</span>
                     {row.requirement ? <span className="break-words text-slate-600">Job asks for: {row.requirement}</span> : row.action === 'remove' ? <span className="text-slate-600">Suggested for a shorter résumé</span> : null}
                   </div>
-                  <p className="break-words text-sm font-medium leading-relaxed text-slate-900">{choice?.editedText ?? row.text}</p>
-                  <p className="break-words type-helper text-slate-600">{row.source ? <>{row.requiresConfirmation ? 'Related profile context: ' : 'Profile source: '}<q>{row.source}</q></> : row.requiresConfirmation ? 'Not in your saved profile.' : 'No profile excerpt available.'}</p>
+                  <div className="min-w-0 rounded-lg bg-white px-2.5 py-2 text-slate-900">
+                    <p className="text-xs font-semibold text-slate-600">{row.action === 'remove' ? 'Line to remove' : row.action === 'prioritize' ? 'Move this higher' : 'Suggested résumé line'}</p>
+                    <p className="mt-0.5 break-words text-sm font-medium leading-relaxed">{choice?.editedText ?? row.text}</p>
+                  </div>
+                  <p className="break-words type-helper text-slate-600">{row.source && row.source.trim() !== row.text.trim() ? <>{row.requiresConfirmation ? 'Related profile context: ' : 'Profile source: '}<q>{row.source}</q></> : row.requiresConfirmation ? 'Not in your saved profile.' : row.source ? 'From your saved profile.' : 'No profile excerpt available.'}</p>
                   {editable ? <details className="type-helper text-slate-700">
                     <summary className="flex min-h-10 cursor-pointer items-center font-semibold text-green-800">Edit suggested line</summary>
                     <label className="grid gap-1">

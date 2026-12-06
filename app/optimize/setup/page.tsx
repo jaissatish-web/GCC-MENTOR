@@ -16,7 +16,8 @@ import {
   OPTIMIZATION_TARGET_DRAFT_KEY,
 } from '@/lib/onboardingDraft'
 import type { MatchScore } from '@/lib/optimizer/types'
-import { JobFitProcessing, PersonalJobFit } from '@/components/optimizer/PersonalJobFit'
+import { JobFitComplete, JobFitProcessing, PersonalJobFit } from '@/components/optimizer/PersonalJobFit'
+import { buildJobFitReview, estimateTailoringCoverage } from '@/lib/optimizer/jobFitReview'
 import { JobScoreDetails } from '@/components/optimizer/JobScoreDetails'
 import { EvidenceSuggestion } from '@/components/optimizer/EvidenceSuggestion'
 import { GapDecisionPlan, getPriorityGapDecisions } from '@/components/optimizer/GapDecisionPlan'
@@ -183,7 +184,8 @@ function SetupScreen() {
             label: [e.role, e.company].filter(Boolean).join(' · '),
             hasDuties: (e.highlights ?? []).some((h) => h.trim() !== '') || !!e.description?.trim(),
           }))
-        setProfileId(typeof data?.id === 'string' ? (data.id as string) : null)
+        if (typeof data?.id !== 'string' || !data.id) throw new Error('Missing Career Profile')
+        setProfileId(data.id)
         setExperiences(rows)
         const allOn: Record<string, boolean> = {}
         for (const r of rows) allOn[r.id] = true
@@ -241,9 +243,14 @@ function SetupScreen() {
   const prioritize = <T extends {term: string},>(items: T[]) => [...items].sort((a, b) => Number(!!evidenceFor(b.term)?.question) - Number(!!evidenceFor(a.term)?.question))
   const interactive = Array.isArray(check?.tailoringSuggestions)
   const reviewState = useMemo(() => reviewByLevel[level] ?? {}, [reviewByLevel, level])
-  const reviewRows = useMemo(() => (check?.tailoringSuggestions ?? []).filter(row => row.level === level
-    && (!row.requiresConfirmation || !check?.typical && check?.mode !== 'target_title_only' && level !== 'easy')
-    && (row.section === 'summary' ? summaryOn : row.section === 'skills' ? skillsOn : !!row.roleId && selectedIds.includes(row.roleId))), [check, level, summaryOn, skillsOn, selectedIds])
+  const typical = check?.typical || check?.mode === 'target_title_only'
+  const eligibleRows = useMemo(() => (check?.tailoringSuggestions ?? []).filter(row =>
+    (!row.requiresConfirmation || !typical && row.level !== 'easy')
+    && (row.section === 'summary' ? summaryOn : row.section === 'skills' ? skillsOn : !!row.roleId && selectedIds.includes(row.roleId))), [check, typical, summaryOn, skillsOn, selectedIds])
+  const reviewRows = eligibleRows.filter(row => row.level === level)
+  const coverageGroups = useMemo(() => check && !typical ? buildJobFitReview(check.jobEvidence ?? [], check.beforeScore?.v2?.screening).groups : [], [check, typical])
+  const activeCoverage = estimateTailoringCoverage(coverageGroups, reviewRows)
+  const eligibleAdditions = activeCoverage?.added ?? 0
   const tailoringReview = useMemo<TailoringReviewSelection[]>(() => reviewRows.flatMap(row => {
     const choice = reviewState[row.id]
     if (!choice?.checked) return []
@@ -374,13 +381,13 @@ function SetupScreen() {
     )
   }
 
-  if (checkState === 'loading') {
+  if (checkState === 'loading' || (checkState === 'idle' && !loadError)) {
     return (
       <main className="flex min-h-dvh flex-col font-redesign-sans">
         <div className="ui-page ui-page-form page-gutter mx-auto flex w-full flex-1 flex-col gap-4 pb-10">
           <FlowHeader step={2} onBack={() => router.push('/optimize/target')} backLabel="Back to Job Details"
             title="Review your job fit" subtitle="Based on the job and your saved Career Profile." />
-          <JobFitProcessing title={draft.target_job_title} hasAdvert={hasJobDescription} />
+          <JobFitProcessing title={draft.target_job_title} hasAdvert={hasJobDescription} profileReady={!!profileId} />
         </div>
       </main>
     )
@@ -422,6 +429,8 @@ function SetupScreen() {
         />
 
         {loadError ? <Alert variant="danger">{loadError}</Alert> : null}
+
+        {checkReady ? <JobFitComplete /> : null}
 
         {/* 1. What we are optimizing for */}
         <Card tone="light" className="flex flex-col gap-2 p-5">
@@ -493,6 +502,9 @@ function SetupScreen() {
                 const recommended = checkReady && (check?.typical || check?.mode === 'target_title_only' ? option.value === 'easy' : option.value === 'moderate')
                 const Icon = option.icon
                 const id = `optimization-level-${option.value}`
+                const rows = eligibleRows.filter(item => item.level === option.value)
+                const potential = estimateTailoringCoverage(coverageGroups, rows)
+
                 return (
                   <div key={option.value} className="relative flex min-w-0">
                     <input
@@ -536,15 +548,20 @@ function SetupScreen() {
                         <span className="hidden min-h-[18px] items-center lg:flex">
                           {recommended ? <span className={cn('rounded px-1.5 py-0.5 text-xs font-semibold leading-tight', option.accent)} aria-hidden="true">Recommended</span> : null}
                         </span>
-                        <span className="text-sm leading-snug text-ink"><span className={cn('font-semibold', option.ink)}>Choose if:</span> {option.fit}</span>
-                        <span className="flex flex-col gap-1.5 border-t border-slate-100 pt-2 text-sm leading-snug text-slate-700">
+                        <span className="text-sm leading-snug text-ink">{interactive ? null : <><span className={cn('font-semibold', option.ink)}>Choose if:</span>{' '}</>}{option.fit}</span>
+                        {interactive ? <span className="flex flex-wrap items-center gap-1.5">
+                          <span className={cn('rounded-md px-2 py-1 text-xs font-medium', option.accent)}>{rows.length} {rows.length === 1 ? 'suggestion' : 'suggestions'}</span>
+                          {potential ? <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-800">
+                            {potential.added ? `Up to ${potential.afterPercent}% coverage` : `${potential.beforePercent}% coverage · unchanged`}
+                          </span> : null}
+                        </span> : <span className="flex flex-col gap-1.5 border-t border-slate-100 pt-2 text-sm leading-snug text-slate-700">
                           {option.changes.map((change) => (
                             <span key={change} className="flex items-start gap-1.5">
                               <Check aria-hidden="true" className={cn('mt-0.5 size-3.5 shrink-0', option.ink)} />
                               <span>{change}</span>
                             </span>
                           ))}
-                        </span>
+                        </span>}
                       </span>
                     </label>
                   </div>
@@ -581,6 +598,28 @@ function SetupScreen() {
             </details>
           </fieldset>
         </section>
+
+        {interactive && checkReady && activeCoverage ? <section data-tailoring-impact data-workspace-light
+          aria-labelledby="tailoring-impact-heading" className="rounded-card border border-[#c5dce7] bg-[#edf6fa] p-4 text-[#17374a] sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="tailoring-impact-heading" className="type-label font-semibold">{LEVELS.find(option => option.value === level)?.label} · Coverage preview</h2>
+            {eligibleAdditions ? <span className="rounded-full bg-[#d0eadf] px-2.5 py-1 text-xs font-semibold text-[#17483c]">+{activeCoverage.afterPercent - activeCoverage.beforePercent} percentage points possible</span> : null}
+          </div>
+          <div aria-live="polite" className="mt-3 grid grid-cols-2 gap-2 sm:gap-4">
+            {([['In your profile', activeCoverage.beforePercent, activeCoverage.baseline], ['If you confirm and add', activeCoverage.afterPercent, activeCoverage.baseline + activeCoverage.added]] as const).map(([label, percent, count], index) =>
+              <div key={label} className="min-w-0 rounded-lg bg-white p-2.5">
+                <p className="type-helper font-medium">{label}</p>
+                <p className="mt-1 text-[25px] font-semibold leading-tight tabular-nums">{percent}% <span className="type-caption font-normal">· {count}/{activeCoverage.total}</span></p>
+                <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#dce9ee]">
+                  <div className={'h-full rounded-full ' + (index ? 'bg-[#157466]' : 'bg-[#5486a0]')} style={{width: `${percent}%`}} />
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="mt-2.5 type-helper">{eligibleAdditions
+            ? 'Only if the suggested additions are true and you choose to include them. This is not a hiring prediction.'
+            : 'The suggestions below can improve how your experience reads. They do not add evidence for more requirements.'}</p>
+        </section> : null}
 
         {interactive && checkReady ? <TailoringReview
           rows={reviewRows}

@@ -1,5 +1,6 @@
 import type { ScreeningRequirement } from './types'
 import type { JobEvidenceRow } from './v3/jobEvidenceMap'
+import type { TailoringSuggestion } from './tailoringReview'
 
 type Status = 'supported' | 'review' | 'gap'
 type Detail = {
@@ -8,6 +9,8 @@ type Detail = {
   source: JobEvidenceRow['source']
   note?: string
   scopeNotice?: boolean
+  screening?: boolean
+  employerReview?: boolean
 }
 export type JobFitGroup = {
   id: string
@@ -27,7 +30,7 @@ function detail(row: JobEvidenceRow, screening?: ScreeningRequirement): Detail {
     const status: Status = screening.status === 'met' ? 'supported'
       : screening.status === 'unmet' || screening.evidence_reason === 'credential_not_shown' ? 'gap' : 'review'
     return {
-      term: row.term, status,
+      term: row.term, status, screening: true,
       source: screening.profile_evidence
         ? { label: row.source?.quote === screening.profile_evidence ? row.source.label : 'Career Profile', quote: screening.profile_evidence }
         : row.source,
@@ -43,6 +46,7 @@ function detail(row: JobEvidenceRow, screening?: ScreeningRequirement): Detail {
     status: row.status === 'supported' ? 'supported' : row.status === 'gap' ? 'gap' : 'review',
     source: row.workStatusReview ? null : row.source,
     scopeNotice: row.scopeReview,
+    employerReview: row.employerReview,
     note: row.workStatusReview ? 'Check this directly with the employer. It is not part of résumé coverage.'
       : row.employerReview ? 'The employer needs to confirm whether this related qualification is accepted.'
       : row.scopeReview ? 'Check the complete wording. One matching detail does not establish the whole requirement.'
@@ -106,4 +110,36 @@ export function buildJobFitReview(evidence: JobEvidenceRow[], screening: Screeni
   const openMust = groups.filter(g => g.importance === 'must' && g.status !== 'supported')
   const priority = openMust.find(g => g.details.some(d => screenByTerm.has(terms(d.term, g.importance)))) ?? openMust[0]
   return {groups, workChecks, counts, strengths, priority}
+}
+
+/** A conditional coverage preview, not a résumé quality score. An additive
+ * option can resolve only an unambiguous, single-part, non-screening item.
+ * Wording/placement edits can improve readability without adding coverage. */
+export function estimateTailoringCoverage(groups: JobFitGroup[], suggestions: TailoringSuggestion[]) {
+  if (!groups.length) return null
+  const references = new Map<string, Set<string>>()
+  for (const group of groups) for (const detail of group.details) {
+    const term = keyTerm(detail.term)
+    const ids = references.get(term) ?? new Set<string>()
+    ids.add(group.id)
+    references.set(term, ids)
+  }
+  const eligible = new Map<string, string>()
+  for (const group of groups) {
+    const [d] = group.details
+    if (!d || !group.advert || group.details.length !== 1 || group.status === 'supported' || group.needsFullScopeReview
+      || (/\b(?:and|or|plus|including)\b|[;&,/]/i.test(group.advert) && keyTerm(group.advert) !== keyTerm(d.term))
+      || d.employerReview || d.screening || d.scopeNotice || references.get(keyTerm(d.term))?.size !== 1) continue
+    eligible.set(keyTerm(d.term), group.id)
+  }
+  const baseline = groups.filter(group => group.status === 'supported').length
+  const added = new Set<string>()
+  for (const row of suggestions) {
+    if (row.action !== 'add' || !row.requiresConfirmation || !row.requirement) continue
+    const id = eligible.get(keyTerm(row.requirement))
+    if (id) added.add(id)
+  }
+  const percent = (count: number) => Math.round(100 * count / groups.length)
+  return { baseline, total: groups.length, added: added.size,
+    beforePercent: percent(baseline), afterPercent: percent(baseline + added.size) }
 }
