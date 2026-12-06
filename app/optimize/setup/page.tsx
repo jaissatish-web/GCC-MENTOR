@@ -758,7 +758,10 @@ function JobEvidenceBars({ screening = [], evidence = [], typical = false }: { s
     const id = term(row.term)
     if (!id || seen.has(id)) continue
     seen.add(id)
-    counts[row.status === 'met' ? 'supported' : row.status === 'unmet' ? 'gap' : 'review']++
+    // A missing credential is not the same as a recorded credential whose current
+    // validity needs review. Mirror the labels on the corresponding gap card.
+    counts[row.status === 'met' ? 'supported'
+      : row.status === 'unmet' || row.evidence_reason === 'credential_not_shown' ? 'gap' : 'review']++
   }
   for (const row of evidence) {
     const id = term(row.term)

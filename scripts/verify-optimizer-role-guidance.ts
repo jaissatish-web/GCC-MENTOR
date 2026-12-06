@@ -33,6 +33,11 @@ provider.generate = async req => {
   return { text: fakeAdvert, inputTokens: 1, outputTokens: 1, truncated: false, webSources: providerSources }
 }
 async function run() {
+  assert.deepEqual(provider.providerRoleCitations([
+    { type: 'url_citation', url_citation: sources[0] }, { type: 'url_citation', ...sources[1] },
+    { type: 'text', url: 'https://invented.example/jobs' }, null,
+  ]), sources, 'structured citations work even when no billing counters are available')
+  assert.deepEqual(provider.providerRoleCitations('https://invented.example/jobs'), [], 'plain output is never link evidence')
   assert.deepEqual(publicRoleSources([...sources, sources[0], { title: 'bad', url: 'javascript:alert(1)' },
     { title: 'not public', url: 'https://127.0.0.1/jobs/one' },
     { title: 'not a listing', url: 'https://jobs.company-b.test/' },

@@ -68,6 +68,23 @@ assert.ok('plan' in ordered)
 assert.deepEqual(ordered.plan.prioritizedSkills,['relevant'])
 assert.ok('error' in planTailoringReview(polished,analysis,'moderate',[{id:moveDuty.id,editedText:'Supervised DCS field checks.'}],{...typicalIdentity,typical:true}))
 
+// Actual live grammar regressions: verb inflection must preserve the duty
+// and support level verbatim; role requirements are not naked Skills labels.
+const phrasing = {...analysis,requirements:[
+  {term:'Perform DCS troubleshooting',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+  {term:'Support factory and site acceptance tests (FAT and SAT)',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+  {term:'Support factory and site acceptance tests (FAT and SAT)',kind:'skill',importance:'must',group:'C',location:null,quote:null},
+  {term:'Use SurveyPro',kind:'tool',importance:'must',group:'C',location:null,quote:null},
+  {term:'Approve DCS modifications',kind:'skill',importance:'must',group:'C',location:null,quote:null},
+  {term:'Perform inspections and approve deviations',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+] satisfies AnalysisV3['requirements']}
+const natural = tailoringSuggestionsFor(profile,phrasing,false,binding).filter(x=>x.level==='moderate')
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='experience'&&x.text==='Performed DCS troubleshooting.'))
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='experience'&&x.text==='Supported factory and site acceptance tests (FAT and SAT).'))
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='skills'&&x.text==='SurveyPro'))
+assert.ok(!natural.some(x=>x.action==='add'&&x.section==='skills'&&/support|perform|approve|^use/i.test(x.text)))
+assert.ok(!natural.some(x=>x.action==='add'&&/approved|approve deviations|experience with (perform|support)/i.test(x.text)))
+
 const provider = require('../lib/ai/provider') as typeof import('../lib/ai/provider')
 const quality = require('../lib/optimizer/qualityReview') as typeof import('../lib/optimizer/qualityReview')
 const original = provider.generate, initialQuality=quality.reviewScoreQuality
@@ -75,6 +92,14 @@ async function test() {
   provider.generate = async () => { throw new Error('reviewed build must not ask an AI writer to change more text') }
   quality.reviewScoreQuality = async (_docs,target)=>target
   const before = JSON.stringify(profile)
+  const safeSkill = natural.find(x=>x.section==='skills' && x.text==='SurveyPro')!
+  const safeDuty = natural.find(x=>x.section==='experience' && x.text==='Performed DCS troubleshooting.')!
+  const normalized = await buildV3({profile,target:{target_job_title:targetTitle,target_country:null,target_industry:null},analysis:phrasing,analysisId:null,
+    level:'moderate', selectedBlocks:{summary:true,experienceIds:[role.id],skills:true,tailoringReview:
+      [safeSkill,safeDuty].map(x=>({id:x.id,confirmedNewFact:true}))},jobDescription:jd,autoApply:false,route:'test-review',giveUpAt:Date.now()})
+  assert.ok(normalized.ok)
+  assert.ok(normalized.report.after?.keywords.some(x=>x.term==='Use SurveyPro'&&x.credit>0),'approved clean skill label counts in the final résumé')
+  assert.ok(normalized.report.after?.keywords.some(x=>x.term==='Perform DCS troubleshooting'&&x.credit>0),'approved past-tense duty counts in the final résumé')
   const scope = {summary:true,experienceIds:[role.id,other.id],skills:true}
   const check = checkReport(profile,analysis,targetTitle,jd)
   assert.deepEqual(check.tailoringSuggestions.map(o=>o.id),catalog.map(o=>o.id))

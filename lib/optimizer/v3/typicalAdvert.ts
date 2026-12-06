@@ -57,7 +57,7 @@ export function isPublicRoleInput(title: string, industry: string | null): boole
     (!industry || (industry.length <= 65 && !privateText.test(industry))))
 }
 
-const guidanceKey = (title: string, industry: string | null) => `public-role-v1:${typicalKey(title, industry)}`.slice(0, 400)
+const guidanceKey = (title: string, industry: string | null) => `public-role-v2:${typicalKey(title, industry)}`.slice(0, 400)
 
 /** Links are never fetched here. Only pass through provider citations for public HTTPS pages. */
 export function publicRoleSources(rows: RoleGuidance['sources']): RoleGuidance['sources'] {
@@ -125,6 +125,7 @@ export async function getTypicalAdvert(title: string, industry: string | null, r
     })
     const advert = clean(res.text).slice(0, 8500)
     const sources = publicRoleSources(res.webSources ?? [])
+    console.log('title-only source check: usable citations=' + sources.length + ' truncated=' + res.truncated)
     if (!res.truncated && sources.length >= 2 && looksLikeAdvert(advert)) guidance = { advert, sources }
   } catch { /* Do not mistake a failed web search for sourced guidance. */ }
   if (!guidance) {
@@ -143,7 +144,7 @@ export async function getTypicalAdvert(title: string, industry: string | null, r
   const storedBundle = bundle.length <= 12000 ? guidance : { advert: guidance.advert, sources: [] }
   const { error } = await createServiceRoleClient()
     .from('typical_job_adverts')
-    .upsert({ key: guidanceKey(title, industry), title: publicTitle || 'role guidance', industry: publicIndustry || null, advert: JSON.stringify(storedBundle), model: storedBundle.sources.length ? 'web-role-v1' : 'general-role-v1' }, { onConflict: 'key', ignoreDuplicates: true })
+    .upsert({ key: guidanceKey(title, industry), title: publicTitle || 'role guidance', industry: publicIndustry || null, advert: JSON.stringify(storedBundle), model: storedBundle.sources.length ? 'web-role-v2' : 'general-role-v2' }, { onConflict: 'key', ignoreDuplicates: true })
   if (error) console.error('role guidance cache write failed', error.message)
   return { ...((await readRoleGuidance(title, industry)) ?? storedBundle), cached: false }
 }
