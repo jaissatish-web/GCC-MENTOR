@@ -286,16 +286,7 @@ async function callOpenAICompatible(baseUrl: string, apiKey: string, model: stri
         ')'
     )
   }
-  const annotations: unknown[] = Array.isArray(choice?.message?.annotations) ? choice.message.annotations : []
-  const webSources = extraBody?.tools && Number(usage?.server_tool_use?.web_search_requests ?? 0) > 0
-    ? annotations.flatMap(value => {
-      const entry = value as { type?: unknown; url_citation?: { url?: unknown; title?: unknown } }
-      const citation = entry?.type === 'url_citation' ? entry.url_citation : null
-      return citation && typeof citation.url === 'string'
-        ? [{ url: citation.url, title: typeof citation.title === 'string' ? citation.title : '' }]
-        : []
-    })
-    : []
+  const webSources = extraBody?.tools ? providerRoleCitations(choice?.message?.annotations) : []
   return {
     text,
     ...(webSources.length ? { webSources } : {}),
@@ -335,6 +326,22 @@ async function callProvider(provider: string, apiKey: string, model: string, sys
   if (p === 'deepseek') return callOpenAICompatible('https://api.deepseek.com', apiKey, model, system, user, maxTokens, temperature, deadlineAt, giveUpAt, stallMs)
   if (p === 'mistral') return callOpenAICompatible('https://api.mistral.ai/v1', apiKey, model, system, user, maxTokens, temperature, deadlineAt, giveUpAt, stallMs)
   throw new AIProviderError(`Unsupported AI provider: ${provider}`)
+}
+
+/**
+ * Search-enabled Chat Completions can supply URL citations even where the model
+ * route omits optional server-tool usage counters. Trust only structured URL
+ * annotations, never links printed by the model.
+ */
+export function providerRoleCitations(annotations: unknown): Array<{ url: string; title: string }> {
+  if (!Array.isArray(annotations)) return []
+  return annotations.slice(0, 30).flatMap(value => {
+    const entry = value as { type?: unknown; url_citation?: { url?: unknown; title?: unknown }; url?: unknown; title?: unknown }
+    const citation = entry?.type === 'url_citation' ? (entry.url_citation ?? entry) : null
+    return citation && typeof citation.url === 'string'
+      ? [{ url: citation.url, title: typeof citation.title === 'string' ? citation.title : '' }]
+      : []
+  })
 }
 
 /** The request-body additions for GenerateParams.openRouter; undefined when unused. */

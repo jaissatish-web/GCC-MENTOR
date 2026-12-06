@@ -242,6 +242,7 @@ try {
  await page.setViewport({width:390,height:950})
  await load()
  const fitCount=await page.$eval('[data-job-evidence-counts]', el=>el.innerText)
+ assert.match(fitCount,/1\s*Not shown/,'a credential absent from the profile is a gap, not a validity check')
  const optimize=()=>page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Optimize Resume for This Job')).disabled)
  const checked=id=>page.$eval(`[data-tailoring-suggestion="${id}"] input`,el=>el.checked)
  assert.equal(await optimize(),true,'Nothing checked: no silent build')

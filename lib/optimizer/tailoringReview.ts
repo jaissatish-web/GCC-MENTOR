@@ -6,7 +6,7 @@ import { applyRoleInstructions, omitInstructionSkill, planApplicationNotes, proj
 import { sha256 } from './analyze'
 import { containsTermRaw } from './text'
 import { positiveStatements } from './v3/claimChecks'
-import { confirmedDutyText, type AnalysisV3 } from './v3/engine'
+import type { AnalysisV3 } from './v3/engine'
 import { exactExcerpt } from './v3/jobEvidenceMap'
 import { dutySuggestions, resumeSkillSuggestions } from './v3/preselection'
 import { isWorkStatusRequirement, operatorScope } from './v3/scopeEvidence'
@@ -46,6 +46,48 @@ const key = (s: string) => clean(s).normalize('NFKC').toLowerCase()
 const safe = (s: string) => s.length >= 2 && s.length <= 320 && SAFE_SAMPLE.test(s) && !/[\p{Cc}\p{Cf}]/u.test(s)
 const fixed = (s: string) => SCREENING.test(s) || isWorkStatusRequirement(s) || operatorScope(s) !== null
 const newFactBlocked = (s: string) => fixed(s) || NOT_A_CLAIM.test(s) || PERSON_OR_AUTHORITY.test(s) || ABSOLUTE.test(s) || !safe(s) || /\d/.test(s) && !/^[\p{L}][\p{L}\p{N} .+/()-]{1,48}$/u.test(s)
+// Advert labels tend to be noun phrases; some models instead copy a job's
+// imperative. Only inflect the recorded verb, never substitute responsibility
+// (e.g. "support" must not become "performed").
+const DUTY_VERBS = {
+  assist:'Assisted', calibrate:'Calibrated', carry:'Carried', check:'Checked', commission:'Commissioned',
+  compile:'Compiled', complete:'Completed', conduct:'Conducted', configure:'Configured', coordinate:'Coordinated',
+  document:'Documented', execute:'Executed', handle:'Handled', inspect:'Inspected', install:'Installed',
+  maintain:'Maintained', monitor:'Monitored', operate:'Operated', participate:'Participated', perform:'Performed',
+  prepare:'Prepared', reconcile:'Reconciled', record:'Recorded', report:'Reported', resolve:'Resolved',
+  review:'Reviewed', support:'Supported', test:'Tested', track:'Tracked', troubleshoot:'Troubleshot',
+  update:'Updated', use:'Used', validate:'Validated', verify:'Verified', witness:'Witnessed',
+} as const
+const dutyVerb = (word: string) => Object.prototype.hasOwnProperty.call(DUTY_VERBS,word.toLowerCase())
+  ? DUTY_VERBS[word.toLowerCase() as keyof typeof DUTY_VERBS] : null
+const IMPERATIVE = /^(\p{L}+)\s+(.+)$/u
+const NON_CLAIM_PREFIX = /^(?:must|will|should|required to|responsible for|able to|ability to|capable of|expected to|assess|deliver|ensure|provide|design|develop|plan|train|promote|drive|guide|foster|implement)\b/i
+
+function reviewedDutyWording(term: string): string | null {
+  const exact = clean(term)
+  if (newFactBlocked(exact) || exact.length>100 || exact.split(' ').length>9 || !/^[\p{L}\p{N}][\p{L}\p{N} &'’/()+-]*$/u.test(exact)) return null
+  const [ , leading, rest ] = IMPERATIVE.exec(exact) ?? []
+  const past = leading ? dutyVerb(leading) : null
+  if (past && rest) {
+    if ((/^carry$/i.test(leading) && !/^out\b/i.test(rest)) || (/^participate$/i.test(leading) && !/^(?:in|with)\b/i.test(rest))) return null
+    const plain = rest.replace(/\([^()]*\)/g,'')
+    if ([...plain.matchAll(/\b(?:and|then)\s+(\p{L}+)\b/giu)].some(match=>dutyVerb(match[1]) || NON_CLAIM_PREFIX.test(match[1]))) return null
+    return withPeriod(past+' '+rest)
+  }
+  if (NON_CLAIM_PREFIX.test(exact)) return null
+  if (/^experience (?:with|in)\s+/i.test(exact)) return withPeriod(head(exact))
+  return withPeriod('Experience with '+exact)
+}
+
+function reviewedSkillLabel(term: string): string | null {
+  const label = clean(term)
+  const [ , leading ] = IMPERATIVE.exec(label) ?? []
+  // "Use [tool]" can become a Skills label; executing, supporting or
+  // witnessing work is a duty, not a naked claim of a skill.
+  if (/^use\s+/i.test(label)) return label.replace(/^use\s+/i,'')
+  if (NON_CLAIM_PREFIX.test(label) || (leading && dutyVerb(leading))) return null
+  return label
+}
 const withPeriod = (s: string) => s.replace(/\.$/u,'') + '.'
 const head = (s: string) => s[0].toUpperCase()+s.slice(1)
 const expansions: ReadonlyArray<[RegExp, string, RegExp]> = [
@@ -146,7 +188,7 @@ function optionRows(profile: CareerProfileFull, analysis: AnalysisV3, typical: b
       }
       for (const duty of duties.filter(row=>row.levels.includes(level)).slice(0,6)) {
         const role = roles.find(item=>item.id===duty.block)
-        const wording = confirmedDutyText(duty.term)
+        const wording = reviewedDutyWording(duty.term)
         if (!role || !wording || newFactBlocked(duty.term)) continue
         const candidate = positiveStatements([role.description,...(role.highlights??[])].filter(Boolean).join('\n'))
         const quote = exactExcerpt(candidate,duty.quote)
@@ -155,8 +197,9 @@ function optionRows(profile: CareerProfileFull, analysis: AnalysisV3, typical: b
           source:quote,text:wording,requirement:duty.term,requiresConfirmation:true })
       }
       for (const item of skills.filter(row=>level==='high'||row.importance==='must').slice(0,10)) {
-        if (newFactBlocked(item.term) || profile.skills.some(skill=>key(skill.name)===key(item.term))) continue
-        add({action:'add',section:'skills',destination:'Skills',source:null,text:item.term,requirement:item.term,requiresConfirmation:true})
+        const label = reviewedSkillLabel(item.term)
+        if (!label || newFactBlocked(item.term) || newFactBlocked(label) || profile.skills.some(skill=>key(skill.name)===key(label))) continue
+        add({action:'add',section:'skills',destination:'Skills',source:null,text:label,requirement:item.term,requiresConfirmation:true})
       }
     }
     output.push(...current)

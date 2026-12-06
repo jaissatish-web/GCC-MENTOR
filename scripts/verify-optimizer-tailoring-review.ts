@@ -68,6 +68,23 @@ assert.ok('plan' in ordered)
 assert.deepEqual(ordered.plan.prioritizedSkills,['relevant'])
 assert.ok('error' in planTailoringReview(polished,analysis,'moderate',[{id:moveDuty.id,editedText:'Supervised DCS field checks.'}],{...typicalIdentity,typical:true}))
 
+// Actual live grammar regressions: verb inflection must preserve the duty
+// and support level verbatim; role requirements are not naked Skills labels.
+const phrasing = {...analysis,requirements:[
+  {term:'Perform DCS troubleshooting',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+  {term:'Support factory and site acceptance tests (FAT and SAT)',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+  {term:'Support factory and site acceptance tests (FAT and SAT)',kind:'skill',importance:'must',group:'C',location:null,quote:null},
+  {term:'Use SurveyPro',kind:'tool',importance:'must',group:'C',location:null,quote:null},
+  {term:'Approve DCS modifications',kind:'skill',importance:'must',group:'C',location:null,quote:null},
+  {term:'Perform inspections and approve deviations',kind:'responsibility',importance:'must',group:'B',location:role.id,quote:'i checked loop diagrams'},
+] satisfies AnalysisV3['requirements']}
+const natural = tailoringSuggestionsFor(profile,phrasing,false,binding).filter(x=>x.level==='moderate')
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='experience'&&x.text==='Performed DCS troubleshooting.'))
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='experience'&&x.text==='Supported factory and site acceptance tests (FAT and SAT).'))
+assert.ok(natural.some(x=>x.action==='add'&&x.section==='skills'&&x.text==='SurveyPro'))
+assert.ok(!natural.some(x=>x.action==='add'&&x.section==='skills'&&/support|perform|approve|^use/i.test(x.text)))
+assert.ok(!natural.some(x=>x.action==='add'&&/approved|approve deviations|experience with (perform|support)/i.test(x.text)))
+
 const provider = require('../lib/ai/provider') as typeof import('../lib/ai/provider')
 const quality = require('../lib/optimizer/qualityReview') as typeof import('../lib/optimizer/qualityReview')
 const original = provider.generate, initialQuality=quality.reviewScoreQuality
